@@ -104,3 +104,49 @@ def acquire_paving(output,*,key=None,bounds=(406912,342896,408960,343984),max_pa
     report={'schema':'park-surveyed-surface-intake-v1','bounds_bng':list(bounds),'complete':complete,'features':len(features),'requests_made':calls,'maximum_requests':31,'page_limit':max_pages,'query_sha256':identity,'source':'OS MasterMap Topography via OS Features API','licence':'Premium OS account terms; redistribution unverified','material_labels_inferred':False,'source_file_sha256':hashlib.sha256(path.read_bytes()).hexdigest()}
     path=output/'report.json';path.write_text(json.dumps(report,indent=2));path.chmod(0o600)
     return report
+
+
+def acquire_ngd_path_surfaces(output,*,key=None,bounds=(406912,342896,408960,343984),max_pages=8):
+    """Bounded NGD Path Link intake; surface categories are broad constraints."""
+    from pyproj import Transformer
+    from urllib.parse import urlsplit,urljoin,parse_qsl
+    import hashlib
+    key=key or os.environ.get('OS_DATA_HUB_API_KEY')
+    if not key:raise ValueError('OS credential unavailable')
+    if not 1<=max_pages<=8:raise ValueError('Bounded NGD page budget required')
+    output=Path(output);output.mkdir(parents=True,exist_ok=True);output.chmod(0o700)
+    endpoint='https://api.os.uk/features/ngd/ofa/v1/collections/trn-ntwk-pathlink-3/items'
+    bbox=Transformer.from_crs(27700,4326,always_xy=True).transform_bounds(*bounds)
+    params={'bbox':','.join(map(str,bbox)),'limit':100};features=[];seen=set();calls=0;complete=False
+    for page in range(max_pages):
+        identity=hashlib.sha256(json.dumps(params,sort_keys=True).encode()).hexdigest();path=output/(identity+'.json')
+        if path.exists():data=json.loads(path.read_text())
+        else:
+            calls+=1
+            try:r=requests.get(endpoint,params=dict(params,key=key),timeout=(10,40),allow_redirects=False)
+            except requests.RequestException:raise ValueError('NGD request failed; credential omitted')from None
+            if r.status_code!=200:raise ValueError('NGD status '+str(r.status_code))
+            data=r.json();path.write_text(json.dumps(data).replace(key,'[REDACTED]'));path.chmod(0o600)
+        if data.get('type')!='FeatureCollection':raise ValueError('NGD feature collection required')
+        for f in data['features']:
+            identity_id=f.get('id')or f.get('properties',{}).get('osid')
+            if not identity_id or identity_id in seen:raise ValueError('NGD repeated/missing feature identity')
+            seen.add(identity_id);features.append(f)
+        next_link=next((l['href']for l in data.get('links',[])if l.get('rel')=='next'),None)
+        if next_link is None:complete=True;break
+        params=safe_ngd_next_params(endpoint,next_link)
+    path=output/'path-surfaces.geojson';path.write_text(json.dumps({'type':'FeatureCollection','features':features}));path.chmod(0o600)
+    from collections import Counter
+    report={'schema':'ngd-path-surface-intake-v1','collection':'trn-ntwk-pathlink-3','complete':complete,'features':len(features),'requests_made':calls,
+        'bounds_bng':list(bounds),'coordinate_crs':'OGC CRS84 longitude/latitude; only XY used','surface_types':dict(Counter(f['properties'].get('surfacetype','null')for f in features)),
+        'source_sha256':hashlib.sha256(path.read_bytes()).hexdigest(),'lineage_family':'ordnance-survey','licence':'Premium OS account terms; redistribution unverified',
+        'material_policy':'Sealed/unsealed constraints only; no brick/asphalt/concrete/stone inference from sealed.'}
+    path=output/'report.json';path.write_text(json.dumps(report,indent=2));path.chmod(0o600);return report
+
+
+def safe_ngd_next_params(endpoint,next_link):
+    """Never forward credentials to an untrusted pagination destination."""
+    from urllib.parse import urlsplit,urljoin,parse_qsl
+    parts=urlsplit(urljoin(endpoint,next_link));expected=urlsplit(endpoint)
+    if parts.scheme!='https'or parts.netloc!=expected.netloc or parts.path!=expected.path:raise ValueError('Untrusted NGD pagination destination')
+    return {k:v for k,v in parse_qsl(parts.query)if k.lower()not in('key','access_token','token')}
