@@ -12,3 +12,11 @@ class WallTests(unittest.TestCase):
         self.assertEqual(wall_levels(70,73),wall_levels(73,70))
         self.assertIsNone(wall_levels(70,70));self.assertIsNone(wall_levels(70,80))
         self.assertEqual(wall_levels(70,70,explicit_retaining=True)['top'],72)
+
+class SlabTests(unittest.TestCase):
+    def test_caps_use_supported_variants_and_only_half_height(self):
+        from voxel_mapper.retaining_walls import cap_slab
+        self.assertEqual(cap_slab('cracked_stone_bricks',.25),'stone_brick_slab')
+        self.assertEqual(cap_slab('mossy_stone_bricks',.49),'mossy_stone_brick_slab')
+        self.assertIsNone(cap_slab('stone',.5))
+        with self.assertRaises(ValueError):cap_slab('stone',1)

@@ -14,3 +14,9 @@ def wall_levels(first,second,*,explicit_retaining=False):
     if 1<=rise<=6:return {'bottom':low+1,'top':high+1,'basis':'cross_boundary_DTM_difference_candidate'}
     if explicit_retaining and rise==0:return {'bottom':high+1,'top':high+2,'basis':'user_authorised_2_block_preview_default'}
     return None
+
+SLABS={'stone':'normal_stone_slab','stone_bricks':'stone_brick_slab','cracked_stone_bricks':'stone_brick_slab','mossy_stone_bricks':'mossy_stone_brick_slab','andesite':'andesite_slab','cobblestone':'cobblestone_slab'}
+def cap_slab(material,fraction):
+    """Half-height diagnostic cap from local sub-metre terrain, never random."""
+    if not 0<=fraction<1:raise ValueError('Fractional terrain height required')
+    return SLABS.get(material)if fraction<.5 else None
