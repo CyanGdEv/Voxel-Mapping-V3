@@ -1,5 +1,9 @@
 # Ground-only natural-material preview — 2026-11-29
 
+**Superseded:** this first preview contains a confirmed historical-water error
+in the Wicker Man area. Use the [corrected preview](ground_water_correction_2026-11-29.md).
+Native export verification below does not validate present-day surface semantics.
+
 `Alton_Ground_Only_Terrain_Preview.mcworld` is a standalone **1,892,870-byte**
 Bedrock preview of the retained **2,048 × 1,088m** Alton Towers crop. It contains
 solid bare-earth terrain, textured ground/path surfaces and native water blocks.

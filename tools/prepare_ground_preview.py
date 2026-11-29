@@ -5,12 +5,12 @@ from pathlib import Path
 
 import numpy as np
 
-from voxel_mapper.ground_preview import BLOCKS,INDEX,REVIEWED,path_style
+from voxel_mapper.ground_preview import BLOCKS,INDEX,REVIEWED,path_style,water_multipolygons
 from voxel_mapper.public_evidence import sha
 from voxel_mapper.raw_preview import height_indices
 
 
-def prepare(raw,dtm,osm,os_polygons,landcover,output):
+def prepare(raw,dtm,osm,os_polygons,landcover,output,*,osm_raw=None):
     import rasterio
     from affine import Affine
     from rasterio.features import rasterize
@@ -40,6 +40,14 @@ def prepare(raw,dtm,osm,os_polygons,landcover,output):
         if geographic:g=transform(project,g)
         return g if g.is_valid and g.intersects(extent)else None
     osm_features=json.loads(osm.read_text())['features'];older=json.loads(os_polygons.read_text())['features']
+    relation_features=[];relation_withheld=[];osm_snapshot_date=None
+    if osm_raw is not None:
+        raw_osm=json.loads(osm_raw.read_text())
+        if raw_osm.get('remark'):raise ValueError('Incomplete Overpass snapshot')
+        relation_features,relation_withheld=water_multipolygons(raw_osm['elements'])
+        osm_snapshot_date=raw_osm.get('osm3s',{}).get('timestamp_osm_base')
+        existing_ids={f['id'] for f in osm_features}
+        osm_features.extend(f for f in relation_features if f['id']not in existing_ids)
     woods=[];water=[];current_water=[];path_rows=[]
     for f in osm_features:
         tags=f['properties'];g=projected(f)
@@ -48,15 +56,21 @@ def prepare(raw,dtm,osm,os_polygons,landcover,output):
             if tags.get('natural')=='wood'or tags.get('landuse')=='forest':woods.append(g)
             if (tags.get('natural')=='water'or tags.get('waterway')=='riverbank'or tags.get('landuse')=='reservoir')and tags.get('tunnel')!='yes':
                 water.append((g,'OSM:'+f['id']));current_water.append(g)
-    older_water_skipped=0
+    older_water_skipped=0;historical_water_withheld=[]
     for f in older:
         g=projected(f)
         if g is None:continue
         role=f['properties']['gis_role']
         if role=='woodland_polygon':woods.append(g)
         if role=='water_polygon':
-            if any(g.intersects(current.buffer(2))for current in current_water):older_water_skipped+=1;continue
-            water.append((g,'OS:'+str(f['properties'].get('objectid'))))
+            overlaps_current=any(g.intersects(current.buffer(2))for current in current_water)
+            if overlaps_current:older_water_skipped+=1
+            historical_water_withheld.append({'source':'OS:'+str(f['properties'].get('objectid')),
+                'reason':'Historical context cannot establish present-day water',
+                'overlaps_current_mapping':overlaps_current})
+            # Always keep historical-only water out of current block placement.
+            # A flat DTM or absence from newer OSM cannot confirm water. Current
+            # relations supply their own boundaries and retain dry inner rings.
     if woods:
         mask=rasterize([(mapping(g),1)for g in woods],out_shape=(h,w),transform=tf,dtype='uint8').astype(bool)&valid
         materials[mask]=INDEX['coarse_dirt'];provenance[mask]=2
@@ -125,19 +139,21 @@ def prepare(raw,dtm,osm,os_polygons,landcover,output):
     profile={'base_y':base_y,'support_block':'stone','support_policy':'Artificial solid preview backing only; no measured geology, soil depth or lake-bed depth.'}
     report={'schema':'ground-only-natural-preview-v1','shape':[h,w],'crs':meta['crs'],'grid_transform':meta['grid_transform'],'vertical_offset_m':meta['vertical_offset_m'],
         'preview_kind':'ground_only_natural_materials','model_inference':False,'geometry_inference':True,'production_repair':False,'block_palette':BLOCKS,'ground_profile':profile,
-        'payload_sha256':sha(output/'sources.npz'),'source_hashes':{name:sha(p)for name,p in [('raw',raw/'sources.npz'),('dtm',dtm),('osm',osm),('os_polygons',os_polygons),('landcover',landcover)]},
+        'payload_sha256':sha(output/'sources.npz'),'source_hashes':{name:sha(p)for name,p in [('raw',raw/'sources.npz'),('dtm',dtm),('osm',osm),('os_polygons',os_polygons),('landcover',landcover)]+([('osm_raw',osm_raw)]if osm_raw is not None else [])},
         'terrain_cells':int(valid.sum()),'ground_material_cells':{b:int(np.count_nonzero(materials==i))for i,b in enumerate(BLOCKS)if i and np.any(materials==i)},
         'provenance_cells':{str(i):int(np.count_nonzero(provenance==i))for i in np.unique(provenance)},'mapped_path_features_rendered':len(path_rows),
         'nominal_width_path_features':sum(not x['polygon_area']and x['width_source']=='nominal_preview'for x in path_rows),'water_features_rendered':len(water_rows),'historical_water_features_superseded':older_water_skipped,
         'reviewed_ground_label_cells':int(np.count_nonzero(np.isin(labels,list(REVIEWED))&valid)),'new_accepted_labels_added':0,
-        'water_cells':int(water_mask.sum()),'soil_depth_inferred':False,'water_depth_inferred':False,'spawn_xyz':spawn,
-        'limitations':['Source-based visual styles, not a calibrated ground model or fine material ground truth.','Most path widths are nominal preview corridors; mapped areas and published widths retained.','Water is one block over artificial support, with DTM/shore-based level proxies; no bathymetry.','Grass/woodland-floor/bare-ground styles are contextual placeholders; ground under removed structures/canopy can be unknown.','No trees, buildings, ride geometry, markers or original world chunks are copied.']}
+        'osm_snapshot_date':osm_snapshot_date,'water_relation_features':len(relation_features),'water_relations_withheld':relation_withheld,'historical_water_features_withheld':len(historical_water_withheld),'water_policy':'Current OSM polygon/complete multipolygon boundaries only; historical context never creates present-day water. OSM currency and water levels remain unverified.','water_cells':int(water_mask.sum()),'soil_depth_inferred':False,'water_depth_inferred':False,'spawn_xyz':spawn,
+        'limitations':['Source-based visual styles, not a calibrated ground model or fine material ground truth.','Most path widths are nominal preview corridors; mapped areas and published widths retained.','Water is one block over artificial support, with DTM/shore-based level proxies; no bathymetry.','Grass/woodland-floor/bare-ground styles are contextual placeholders; ground under removed structures/canopy can be unknown.','Historical-only water is withheld. Current OSM can also be stale; dry underlying styles are not accepted labels.','No trees, buildings, ride geometry, markers or original world chunks are copied.']}
     (output/'sources.json').write_text(json.dumps(report,indent=2)+'\n');(output/'paths.json').write_text(json.dumps(path_rows,indent=2)+'\n');(output/'water.json').write_text(json.dumps(water_rows,indent=2)+'\n')
     layout={'name':'Alton Towers - Ground Terrain Preview','spawn_xyz':spawn,'direction_markers':False,'views':[{'title':'GROUND TERRAIN AND PATHS','role':'ground','height_role':'dtm_y','points':False,'x_offset':2304,'z_offset':0}]}
+    (output/'water-withheld.json').write_text(json.dumps(historical_water_withheld+relation_withheld,indent=2)+'\n')
     (output/'layout.json').write_text(json.dumps(layout,indent=2)+'\n');print(json.dumps(report,indent=2));return report
 
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     for name in ['raw','dtm','osm','os-polygons','landcover','output']:p.add_argument('--'+name,type=Path,required=True)
-    a=p.parse_args();prepare(a.raw,a.dtm,a.osm,a.os_polygons,a.landcover,a.output)
+    p.add_argument('--osm-raw',type=Path,help='Complete cached Overpass snapshot; retain water relation islands/holes')
+    a=p.parse_args();prepare(a.raw,a.dtm,a.osm,a.os_polygons,a.landcover,a.output,osm_raw=a.osm_raw)

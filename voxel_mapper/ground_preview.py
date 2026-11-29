@@ -53,3 +53,80 @@ def fill_ground_support(chunk,heights,base_y,stone_id):
         section=chunk.blocks.get_sub_chunk(cy).copy();y=np.arange(16)[None,:,None]+16*cy
         take=valid[:,None,:]&(y>=base_y)&(y<yy[:,None,:])
         section[take]=stone_id;chunk.blocks.add_sub_chunk(cy,section)
+
+
+def water_multipolygons(elements):
+    """Assemble complete OSM water relations, preserving islands and openings.
+
+    Never close incomplete rings, snap endpoints, infer missing members or use
+    a historical boundary to complete a present-day one. Malformed relations
+    are reported as withheld in full, rather than partly filled.
+    """
+    from shapely.geometry import MultiLineString, MultiPolygon, Polygon, mapping
+    from shapely.ops import polygonize_full
+    from shapely.errors import GEOSException
+
+    features, withheld = [], []
+    for element in elements:
+        tags = element.get('tags', {})
+        if (element.get('type') != 'relation'
+                or tags.get('type') != 'multipolygon'
+                or not (tags.get('natural') == 'water'
+                        or tags.get('waterway') == 'riverbank'
+                        or tags.get('landuse') == 'reservoir')):
+            continue
+        identity = 'relation/' + str(element['id'])
+        try:
+            lines = {'outer': [], 'inner': []}
+            members = element.get('members', [])
+            if not members or len(members) > 10000:
+                raise ValueError('Missing or excessive members')
+            seen = set()
+            for member in members:
+                if member.get('type') != 'way' or member.get('role') not in lines:
+                    raise ValueError('Unsupported water relation member/role')
+                key = member['ref']
+                if key in seen:
+                    raise ValueError('Duplicate member')
+                seen.add(key)
+                geometry = member.get('geometry', [])
+                if not 2 <= len(geometry) <= 100000:
+                    raise ValueError('Missing or excessive member geometry')
+                coords = [(point['lon'], point['lat']) for point in geometry]
+                if any(not math.isfinite(x) or not math.isfinite(y)
+                       or not -180 <= x <= 180 or not -90 <= y <= 90
+                       for x, y in coords):
+                    raise ValueError('Invalid geographic coordinates')
+                lines[member['role']].append(coords)
+            rings = {}
+            for role, segments in lines.items():
+                if not segments:
+                    rings[role] = []
+                    continue
+                polygons, cuts, dangles, invalid = polygonize_full(MultiLineString(segments))
+                if not cuts.is_empty or not dangles.is_empty or not invalid.is_empty:
+                    raise ValueError('Incomplete or invalid ' + role + ' rings')
+                rings[role] = list(polygons.geoms)
+                # Nested same-role rings are ambiguous and cannot be silently
+                # converted to the opposite role by polygonize.
+                if any(p.interiors for p in rings[role]):
+                    raise ValueError('Nested same-role rings')
+            if not rings['outer']:
+                raise ValueError('Missing outer ring')
+            holes = [[] for _ in rings['outer']]
+            for inner in rings['inner']:
+                parents = [i for i, outer in enumerate(rings['outer'])
+                           if outer.contains(inner)]
+                if len(parents) != 1:
+                    raise ValueError('Inner ring lacks one enclosing outer')
+                holes[parents[0]].append(list(inner.exterior.coords))
+            parts = [Polygon(outer.exterior.coords, holes[i])
+                     for i, outer in enumerate(rings['outer'])]
+            result = parts[0] if len(parts) == 1 else MultiPolygon(parts)
+            if result.is_empty or not result.is_valid:
+                raise ValueError('Invalid assembled water geometry')
+            features.append({'type': 'Feature', 'id': identity,
+                             'properties': dict(tags), 'geometry': mapping(result)})
+        except (ValueError, KeyError, TypeError, GEOSException) as error:
+            withheld.append({'source_feature': identity, 'reason': str(error)})
+    return features, withheld

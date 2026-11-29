@@ -46,9 +46,27 @@ class GroundSourceTests(unittest.TestCase):
             features=[{'type':'Feature','id':'way/path','properties':{'highway':'footway','surface':'asphalt','width':'3'},'geometry':{'type':'LineString','coordinates':[ll(1,8),ll(15,8)]}},
                 {'type':'Feature','id':'way/wood','properties':{'natural':'wood'},'geometry':{'type':'Polygon','coordinates':[[ll(0,0),ll(16,0),ll(16,16),ll(0,16),ll(0,0)]]}},
                 {'type':'Feature','id':'way/water','properties':{'natural':'water'},'geometry':{'type':'Polygon','coordinates':[[ll(12,12),ll(15,12),ll(15,15),ll(12,15),ll(12,12)]]}}]
-            (r/'osm.json').write_text(json.dumps({'features':features}));(r/'os.json').write_text('{"features":[]}')
-            prepare(raw,r/'dtm.tif',r/'osm.json',r/'os.json',r/'lc.tif',r/'out');a=np.load(r/'out/sources.npz');m=json.loads((r/'out/sources.json').read_text())
+            (r/'osm.json').write_text(json.dumps({'features':features}))
+            # A flat historical water polygon must not drown newer woodland or
+            # path styles, even when no current OSM water polygon covers it.
+            old={'type':'Feature','properties':{'gis_role':'water_polygon','objectid':1},
+                'geometry':{'type':'Polygon','coordinates':[[ll(1,1),ll(7,1),ll(7,7),ll(1,7),ll(1,1)]]}}
+            # Also cover a historical-only feature outside every current water
+            # polygon: absence from OSM must not enable the old-water fallback.
+            old_only={'type':'Feature','properties':{'gis_role':'water_polygon','objectid':2},
+                'geometry':{'type':'Polygon','coordinates':[[ll(9,1),ll(15,1),ll(15,6),ll(9,6),ll(9,1)]]}}
+            (r/'os.json').write_text(json.dumps({'features':[old,old_only]}))
+            members=[]
+            for ref,role,points in [(1,'outer',[(1,1),(7,1),(7,7),(1,7),(1,1)]),
+                                    (2,'inner',[(2,2),(6,2),(6,6),(2,6),(2,2)])]:
+                members.append({'type':'way','ref':ref,'role':role,
+                    'geometry':[dict(zip(['lon','lat'],ll(x,z)))for x,z in points]})
+            (r/'raw-osm.json').write_text(json.dumps({'elements':[{'type':'relation','id':99,
+                'tags':{'type':'multipolygon','natural':'water'},'members':members}]}))
+            prepare(raw,r/'dtm.tif',r/'osm.json',r/'os.json',r/'lc.tif',r/'out',osm_raw=r/'raw-osm.json');a=np.load(r/'out/sources.npz');m=json.loads((r/'out/sources.json').read_text())
             self.assertEqual(int(a['ground'][8,3]),INDEX['gray_concrete']);self.assertEqual(int(a['ground'][8,8]),INDEX['brick_block']);self.assertEqual(int(a['ground'][2,2]),INDEX['coarse_dirt']);self.assertEqual(int(a['ground'][13,13]),INDEX['water'])
+            self.assertEqual(m['historical_water_features_withheld'],2);self.assertEqual(m['water_features_rendered'],2)
+            self.assertEqual(int(a['ground'][2,11]),INDEX['coarse_dirt']);self.assertEqual(int(a['ground'][1,1]),INDEX['water']);self.assertEqual(int(a['ground'][3,3]),INDEX['coarse_dirt'])
             self.assertEqual(int(a['accepted_ground_labels'][2,2]),255);self.assertEqual(m['new_accepted_labels_added'],0);self.assertFalse(m['water_depth_inferred']);self.assertEqual(len(a['point_y']),0)
 
 
@@ -98,3 +116,32 @@ class NativeGroundPreviewTests(unittest.TestCase):
             reopened=amulet.load_level(str(r/'out-export-check'))
             try:self.assertEqual(int(reopened.level_wrapper.root_tag.compound['Generator'].py_int),5)
             finally:reopened.close()
+
+
+@unittest.skipUnless(importlib.util.find_spec('shapely'),'optional vector runtime')
+class WaterRelationTests(unittest.TestCase):
+    @staticmethod
+    def relation():
+        return {'type':'relation','id':10,'tags':{'type':'multipolygon','natural':'water'},
+            'members':[
+                {'type':'way','ref':1,'role':'outer','geometry':[{'lon':0.,'lat':0.},{'lon':4.,'lat':0.},{'lon':4.,'lat':4.}]},
+                {'type':'way','ref':2,'role':'outer','geometry':[{'lon':0.,'lat':0.},{'lon':0.,'lat':4.},{'lon':4.,'lat':4.}]},
+                {'type':'way','ref':3,'role':'inner','geometry':[{'lon':1.,'lat':1.},{'lon':2.,'lat':1.},{'lon':2.,'lat':2.},{'lon':1.,'lat':2.},{'lon':1.,'lat':1.}]}]}
+
+    def test_split_reversed_rings_retain_dry_islands(self):
+        from voxel_mapper.ground_preview import water_multipolygons
+        from shapely.geometry import shape,Point
+        features,withheld=water_multipolygons([self.relation()])
+        self.assertEqual(withheld,[]);self.assertEqual(len(features),1)
+        water=shape(features[0]['geometry'])
+        self.assertAlmostEqual(water.area,15.);self.assertEqual(len(water.interiors),1)
+        self.assertFalse(water.covers(Point(1.5,1.5)));self.assertTrue(water.covers(Point(3.,3.)))
+
+    def test_missing_or_incomplete_members_never_fill_partial_water(self):
+        import copy
+        from voxel_mapper.ground_preview import water_multipolygons
+        incomplete=self.relation();incomplete['members'][1]['geometry']=incomplete['members'][1]['geometry'][:-1]
+        missing=copy.deepcopy(self.relation());missing['members'][2].pop('geometry')
+        for relation in [incomplete,missing]:
+            features,withheld=water_multipolygons([relation])
+            self.assertEqual(features,[]);self.assertEqual(len(withheld),1)
