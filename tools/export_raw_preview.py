@@ -13,7 +13,7 @@ import zipfile
 import numpy as np
 
 from voxel_mapper.bedrock_patch import extract_archive,snapshot
-from voxel_mapper.raw_preview import BLOCKS,place_surface,colour,finalize_display_heightmap
+from voxel_mapper.raw_preview import BLOCKS,place_surface,colour,finalize_display_heightmap,validate_point_payload,point_voxel_position
 
 
 def sha(p):
@@ -50,12 +50,14 @@ def export(packed,baseline,output,work,report_path,*,layout=None):
            ('RAW GROUND INTENSITY','intensity','dtm_y',stride_x,2*stride_z,False),
            ('REVIEWED GROUND LABELS','reviewed','dtm_y',2*stride_x,2*stride_z,False)]
     if layout is not None:
-        views=[(v['title'],v['role'],v.get('height_role','dtm_y'),v['x_offset'],v['z_offset'],False) for v in layout['views']]
+        views=[(v['title'],v['role'],v.get('height_role','dtm_y'),v['x_offset'],v['z_offset'],v.get('points',False)) for v in layout['views']]
         if not 1<=len(views)<=32:raise ValueError('Display view budget exceeded')
         for title,role,hr,ox,oz,points in views:
+            if type(points) is not bool:raise ValueError('Explicit boolean point overlay required')
             if type(ox) is not int or type(oz) is not int or ox%16 or oz%16:raise ValueError('Chunk-aligned integer view offsets required')
             if arrays[role].shape!=(h,w) or arrays[hr].shape!=(h,w):raise ValueError('Display layer shape differs')
             if arrays[role].dtype!=np.uint8 or np.any(arrays[role]>=len(BLOCKS)):raise ValueError('Unsupported display palette')
+    if any(v[5] for v in views):validate_point_payload(arrays,w,h)
     extract_archive(baseline,work)
     original=snapshot(work)
     world=amulet.load_level(str(work));dim='minecraft:overworld'
@@ -140,12 +142,13 @@ def export(packed,baseline,output,work,report_path,*,layout=None):
             if block.base_name!=expected:raise ValueError('Reopened source surface differs at '+str(xyz))
             checked+=1
         # Sample raw-return voxels throughout the complete sorted cloud.
-        for i in np.linspace(0,len(arrays['point_y'])-1,128,dtype=int) if any(v[5] for v in views) else []:
-            cid=int(arrays['point_chunk'][i]);cx=cid%(w//16);cz=cid//(w//16)
-            xyz=[stride_x+cx*16+int(arrays['point_x'][i]),int(arrays['point_y'][i]),cz*16+int(arrays['point_z'][i])]
-            block,_=reopened.get_version_block(*xyz,dim,('bedrock',(1,21,120)))
-            if block.base_name!=BLOCKS[int(arrays['point_colour'][i])]:raise ValueError('Reopened raw-return voxel differs')
-            checked+=1
+        for view in views:
+            if not view[5] or not len(arrays['point_y']):continue
+            for i in np.linspace(0,len(arrays['point_y'])-1,128,dtype=int):
+                xyz=point_voxel_position(arrays,i,w,view[3:5])
+                block,_=reopened.get_version_block(*xyz,dim,('bedrock',(1,21,120)))
+                if block.base_name!=BLOCKS[int(arrays['point_colour'][i])]:raise ValueError('Reopened raw-return voxel differs')
+                checked+=1
     finally:reopened.close()
     result={'schema':'native-untrained-source-atlas-v1','baseline_sha256':sha(baseline),'source_payload_sha256':meta['payload_sha256'],
         'output_sha256':sha(output),'output_bytes':output.stat().st_size,'original_records_preserved':len(original),
@@ -153,12 +156,14 @@ def export(packed,baseline,output,work,report_path,*,layout=None):
         'independently_reopened_block_checks':checked,'surface_cells_per_view':surface_counts,
         'platform_chunks_added':platforms,
         'views':[{'title':v[0],'role':v[1],'height_role':v[2],'points':v[5],'x_offset':v[3],'z_offset':v[4],'source_shape':[h,w]} for v in views],
-        'spawn_xyz':spawn,'model_inference':False,'production_repair':False,'minecraft_client_tested':False,
+        'spawn_xyz':spawn,'model_inference':False,'geometry_inference':meta.get('geometry_inference',False),'production_repair':False,'minecraft_client_tested':False,
         'limitations':['Metre-quantized source display, not final material reconstruction.',
             'One-block terrain skin; no soil depth, building walls or missing vegetation invented.',
             'GIS overlaps use display precedence; individual source masks remain in payload.',
             'Player records preserved: an existing imported player may retain its old position; use supplied teleport coordinates.',
             'Source dates/resolutions differ; aerial RGB licence/acquisition scope remains unknown.']}
+    if meta.get('geometry_inference'):
+        result['limitations'].append('This view includes inferred short connections and unresolved semantic colour highlights for review; none are accepted production repairs.')
     report_path.write_text(json.dumps(result,indent=2)+'\n');print(json.dumps(result,indent=2),flush=True)
     return result
 

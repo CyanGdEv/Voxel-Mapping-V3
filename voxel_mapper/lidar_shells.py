@@ -85,15 +85,130 @@ def repair_lidar_canopy(
 ) -> tuple[set[Voxel], dict[str, int]]:
     """Clip structural collisions, then close only fully enclosed pinholes."""
     leaf_set = set(leaves)
+    protected_set = set(protected_structures)
     clipped, removed = clip_canopy_to_obstacles(
-        leaf_set, protected_structures, clearance=clearance
+        leaf_set, protected_set, clearance=clearance
     )
-    repaired, filled = fill_enclosed_leaf_pinholes(
+    repaired, _ = fill_enclosed_leaf_pinholes(
         clipped, minimum_neighbours=minimum_neighbours
     )
+    # Closing a hole must never reinsert the structural collision just removed.
+    repaired, _ = clip_canopy_to_obstacles(repaired,protected_set,clearance=clearance)
+    filled = len(repaired)-len(clipped)
     return repaired, {
         "input_leaf_voxels": len(leaf_set),
         "removed_structure_overlaps": removed,
         "filled_enclosed_pinholes": filled,
         "output_leaf_voxels": len(repaired),
     }
+
+
+def local_shape_metrics(xyz, *, radius=2.5, neighbours=24, minimum_neighbours=6):
+    """Describe local measured shape, without assigning a semantic class.
+
+    One representative per occupied voxel prevents repeated returns in a voxel
+    from masquerading as distributed support. Ratios are descriptors, not
+    calibrated probabilities. Sparse/degenerate neighbourhoods remain unknown.
+    """
+    import numpy as np
+    from scipy.spatial import cKDTree
+    a=np.asarray(xyz,dtype=np.float64)
+    if a.ndim!=2 or a.shape[1]!=3 or len(a)>1_000_000 or not np.isfinite(a).all():
+        raise ValueError('Bounded finite XYZ observations required')
+    if not 0<radius<=5 or not 4<=minimum_neighbours<=neighbours<=64:
+        raise ValueError('Bounded neighbourhood parameters required')
+    result={k:np.full(len(a),np.nan,np.float32) for k in ('linearity','planarity','scattering','roughness')}
+    result['neighbours']=np.zeros(len(a),np.uint8)
+    if len(a)<minimum_neighbours:return result
+    tree=cKDTree(a);k=min(neighbours,len(a))
+    for start in range(0,len(a),8192):
+        stop=min(start+8192,len(a));distance,index=tree.query(a[start:stop],k=k,distance_upper_bound=radius)
+        valid=np.isfinite(distance);count=valid.sum(1);points=a[np.minimum(index,len(a)-1)]
+        mean=(points*valid[:,:,None]).sum(1)/np.maximum(count,1)[:,None]
+        centred=np.where(valid[:,:,None],points-mean[:,None,:],0)
+        cov=np.einsum('nki,nkj->nij',centred,centred)/np.maximum(count,1)[:,None,None]
+        eigen=np.maximum(np.linalg.eigvalsh(cov),0);good=(count>=minimum_neighbours)&(eigen[:,2]>1e-8)
+        result['neighbours'][start:stop]=count
+        for key,values in [('linearity',(eigen[:,2]-eigen[:,1])/np.maximum(eigen[:,2],1e-8)),
+                           ('planarity',(eigen[:,1]-eigen[:,0])/np.maximum(eigen[:,2],1e-8)),
+                           ('scattering',eigen[:,0]/np.maximum(eigen[:,2],1e-8)),
+                           ('roughness',np.sqrt(eigen[:,0]))]:
+            result[key][start:stop][good]=values[good]
+    return result
+
+
+def propose_structural_links(voxels, xyz, feature_ids, shape_metrics, *,
+                             planar_anchors, linear_anchors, occupied=None,
+                             protected_columns=(), max_candidates=20000):
+    """Propose single-voxel connections for review, never accepted block edits.
+
+    Planes need two nonparallel opposing anchor pairs. Lines need four anchors
+    straddling the gap. Every anchor must refer to the same mapped feature.
+    Proposals cannot feed subsequent proposals, cross occupied voxels, or fill
+    protected ruin/opening columns. Unseen full walls/roofs are not extruded.
+    """
+    import numpy as np
+    v=np.asarray(voxels);a=np.asarray(xyz,dtype=np.float64);ids=np.asarray(feature_ids)
+    planar=np.asarray(planar_anchors,dtype=bool);linear=np.asarray(linear_anchors,dtype=bool)
+    if v.ndim!=2 or v.shape[1]!=3 or a.shape!=v.shape or len(v)>1_000_000 or not np.issubdtype(v.dtype,np.integer) or not np.isfinite(a).all():
+        raise ValueError('Bounded paired native voxel/XYZ observations required')
+    if ids.shape!=(len(v),) or planar.shape!=ids.shape or linear.shape!=ids.shape or not np.issubdtype(ids.dtype,np.integer):
+        raise ValueError('Paired feature IDs and anchor masks required')
+    if not 1<=max_candidates<=100000:raise ValueError('Bounded candidate budget required')
+    if any(np.asarray(shape_metrics[k]).shape!=ids.shape for k in ('planarity','linearity','roughness')):
+        raise ValueError('Paired shape metrics required')
+    planar=planar&(np.asarray(shape_metrics['planarity'])>=.45)&(np.asarray(shape_metrics['roughness'])<=.25)
+    linear=linear&(np.asarray(shape_metrics['linearity'])>=.8)&(np.asarray(shape_metrics['roughness'])<=.25)
+    lookup={tuple(map(int,p)):i for i,p in enumerate(v)}
+    if len(lookup)!=len(v):raise ValueError('One observation per voxel required')
+    busy=set(lookup) if occupied is None else set(lookup)|set(occupied)
+    protected=set(protected_columns)
+    directions=[d for d in _NEIGHBOURS_26 if next(n for n in d if n)>0 and sum(n*n for n in d)<=2]
+    # Only native one-voxel gaps; the largest diagonal anchor span is 2sqrt(2)m.
+    pairs={}
+    for i in np.flatnonzero((planar|linear)&(ids>=0)):
+        p=v[i]
+        for d in directions:
+            end=tuple(int(p[j]+2*d[j]) for j in range(3));other=lookup.get(end)
+            if other is None or ids[other]!=ids[i]:continue
+            middle=tuple(int(p[j]+d[j]) for j in range(3))
+            if middle in busy or (middle[0],middle[2]) in protected:continue
+            key=(middle,int(ids[i]));pairs.setdefault(key,[]).append((int(i),other,d))
+            if len(pairs)>max_candidates:raise ValueError('Gap proposal budget exceeded')
+    proposals=[]
+    for (middle,feature),support in sorted(pairs.items()):
+        plane_pairs=[(i,j,d) for i,j,d in support if planar[i] and planar[j]]
+        nonparallel=any(np.linalg.norm(np.cross(p[2],q[2]))>0 for n,p in enumerate(plane_pairs) for q in plane_pairs[n+1:])
+        mode=None;anchors=[]
+        if nonparallel:
+            anchors=sorted({i for p in plane_pairs for i in p[:2]});points=a[anchors]
+            centre=points.mean(0);_,singular,basis=np.linalg.svd(points-centre,full_matrices=False)
+            roughness=float(singular[-1]/np.sqrt(len(points)))
+            residual=abs(float((np.asarray(middle)+.5-centre)@basis[-1]))
+            if roughness<=.20 and residual<=.5*np.abs(basis[-1]).sum()+1e-9 and singular[1]>.25:mode='planar_one_voxel_gap'
+        if mode is None:
+            for i,j,d in support:
+                if not (linear[i] and linear[j]):continue
+                left=tuple(middle[k]-2*d[k] for k in range(3));right=tuple(middle[k]+2*d[k] for k in range(3))
+                ii,jj=lookup.get(left),lookup.get(right)
+                if ii is None or jj is None or not (linear[ii] and linear[jj]) or ids[ii]!=feature or ids[jj]!=feature:continue
+                anchors=sorted({ii,i,j,jj});points=a[anchors];centre=points.mean(0)
+                _,singular,basis=np.linalg.svd(points-centre,full_matrices=False)
+                delta=np.asarray(middle)+.5-centre
+                roughness=float(np.sqrt(np.sum(singular[1:]**2)/len(points)))
+                residual=float(np.linalg.norm(delta-(delta@basis[0])*basis[0]))
+                direction=basis[0];moving=np.abs(direction)>1e-9
+                crosses=bool(np.all(np.abs(delta[~moving])<=.5+1e-9))
+                if moving.any():
+                    bounds=np.stack([(delta[moving]-.5)/direction[moving],(delta[moving]+.5)/direction[moving]])
+                    crosses=crosses and float(bounds.min(0).max())<=float(bounds.max(0).min())+1e-9
+                if roughness<=.20 and crosses:mode='linear_one_voxel_gap';break
+        if mode is not None:
+            proposals.append({'voxel':list(middle),'feature_id':feature,'method':mode,
+                              'anchor_voxels':[v[i].tolist() for i in anchors],
+                              'fit_roughness_m':roughness,'voxel_centre_residual_m':residual,
+                              'status':'review_candidate','geometry_type':'inferred','accepted_for_block_edits':False})
+    # Different feature hypotheses for one empty voxel remain unresolved.
+    counts={}
+    for p in proposals:counts[tuple(p['voxel'])]=counts.get(tuple(p['voxel']),0)+1
+    return [p for p in proposals if counts[tuple(p['voxel'])]==1]

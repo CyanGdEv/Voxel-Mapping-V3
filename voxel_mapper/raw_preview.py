@@ -21,6 +21,28 @@ STONE, GRASS, DIRT, GRAVEL, BRICK, PAVING = range(17,23)
 def colour(code):return COLOURS.index(code)+1
 
 
+def validate_point_payload(arrays,width,height):
+    """Reject malformed/duplicate overlays before a native world is created."""
+    keys=('point_chunk','point_x','point_z','point_y','point_colour')
+    n=len(arrays['point_y'])
+    if width%16 or height%16 or n>8_000_000:raise ValueError('Bounded chunk-aligned point overlay required')
+    for key in keys:
+        a=np.asarray(arrays[key])
+        if a.shape!=(n,) or not np.issubdtype(a.dtype,np.integer):raise ValueError('Paired integer point arrays required')
+    cid=arrays['point_chunk']
+    if np.any(cid<0) or np.any(cid>=(width//16)*(height//16)) or np.any(np.diff(cid.astype(np.int64))<0):raise ValueError('Sorted in-bounds point chunks required')
+    if any(np.any(arrays[k]<0) or np.any(arrays[k]>15) for k in ('point_x','point_z')):raise ValueError('Native local point coordinate outside chunk')
+    if np.any(arrays['point_y'] < -64) or np.any(arrays['point_y']>=320) or np.any(arrays['point_colour']<=0) or np.any(arrays['point_colour']>=len(BLOCKS)):
+        raise ValueError('Point height/palette outside native bounds')
+    encoded=((cid.astype(np.int64)*256+arrays['point_x'].astype(np.int64)*16+arrays['point_z'])*384+arrays['point_y']+64)
+    if len(np.unique(encoded))!=n:raise ValueError('Duplicate display point voxel')
+
+
+def point_voxel_position(arrays,index,width,offset_xz):
+    cid=int(arrays['point_chunk'][index]);cx=cid%(width//16);cz=cid//(width//16)
+    return [offset_xz[0]+cx*16+int(arrays['point_x'][index]),int(arrays['point_y'][index]),offset_xz[1]+cz*16+int(arrays['point_z'][index])]
+
+
 def rgb_indices(rgb, known):
     if rgb.shape!=(*known.shape,3):raise ValueError('RGB/validity shape mismatch')
     result=np.full(known.shape,STONE,np.uint8)

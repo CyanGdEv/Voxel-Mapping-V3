@@ -11,6 +11,7 @@ on:
       - 'tools/prepare_registered_broad_chips.py'
       - 'tools/plan_surface_repairs.py'
       - 'tools/audit_surface_returns.py'
+      - 'tools/audit_structure_context.py'
       - 'tools/prepare_raw_preview.py'
       - 'tools/export_raw_preview.py'
       - 'tools/verify_raw_preview.py'

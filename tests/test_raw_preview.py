@@ -4,10 +4,19 @@ import unittest
 import numpy as np
 
 from voxel_mapper.raw_preview import (rgb_indices,height_indices,unique_return_voxels,
-    merge_reviewed,place_surface,finalize_display_heightmap,RGB,STONE,colour)
+    merge_reviewed,place_surface,finalize_display_heightmap,RGB,STONE,colour,validate_point_payload,point_voxel_position)
 
 
 class RawPreviewTests(unittest.TestCase):
+    def test_custom_point_offsets_and_overlay_validation(self):
+        a={'point_chunk':np.array([0,3]),'point_x':np.array([2,7]),'point_z':np.array([4,8]),'point_y':np.array([-2,93]),'point_colour':np.array([1,2])}
+        validate_point_payload(a,32,32)
+        self.assertEqual(point_voxel_position(a,1,32,(640,1280)),[663,93,1304])
+        a['point_chunk']=np.array([3,0])
+        with self.assertRaisesRegex(ValueError,'Sorted'):validate_point_payload(a,32,32)
+        a={key:np.repeat(value[:1],2) for key,value in a.items()}
+        with self.assertRaisesRegex(ValueError,'Duplicate'):validate_point_payload(a,32,32)
+
     def test_audit_scope_excludes_preserved_raw_reference_at_smaller_offsets(self):
         from tools.verify_raw_preview import atlas_chunk_sets
         sources,markers=atlas_chunk_sets({'views':[{'source_shape':[16,16],'x_offset':0,'z_offset':3840,'points':False}],
