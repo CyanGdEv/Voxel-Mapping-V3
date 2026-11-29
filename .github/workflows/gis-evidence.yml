@@ -16,6 +16,7 @@ on:
       - 'tools/repair_park_facades.py'
       - 'tools/extract_structure_markers.py'
       - 'tools/train_local_track.py'
+      - 'tools/extract_mapped_track.py'
       - 'tools/prepare_track_preview.py'
       - 'tools/export_track_comparison.py'
       - 'tools/prepare_raw_preview.py'

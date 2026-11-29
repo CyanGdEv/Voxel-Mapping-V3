@@ -214,3 +214,163 @@ def component_count(voxels):
                 q=tuple(p[i]+d[i] for i in range(3))
                 if q in remaining:remaining.remove(q);todo.append(q)
     return count
+
+
+def mapped_track_circuit(elements, seed_xz, grid, crs):
+    """Select a complete mapped circuit by reviewed seeds, never by park name.
+
+    Returns a 2-D search route only. Missing/branched topology cannot become a
+    fabricated circuit or height profile. Shared OSM node IDs establish joins.
+    """
+    from affine import Affine
+    from pyproj import Transformer
+    from shapely.geometry import LineString, Point
+    from collections import defaultdict
+    inverse = ~Affine(*grid)
+    project = Transformer.from_crs(4326, crs, always_xy=True)
+    seeds = np.asarray(seed_xz, float)
+    if seeds.ndim != 2 or seeds.shape[1] != 2 or not len(seeds) or not np.isfinite(seeds).all():
+        raise ValueError('Finite reviewed horizontal seeds required')
+    ways = []
+    for element in elements:
+        if element.get('type') != 'way' or element.get('tags', {}).get('roller_coaster') != 'track':
+            continue
+        nodes, geom = element.get('nodes', []), element.get('geometry', [])
+        if len(nodes) < 2 or len(nodes) != len(geom):
+            raise ValueError('Incomplete mapped track way')
+        xy = np.array([inverse * project.transform(p['lon'], p['lat']) for p in geom])
+        if not np.isfinite(xy).all() or np.any(np.linalg.norm(np.diff(xy, axis=0), axis=1) <= 0):
+            raise ValueError('Invalid mapped track segments')
+        ways.append((element, xy, LineString(xy)))
+    if not ways or len(ways) > 2048:
+        raise ValueError('Bounded mapped track evidence required')
+    adjacent = defaultdict(set)
+    # Include every node so a branch at an internal node is detectable.
+    for i, (element, _, _) in enumerate(ways):
+        for node in element['nodes']:
+            adjacent[node].add(i)
+    remaining = set(range(len(ways))); components = []
+    while remaining:
+        component = {remaining.pop()}; todo = list(component)
+        while todo:
+            i = todo.pop()
+            for node in ways[i][0]['nodes']:
+                for j in list(adjacent[node] & remaining):
+                    remaining.remove(j); component.add(j); todo.append(j)
+        components.append(component)
+    distances = [float(np.median([min(ways[i][2].distance(Point(p)) for i in component)
+                                  for p in seeds])) for component in components]
+    ranking = np.argsort(distances)
+    if distances[ranking[0]] > 4 or (len(ranking) > 1 and distances[ranking[1]] - distances[ranking[0]] < 4):
+        raise ValueError('Reviewed seeds do not identify one nearby mapped circuit')
+    selected = components[int(ranking[0])]
+    edge_degree = defaultdict(int); positions = {}
+    for i in selected:
+        element, xy, _ = ways[i]
+        for a, b in zip(element['nodes'][:-1], element['nodes'][1:]):
+            edge_degree[a] += 1; edge_degree[b] += 1
+        for node, position in zip(element['nodes'], xy):
+            if node in positions and not np.array_equal(positions[node], position):
+                raise ValueError('Shared-node coordinates conflict')
+            positions[node] = position
+    if any(degree != 2 for degree in edge_degree.values()):
+        raise ValueError('Mapped route is open or branched; complete circuit withheld')
+    first = min(selected, key=lambda i: ways[i][0]['id'])
+    start = ways[first][0]['nodes'][0]; current = start; unused = set(selected)
+    path = []; ordered = []; covered_segments = []
+    while unused:
+        possible = [i for i in unused if current in (ways[i][0]['nodes'][0], ways[i][0]['nodes'][-1])]
+        if not possible:
+            raise ValueError('Mapped ways cannot be ordered without inventing a join')
+        i = min(possible, key=lambda j: ways[j][0]['id']); element, xy, _ = ways[i]
+        reverse = element['nodes'][0] != current
+        part = xy[::-1] if reverse else xy
+        path.extend(part.tolist() if not path else part[1:].tolist())
+        current = element['nodes'][0] if reverse else element['nodes'][-1]
+        tags=element.get('tags', {})
+        covered_segments.extend([tags.get('covered')not in(None,'no')or tags.get('tunnel')not in(None,'no')]*(len(part)-1))
+        unused.remove(i); ordered.append({'source_way_id': element['id'], 'reversed': reverse,
+                                          'tags': element.get('tags', {})})
+    if current != start or not np.array_equal(path[0], path[-1]):
+        raise ValueError('Mapped circuit does not close')
+    path = np.array(path, float)
+    return {'path_xz': path, 'ways': ordered, 'closed': True,
+            'horizontal_length_m': float(np.linalg.norm(np.diff(path, axis=0), axis=1).sum()),
+            'covered_segments':covered_segments,'mapped_covered_horizontal_length_m':float(np.linalg.norm(np.diff(path,axis=0),axis=1)[covered_segments].sum()),
+            'reviewed_seed_median_distance_m': distances[int(ranking[0])],
+            'other_component_minimum_distance_m': min((d for i, d in enumerate(distances)
+                                                       if i != int(ranking[0])), default=None)}
+
+
+def project_track_points(xz, path):
+    """Horizontal route distance/chainage; never manufactures elevation."""
+    q = np.asarray(xz, float); path = np.asarray(path, float)
+    if q.ndim != 2 or q.shape[1] != 2 or not np.isfinite(q).all() or path.ndim != 2 or path.shape[1] != 2 or not np.isfinite(path).all():
+        raise ValueError('Finite paired route/query coordinates required')
+    delta = np.diff(path, axis=0); lengths = np.linalg.norm(delta, axis=1)
+    if len(lengths) == 0 or np.any(lengths <= 0):
+        raise ValueError('Nonzero route segments required')
+    distance = np.full(len(q), np.inf); chainage = np.zeros(len(q)); segment = np.zeros(len(q), int)
+    offset = 0.
+    for i, (a, v, length) in enumerate(zip(path[:-1], delta, lengths)):
+        t = np.clip(((q-a) @ v)/(length*length), 0, 1)
+        d = np.linalg.norm(q-(a+t[:,None]*v), axis=1)
+        take = d < distance
+        distance[take] = d[take]; chainage[take] = offset + t[take]*length; segment[take] = i
+        offset += length
+    return distance, chainage, segment
+
+
+def train_circuit_shapes(xyz, labels, features, *, seeds=(41,42,43), buffer_m=3., threshold=.8):
+    """Reviewed-only track versus non-track; no single-valued curve assumption.
+
+    Buffered folds remain a selected object diagnostic. Unmarked foliage is not
+    a negative, and full-circuit predictions remain unaccepted review candidates.
+    """
+    from scipy.spatial import cKDTree
+    from sklearn.ensemble import ExtraTreesClassifier
+    from sklearn.impute import SimpleImputer
+    from sklearn.pipeline import make_pipeline
+    from sklearn.metrics import confusion_matrix, precision_score, recall_score, f1_score, average_precision_score
+    p, labels, features = np.asarray(xyz, float), np.asarray(labels), np.asarray(features)
+    if (p.shape != (len(labels),3) or features.ndim != 2 or len(features) != len(labels)
+            or not np.isfinite(p).all() or not set(np.unique(labels)) <= {1,2,3,4,5}
+            or not 0 < buffer_m <= 10 or not .5 <= threshold < 1):
+        raise ValueError('Reviewed paired structural training required')
+    y = labels == 2
+    if y.sum() < 12 or (~y).sum() < 12:
+        raise ValueError('Reviewed track and non-track examples required')
+    _, _, axes = np.linalg.svd(p[y][:,[0,2]]-p[y][:,[0,2]].mean(0), full_matrices=False)
+    u = p[:,[0,2]] @ axes[0]
+    assignment = np.searchsorted(np.quantile(u[y],[1/3,2/3]),u,side='right')
+    scores = np.full((len(seeds),len(y)),np.nan); folds=[]
+    def estimator(seed):
+        return make_pipeline(SimpleImputer(strategy='median',add_indicator=True,keep_empty_features=True),
+            ExtraTreesClassifier(n_estimators=128,max_depth=7,min_samples_leaf=2,
+                                 class_weight='balanced',random_state=seed,n_jobs=1))
+    for fold in range(3):
+        test=np.flatnonzero(assignment==fold)
+        distance=cKDTree(p[test][:,[0,2]]).query(p[:,[0,2]])[0]
+        train=np.flatnonzero((assignment!=fold)&(distance>buffer_m))
+        if y[train].sum()<8 or (~y[train]).sum()<8 or not len(test):
+            raise ValueError('Buffered fold lacks reviewed support')
+        folds.append({'train_indices':train.tolist(),'test_indices':test.tolist()})
+        for i,seed in enumerate(seeds):
+            scores[i,test]=estimator(seed).fit(features[train],y[train]).predict_proba(features[test])[:,1]
+    if not np.isfinite(scores).all():raise ValueError('Incomplete held-out predictions')
+    diagnostics=[]
+    for seed,score in zip(seeds,scores):
+        pred=score>=threshold
+        diagnostics.append({'seed':seed,'precision':float(precision_score(y,pred,zero_division=0)),
+            'recall':float(recall_score(y,pred,zero_division=0)),'f1':float(f1_score(y,pred,zero_division=0)),
+            'average_precision':float(average_precision_score(y,score)),
+            'confusion_matrix_tn_fp_fn_tp':confusion_matrix(y,pred,labels=[False,True]).ravel().tolist()})
+    models=[estimator(seed).fit(features,y)for seed in seeds]
+    gated=scores.min(axis=0)>=threshold
+    ensemble={'precision':float(precision_score(y,gated,zero_division=0)),
+        'recall':float(recall_score(y,gated,zero_division=0)),'f1':float(f1_score(y,gated,zero_division=0)),
+        'confusion_matrix_tn_fp_fn_tp':confusion_matrix(y,gated,labels=[False,True]).ravel().tolist()}
+    return {'models':models,'threshold':threshold,'seeds':seeds}, {
+        'runs':diagnostics,'ensemble_minimum_gate':ensemble,'held_out_scores':scores.tolist(),
+        'reviewed_targets_track_binary':y.tolist(),'folds':folds,'buffer_m':buffer_m,'threshold':threshold,
+        'scope':'One reviewed object area; no independent full-circuit/foliage validation; uncalibrated review scores.'}

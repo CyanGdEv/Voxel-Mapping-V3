@@ -111,3 +111,105 @@ class TrackLearningTests(unittest.TestCase):
         self.assertGreater(report['diagnostics']['shape_only'][0]['recall'],.8)
         bad=labels.copy();bad[0]=255
         with self.assertRaisesRegex(ValueError,'reviewed'):train_local(xyz,bad,features,seeds=(41,))
+
+
+@unittest.skipUnless(importlib.util.find_spec('shapely'),'optional mapped circuit runtime')
+class MappedCircuitTests(unittest.TestCase):
+    @staticmethod
+    def circuit():
+        from pyproj import Transformer
+        project=Transformer.from_crs(3857,4326,always_xy=True)
+        coords={1:(0,0),2:(20,0),3:(20,20),4:(0,20)}
+        result=[]
+        for ident,nodes in [(10,[1,2]),(11,[3,2]),(12,[3,4]),(13,[4,1])]:
+            result.append({'type':'way','id':ident,'nodes':nodes,'tags':{'roller_coaster':'track'},
+                'geometry':[dict(zip(['lon','lat'],project.transform(coords[n][0],-coords[n][1])))for n in nodes]})
+        return result
+
+    def test_shared_node_reversed_ways_form_complete_horizontal_circuit(self):
+        from voxel_mapper.track_reconstruction import mapped_track_circuit,project_track_points
+        ways=self.circuit();ways[0]['tags']['covered']='yes'
+        r=mapped_track_circuit(ways,[[5,1],[10,1]],[1,0,0,0,-1,0],'EPSG:3857')
+        self.assertTrue(r['closed']);self.assertAlmostEqual(r['horizontal_length_m'],80,places=5)
+        self.assertEqual(r['path_xz'].shape[1],2);self.assertEqual(len(r['ways']),4)
+        self.assertTrue(any(w['reversed']for w in r['ways']));self.assertEqual(sum(r['covered_segments']),1);self.assertAlmostEqual(r['mapped_covered_horizontal_length_m'],20.,places=5)
+        distance,chainage,_=project_track_points([[5,1],[21,8]],[[0,0],[20,0],[20,20]])
+        np.testing.assert_allclose(distance,[1,1]);np.testing.assert_allclose(chainage,[5,28])
+
+    def test_open_branched_or_incomplete_mapping_never_becomes_closed_track(self):
+        from voxel_mapper.track_reconstruction import mapped_track_circuit
+        for kind in ['open','branch','missing_geometry','coordinate_conflict']:
+            ways=self.circuit()
+            if kind=='open':ways.pop()
+            if kind=='branch':
+                extra=dict(ways[0]);extra.update(id=99,nodes=[1,5],geometry=[ways[0]['geometry'][0],{'lon':-.0001,'lat':0.}]);ways.append(extra)
+            if kind=='missing_geometry':ways[0]['geometry'].pop()
+            if kind=='coordinate_conflict':ways[1]['geometry'][-1]={'lon':.00015,'lat':0.}
+            with self.assertRaises(ValueError,msg=kind):mapped_track_circuit(ways,[[5,1]],[1,0,0,0,-1,0],'EPSG:3857')
+
+
+@unittest.skipUnless(importlib.util.find_spec('sklearn'),'optional learning runtime')
+class CircuitLearningTests(unittest.TestCase):
+    def test_reversing_circuit_diagnostics_have_buffered_reviewed_only_folds(self):
+        from voxel_mapper.track_reconstruction import train_circuit_shapes
+        from scipy.spatial import cKDTree
+        t=np.linspace(0,2*np.pi,90,endpoint=False)
+        track=np.column_stack([np.cos(t)*20,np.full(len(t),8.),np.sin(t)*20]);support=track.copy();support[:,1]=2
+        xyz=np.concatenate([track,support]);labels=np.r_[np.full(90,2),np.full(90,1)]
+        features=np.column_stack([xyz[:,1],np.zeros(len(xyz))])
+        model,report=train_circuit_shapes(xyz,labels,features,seeds=(41,))
+        self.assertEqual(len(model['models']),1);self.assertEqual(report['runs'][0]['recall'],1.)
+        seen=[]
+        for fold in report['folds']:
+            train,test=fold['train_indices'],fold['test_indices'];seen.extend(test)
+            self.assertGreater(cKDTree(xyz[test][:,[0,2]]).query(xyz[train][:,[0,2]])[0].min(),3.)
+        self.assertEqual(sorted(seen),list(range(len(xyz))))
+        labels[0]=255
+        with self.assertRaisesRegex(ValueError,'Reviewed'):train_circuit_shapes(xyz,labels,features,seeds=(41,))
+
+
+@unittest.skipUnless(importlib.util.find_spec('laspy'),'optional original-return runtime')
+class TrackReturnExtractionTests(unittest.TestCase):
+    def test_original_fields_and_point_ordinals_survive_without_promoting_candidates(self):
+        import laspy
+        from pyproj import CRS
+        from tools.extract_mapped_track import extract_returns
+        with tempfile.TemporaryDirectory()as td:
+            r=Path(td);header=laspy.LasHeader(point_format=3,version='1.2');header.scales=[.01,.01,.01];header.add_crs(CRS.from_epsg(27700))
+            header.add_extra_dim(laspy.ExtraBytesParams(name='Amplitude',type=np.uint16,scales=[.01],offsets=[0.]))
+            # Unregistered opaque bytes reproduce the real source's metadata
+            # shape: preserve them, rather than rewriting ExtraBytes dimensions.
+            header.point_format.add_extra_dimension(laspy.ExtraBytesParams(name='ExtraBytes',type=np.dtype('13u1')))
+            source=laspy.LasData(header);source.x=[100.25,101.25,102.25];source.y=[199.75,198.75,197.75];source.z=[110.25,111.25,112.25];source.intensity=[10,20,30];source.classification=[5,6,2];source.return_number=[1,1,1];source.number_of_returns=[1,1,1];source.Amplitude=[1.,2.,3.];source.ExtraBytes=np.arange(39,dtype=np.uint8).reshape(3,13);source.write(r/'original.las')
+            report=extract_returns(r/'original.las',np.array([[0,12,0]]),np.array([[1,13,1]]),np.array([.85]),{'shape':[16,16],'grid_transform':[1,0,100,0,-1,200],'vertical_offset_m':98,'crs':'EPSG:27700'},r/'track.laz')
+            data=laspy.read(r/'track.laz');self.assertEqual(report['extracted_returns'],2)
+            np.testing.assert_array_equal(data.ExtraBytes,source.ExtraBytes[:2]);np.testing.assert_allclose(data.Amplitude,[1.,2.])
+            self.assertEqual(list(data.classification),[5,6]);self.assertEqual(list(data.intensity),[10,20]);np.testing.assert_allclose(data.x,[100.25,101.25]);np.testing.assert_allclose(data.z,[110.25,111.25])
+            before=(r/'original.las').read_bytes()
+            with self.assertRaisesRegex(ValueError,'Fresh distinct'):extract_returns(r/'original.las',np.array([[0,12,0]]),np.array([[1,13,1]]),np.array([.85]),{'shape':[16,16],'grid_transform':[1,0,100,0,-1,200],'vertical_offset_m':98,'crs':'EPSG:27700'},r/'original.las')
+            self.assertEqual((r/'original.las').read_bytes(),before)
+            sidecar=np.load(r/'track.annotations.npz');self.assertEqual(list(sidecar['original_source_index']),[0,1]);self.assertEqual(list(sidecar['track_review_state']),[1,2]);self.assertTrue(np.isnan(sidecar['track_model_score'][0]));self.assertAlmostEqual(float(sidecar['track_model_score'][1]),.85,places=6)
+
+
+@unittest.skipUnless(importlib.util.find_spec('amulet'),'isolated native Bedrock runtime')
+class NativeIsolatedTrackTests(unittest.TestCase):
+    def test_isolated_view_reopens_every_point_and_copies_no_park_records(self):
+        from tools.export_track_comparison import export_isolated
+        from tools.export_raw_preview import sha
+        from voxel_mapper.raw_preview import colour
+        with tempfile.TemporaryDirectory()as td:
+            r=Path(td);preview=r/'preview';preview.mkdir()
+            np.savez_compressed(preview/'sources.npz',track=np.full((16,16),colour('light_gray'),np.uint8),inspection_floor_y=np.full((16,16),70,np.int16),
+                point_chunk=np.zeros(3,np.int32),point_x=np.array([1,2,4],np.uint8),point_z=np.array([1,2,4],np.uint8),
+                point_y=np.array([82,83,84],np.int16),point_colour=np.array([colour('red'),colour('yellow'),colour('brown')],np.uint8))
+            for name in ['model.pkl','predictions.npz']:(preview/name).write_bytes(name.encode())
+            meta={'shape':[16,16],'model_inference':True,'geometry_inference':True,'semantic_review':True,
+                'preview_kind':'unaccepted_model_reconstruction','production_repair':False,'payload_sha256':sha(preview/'sources.npz'),
+                'model_artifacts':{role:{'file':name,'sha256':sha(preview/name)}for role,name in [('model','model.pkl'),('predictions','predictions.npz')]}}
+            (preview/'sources.json').write_text(json.dumps(meta))
+            (preview/'layout.json').write_text(json.dumps({'name':'Isolated track fixture','spawn_xyz':[2310,90,6],'direction_markers':False,
+                'views':[{'title':'track','role':'track','height_role':'inspection_floor_y','points':True,'x_offset':2304,'z_offset':0}]}))
+            report=export_isolated(preview,r/'track.mcworld',r/'native',r/'report.json')
+            self.assertEqual(report['park_source_records_copied'],0);self.assertEqual(report['independent_track_block_checks'],3)
+            self.assertEqual(report['native_verification']['new_nonair_blocks'],259)
+            self.assertEqual(report['native_verification']['native_heightmap_columns_checked'],256)

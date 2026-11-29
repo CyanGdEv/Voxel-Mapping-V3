@@ -49,7 +49,58 @@ def export_comparison(preview,baseline,output,work,report):
     return result
 
 
+def export_isolated(preview,output,work,report):
+    """Use the existing exporter with a clean void seed; copy no park chunks."""
+    import struct
+    import zipfile
+    import numpy as np
+    import amulet
+    from amulet.level.formats.leveldb_world.format import LevelDBFormat
+    from amulet_nbt import IntTag,ByteTag,StringTag
+    from voxel_mapper.raw_preview import BLOCKS
+    from tools.verify_raw_preview import atlas_chunk_sets
+    if any(p.exists()for p in [output,work,report]):raise ValueError('Fresh isolated world/work/report required')
+    work.mkdir(parents=True);seed=work/'empty-seed'
+    wrapper=LevelDBFormat(str(seed));wrapper.create_and_open('bedrock',(1,21,120));wrapper.close()
+    (seed/'levelname.txt').write_text('Isolated track inspection seed')
+    world=amulet.load_level(str(seed))
+    try:
+        root=world.level_wrapper.root_tag.compound;root['Generator']=IntTag(5);root['domobspawning']=ByteTag(0)
+        root['FlatWorldLayers']=StringTag(json.dumps({'biome_id':1,'block_layers':[],'encoding_version':6,'preset_id':None,'structure_options':None,'world_version':'version.post_1_18'}))
+        world.save()
+    finally:world.close()
+    archive=work/'empty-seed.mcworld'
+    with zipfile.ZipFile(archive,'x',zipfile.ZIP_DEFLATED)as z:
+        for p in seed.rglob('*'):
+            if p.is_file():z.write(p,p.relative_to(seed))
+    stage=export(preview,archive,output,work/'native',work/'export.json',
+                 layout=json.loads((preview/'layout.json').read_text()),allow_model_preview=True)
+    check=work/'native-export-check';verification=verify(preview,check,work/'export.json')
+    chunks,markers=atlas_chunk_sets(stage);records=snapshot(check)
+    if markers or any(len(k)not in(9,10)or struct.unpack('<ii',k[:8])not in chunks for k in records):
+        raise ValueError('Non-extraction source chunks/global entities remain')
+    a=np.load(preview/'sources.npz');h,w=a['track'].shape;view=stage['views'][0];count=0
+    world=amulet.load_level(str(check))
+    try:
+        for cid,x,z,y,c in zip(a['point_chunk'],a['point_x'],a['point_z'],a['point_y'],a['point_colour']):
+            xx=int(view['x_offset']+(int(cid)%(w//16))*16+x);zz=int(view['z_offset']+(int(cid)//(w//16))*16+z)
+            b,_=world.get_version_block(xx,int(y),zz,'minecraft:overworld',('bedrock',(1,21,120)))
+            if b.namespaced_name!='minecraft:'+BLOCKS[int(c)]:raise ValueError('Independent isolated track decode differs')
+            count+=1
+    finally:world.close()
+    result={'schema':'native-isolated-track-extraction-v1','output_sha256':sha(output),'output_bytes':output.stat().st_size,
+        'park_source_records_copied':0,'independent_track_block_checks':count,'native_verification':verification,
+        'export':stage,'minecraft_client_tested':False,'production_repair':False,
+        'policy':'Isolated reviewed/model-candidate observations and artificial map floor only; no original world modification or accepted track completion.'}
+    report.write_text(json.dumps(result,indent=2)+'\n');print(json.dumps({k:v for k,v in result.items()if k not in ['export','native_verification']},indent=2));return result
+
+
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
-    for name in ['preview','baseline','output','work','report']:p.add_argument('--'+name,type=Path,required=True)
-    a=p.parse_args();export_comparison(a.preview,a.baseline,a.output,a.work,a.report)
+    for name in ['preview','output','work','report']:p.add_argument('--'+name,type=Path,required=True)
+    p.add_argument('--baseline',type=Path)
+    p.add_argument('--isolated',action='store_true',help='Export one isolated extraction view from a clean void seed')
+    a=p.parse_args()
+    if a.isolated:export_isolated(a.preview,a.output,a.work,a.report)
+    elif a.baseline is None:p.error('--baseline required for comparison mode')
+    else:export_comparison(a.preview,a.baseline,a.output,a.work,a.report)
