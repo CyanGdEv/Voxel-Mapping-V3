@@ -1,0 +1,11 @@
+import unittest
+from tools.reconstruct_os_buildings import roof_piece
+class RoofGeometryTests(unittest.TestCase):
+    def test_half_metre_quantisation_keeps_surface_within_quarter_metre(self):
+        for height in [-20.7,0.1,78.34,78.5,79.,130.9]:
+            y,name=roof_piece(height);surface=y+(.5 if name.endswith('_slab')else 1)
+            self.assertLessEqual(abs(surface-height),.2500001)
+    def test_actual_wool_slab_and_full_roof(self):
+        self.assertEqual(roof_piece(78.5),(78,'white_wool_slab'))
+        self.assertEqual(roof_piece(79.),(78,'white_wool'))
+        with self.assertRaises(ValueError):roof_piece(float('nan'))
