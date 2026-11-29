@@ -5,10 +5,41 @@ import tempfile
 import unittest
 import zipfile
 import numpy as np
-from voxel_mapper.public_evidence import reflectance,normalised_difference,pack_auxiliary,sha,sentinel_radiometry,acquire_soil_wcs
+from voxel_mapper.public_evidence import reflectance,normalised_difference,pack_auxiliary,sha,sentinel_radiometry,acquire_soil_wcs,clip_raster_archive
 
 
 class PublicEvidenceTests(unittest.TestCase):
+    def test_native_archive_preserves_gaps_and_rejects_conflicting_or_shifted_tiles(self):
+        import rasterio
+        from rasterio.io import MemoryFile
+        from rasterio.transform import from_origin
+        def tile(x,values,dtype='float32'):
+            with MemoryFile() as m:
+                with m.open(driver='GTiff',width=2,height=2,count=1,dtype=dtype,crs='EPSG:27700',transform=from_origin(x,4,2,2),nodata=-9999) as s:s.write(np.array(values,dtype),1)
+                return m.read()
+        with tempfile.TemporaryDirectory() as td:
+            p=Path(td);a=p/'tiles.zip'
+            with zipfile.ZipFile(a,'w') as z:
+                z.writestr('left.tif',tile(0,[[1,-9999],[3,4]]));z.writestr('right.tif',tile(4,[[5,6],[7,8]]))
+            report=clip_raster_archive(a,[0,0,8,4],27700,p/'clip.tif')
+            self.assertEqual(report['valid_native_cells'],7)
+            with rasterio.open(p/'clip.tif') as s:
+                values=s.read(1);self.assertEqual(s.res,(2,2));self.assertTrue(np.isnan(values[0,1]));self.assertEqual(values[1].tolist(),[3,4,7,8])
+            with zipfile.ZipFile(a,'a') as z:z.writestr('hillshade.tif',tile(0,[[200,200],[200,200]]))
+            selected=clip_raster_archive(a,[0,0,8,4],27700,p/'selected.tif',member_names=['left.tif','right.tif'])
+            self.assertEqual(selected['valid_native_cells'],7)
+            with self.assertRaisesRegex(ValueError,'existing native raster'):
+                clip_raster_archive(a,[0,0,8,4],27700,p/'missing.tif',member_names=['missing.tif'])
+            with zipfile.ZipFile(p/'precise.zip','w') as z:z.writestr('a.tif',tile(0,[[1.0000000001,2],[3,4]],'float64'))
+            with self.assertRaisesRegex(ValueError,'losslessly'):
+                clip_raster_archive(p/'precise.zip',[0,0,4,4],27700,p/'lossy.tif')
+            for offset,error in [(2,'Conflicting'),(3,'noncongruent')]:
+                b=p/f'bad-{offset}.zip'
+                with zipfile.ZipFile(b,'w') as z:
+                    z.writestr('a.tif',tile(0,[[1,2],[3,4]]));z.writestr('b.tif',tile(offset,[[8,8],[8,8]]))
+                with self.assertRaisesRegex(ValueError,error):clip_raster_archive(b,[0,0,8,4],27700,p/f'bad-{offset}.tif')
+                self.assertFalse((p/f'bad-{offset}.tif').exists())
+
     def test_unavailable_soil_statistic_is_not_silently_replaced(self):
         calls=[]
         class Response:

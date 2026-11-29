@@ -13,6 +13,59 @@ def sha(path):
     with path.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
 
 
+def clip_raster_archive(archive,bounds,crs,output,*,member_names=None):
+    """Mosaic congruent native survey tiles without resampling or filling gaps.
+
+    Conflicting overlap is rejected instead of silently choosing a survey. The
+    caller must separately retain survey dates, vertical datum and licence.
+    """
+    import rasterio
+    from rasterio.crs import CRS
+    from rasterio.io import MemoryFile
+    from rasterio.windows import Window,from_bounds
+    if output.exists():raise ValueError('Fresh native output required')
+    if len(bounds)!=4 or not all(math.isfinite(v) for v in bounds) or bounds[0]>=bounds[2] or bounds[1]>=bounds[3]:
+        raise ValueError('Finite ordered crop bounds required')
+    target_crs=CRS.from_user_input(crs);result=None;target_tf=None;contributors=[]
+    with zipfile.ZipFile(archive) as z:
+        members=[m for m in z.infolist() if m.filename.lower().endswith(('.tif','.tiff'))]
+        if member_names is not None:
+            if not member_names or len(set(member_names))!=len(member_names) or not set(member_names)<=set(m.filename for m in members):
+                raise ValueError('Explicit existing native raster members required')
+            members=[m for m in members if m.filename in member_names]
+        if not members or len(members)>512 or sum(m.file_size for m in members)>512*1024**2:
+            raise ValueError('Bounded survey archive required')
+        for member in members:
+            with MemoryFile(z.read(member)) as mem,mem.open() as src:
+                if src.crs!=target_crs or src.count!=1 or src.nodata is None or src.transform.b or src.transform.d or src.transform.a<=0 or src.transform.e>=0:
+                    raise ValueError('Single-band north-up native survey grid required')
+                if src.dtypes[0] not in ('float32','int16','uint16','int8','uint8'):
+                    raise ValueError('Survey values must be losslessly representable as float32')
+                if src.scales!=(1.,) or src.offsets!=(0.,):raise ValueError('Explicitly decode scaled survey values first')
+                if src.bounds.right<=bounds[0] or src.bounds.left>=bounds[2] or src.bounds.top<=bounds[1] or src.bounds.bottom>=bounds[3]:continue
+                if result is None:
+                    win=from_bounds(*bounds,src.transform);x,y=math.floor(win.col_off),math.floor(win.row_off)
+                    w=math.ceil(win.col_off+win.width)-x;h=math.ceil(win.row_off+win.height)-y
+                    if w*h>4_000_000:raise ValueError('Native crop pixel budget exceeded')
+                    target_tf=src.window_transform(Window(x,y,w,h));result=np.full((h,w),np.nan,np.float32)
+                relative=(~target_tf)*src.transform
+                if not np.allclose([relative.a,relative.e,relative.b,relative.d],[1,1,0,0],rtol=0,atol=1e-9) or not np.allclose([relative.c,relative.f],np.round([relative.c,relative.f]),rtol=0,atol=1e-6):
+                    raise ValueError('Survey tiles have noncongruent native grids')
+                dx,dy=round(relative.c),round(relative.f)
+                x0,y0=max(0,dx),max(0,dy);x1,y1=min(result.shape[1],dx+src.width),min(result.shape[0],dy+src.height)
+                a=src.read(1,window=Window(x0-dx,y0-dy,x1-x0,y1-y0),masked=True).astype(np.float32).filled(np.nan)
+                dest=result[y0:y1,x0:x1];good=np.isfinite(a);overlap=good&np.isfinite(dest)
+                if np.any(dest[overlap]!=a[overlap]):raise ValueError('Conflicting native survey overlap')
+                dest[good]=a[good]
+                contributors.append({'member':member.filename,'valid_crop_cells':int(good.sum()),'identical_overlap_cells':int(overlap.sum())})
+    if result is None or not np.isfinite(result).any():raise ValueError('No native survey coverage in crop')
+    output.parent.mkdir(parents=True,exist_ok=True)
+    with rasterio.open(output,'w',driver='GTiff',height=result.shape[0],width=result.shape[1],count=1,dtype='float32',crs=target_crs,transform=target_tf,nodata=np.nan,compress='deflate',predictor=3) as dst:dst.write(result,1)
+    return {'archive_sha256':sha(archive),'sha256':sha(output),'contributors':contributors,'shape':list(result.shape),
+            'valid_native_cells':int(np.isfinite(result).sum()),'native_resolution':list((target_tf.a,-target_tf.e)),
+            'transform':list(target_tf)[:6],'crs':str(target_crs),'interpolation':'none; native mosaic; gaps remain nodata'}
+
+
 def clip_cog(url,bounds,output):
     """Read only an outward-rounded native window of a public COG via GDAL."""
     import rasterio
