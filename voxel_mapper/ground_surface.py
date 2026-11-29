@@ -226,3 +226,39 @@ def direct_ground_support(record):
                 and 0<=spread<=.15+1e-9 and minimum<=median<=maximum
                 and maximum-median<=.15+1e-9 and median-minimum<=.15+1e-9)
     except (KeyError,TypeError,ValueError):return False
+
+
+# Bedrock rendering styles only; their weights are not material probabilities.
+PATH_PATTERNS = {
+    'brick': (('minecraft:brick_block',85),('minecraft:granite',10),('minecraft:polished_granite',5)),
+    'asphalt': (('minecraft:gray_concrete',85),('minecraft:gray_terracotta',10),('minecraft:stone',5)),
+    'stone': (('minecraft:stone',60),('minecraft:andesite',25),('minecraft:polished_andesite',15)),
+    'boardwalk': (('minecraft:oak_planks',1),('minecraft:spruce_planks',0)),
+}
+PATH_PATTERN_ALIASES = {'brick_paving':'brick','stone_paving':'stone','wood':'boardwalk'}
+
+
+def path_pattern_block(material, x, z, *, seed=0, direction='x'):
+    """Stable world-coordinate patterns, independent of chunk/worker order.
+
+    Boardwalk has regular transverse accent strips every eight blocks. Wood
+    choices describe an inspection palette, never inferred species. Unknown
+    materials retain their semantic label while using the stone fallback style.
+    """
+    import hashlib
+    if any(type(v)is not int for v in (x,z,seed))or direction not in('x','z'):
+        raise ValueError('Integer world coordinates/seed and x/z direction required')
+    style=PATH_PATTERN_ALIASES.get(material,material)
+    fallback=style not in PATH_PATTERNS
+    if fallback:style='stone'
+    if style=='boardwalk':
+        along=x if direction=='x'else z
+        block='minecraft:spruce_planks'if along%8==0 else'minecraft:oak_planks'
+    else:
+        value=int.from_bytes(hashlib.blake2b(f'{seed}:{x}:{z}:{style}'.encode(),digest_size=8).digest(),'little')%100
+        limit=0
+        for block,weight in PATH_PATTERNS[style]:
+            limit+=weight
+            if value<limit:break
+    return {'block':block,'material_label':material,'pattern':style,
+            'fallback_style':fallback,'render_style_only':True}
