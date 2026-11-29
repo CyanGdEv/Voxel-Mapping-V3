@@ -121,5 +121,34 @@
     "native_total": 40,
     "native_executed": 21,
     "native_skipped": 19
+  },
+  "independent_verification": {
+    "schema": "independent-full-surface-update-verification-v1",
+    "new_air_only_blocks_checked": 1084,
+    "existing_blocks_replaced": 0,
+    "changed_geometry_subchunks_checked": 151,
+    "changed_height_records_checked": 72,
+    "native_height_records_checked": 35038,
+    "native_height_columns_checked": 8969728,
+    "all_native_heights_match_client_encoding": true,
+    "unchanged_original_records": 152733,
+    "removed_original_records": 0,
+    "added_records": 0,
+    "unrequested_record_changes": 0,
+    "biome_payloads_unchanged": true,
+    "baseline_sha256": "03a1d9625e439f81142b2c9d304f7c9f218ecda8ded742fd887bfeb8422b9637",
+    "world_archive_sha256": "56b7b858e8e41785bc0f9b39c582c5f0ddcd20b1d62a886100c5f57394edc54d",
+    "minecraft_client_tested": false
+  },
+  "geometry_validation": {
+    "schema": "real-facade-geometry-constraint-check-v1",
+    "candidate_count": 1084,
+    "minimum_full_block_ground_clearance_m": 2.5050048828125,
+    "maximum_triangle_edge_m": 3.9982079318932704,
+    "maximum_nearest_measured_vertex_m": 1.7433677505359728,
+    "maximum_plane_cube_outside_margin_m": -0.00042595878600626413,
+    "door_zone_violations": 0,
+    "plane_cube_intersection_violations": 0,
+    "accepted_training_labels_added": 0
   }
 }
