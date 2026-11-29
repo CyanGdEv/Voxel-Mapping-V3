@@ -38,6 +38,34 @@ def validate_point_payload(arrays,width,height):
     if len(np.unique(encoded))!=n:raise ValueError('Duplicate display point voxel')
 
 
+def validate_preview_identity(packed, meta, *, allow_model_preview=False):
+    """Bind experimental overlays to artifacts without loading executable models.
+
+    Model previews require an explicit opt-in on the diagnostic exporter. This
+    does not change any production repair gate.
+    """
+    import hashlib
+    def digest(path):
+        with path.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
+    if digest(packed/'sources.npz') != meta['payload_sha256']:
+        raise ValueError('Source payload identity mismatch')
+    if meta.get('model_inference') is False:
+        return
+    if meta.get('model_inference') is not True or not allow_model_preview:
+        raise ValueError('Model inference requires explicit experimental preview opt-in')
+    if meta.get('production_repair') is not False or meta.get('preview_kind') != 'unaccepted_model_reconstruction':
+        raise ValueError('Model overlays must be unaccepted diagnostic reconstructions')
+    artifacts = meta.get('model_artifacts', {})
+    if set(artifacts) != {'model','predictions'}:
+        raise ValueError('Model and prediction identities required')
+    for record in artifacts.values():
+        name=record['file']
+        if not isinstance(name,str) or name in {'.','..'} or '/' in name or '\\' in name:
+            raise ValueError('Artifact must be a local filename')
+        if digest(packed/name) != record['sha256']:
+            raise ValueError('Model preview artifact identity mismatch')
+
+
 def point_voxel_position(arrays,index,width,offset_xz):
     cid=int(arrays['point_chunk'][index]);cx=cid%(width//16);cz=cid//(width//16)
     return [offset_xz[0]+cx*16+int(arrays['point_x'][index]),int(arrays['point_y'][index]),offset_xz[1]+cz*16+int(arrays['point_z'][index])]

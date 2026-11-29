@@ -117,3 +117,5 @@ retaining the source frame and whole campaign group. The final annotation bundle
 also contains the unmarked-edit audit, resolved candidate queue, additional
 unlabelled review points, source hashes and native-world verification receipts.
 Machine-readable results are in `marked_world_supervision_2026-11-29.json`.
+
+The subsequent [local track reconstruction trial](local_track_reconstruction_2026-11-29.md) actually trains these measured labels and exports separately marked predictions/short inferred fills. Its local diagnostic does not establish foliage rejection or production readiness.

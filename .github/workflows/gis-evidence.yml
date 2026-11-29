@@ -13,6 +13,9 @@ on:
       - 'tools/audit_surface_returns.py'
       - 'tools/audit_structure_context.py'
       - 'tools/extract_structure_markers.py'
+      - 'tools/train_local_track.py'
+      - 'tools/prepare_track_preview.py'
+      - 'tools/export_track_comparison.py'
       - 'tools/prepare_raw_preview.py'
       - 'tools/export_raw_preview.py'
       - 'tools/verify_raw_preview.py'
@@ -49,10 +52,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: python -m pip install '.[gis,matching]'
+      - run: python -m pip install '.[gis,matching,structure-train]'
       - run: python -m pip install 'torch>=2.4,<3' --index-url https://download.pytorch.org/whl/cpu
       - run: python -m unittest discover -s tests -p 'test_multisource_training_smoke.py' -v
       - run: python -m unittest discover -s tests -p 'test_residual_fusion.py' -v
+      - run: python -m unittest tests.test_track_reconstruction -v
   native-bedrock:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -66,7 +70,7 @@ jobs:
           python-version: '3.11'
       - run: python -m pip install 'numpy>=1.26,<2' 'cython<4' setuptools wheel versioneer 'cmake<4' ninja
       - run: python -m pip install --no-build-isolation '.[bedrock]'
-      - run: python -m unittest tests.test_bedrock_patch tests.test_raw_preview tests.test_structure_labels -v
+      - run: python -m unittest tests.test_bedrock_patch tests.test_raw_preview tests.test_structure_labels tests.test_track_reconstruction -v
   live-pilot:
     if: github.event_name == 'workflow_dispatch' && inputs.live_pilot
     runs-on: ubuntu-latest

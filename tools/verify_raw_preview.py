@@ -7,7 +7,7 @@ import struct
 import numpy as np
 
 from voxel_mapper.bedrock_patch import snapshot
-from voxel_mapper.raw_preview import BLOCKS
+from voxel_mapper.raw_preview import BLOCKS,validate_preview_identity
 
 
 def atlas_chunk_sets(report):
@@ -25,9 +25,8 @@ def atlas_chunk_sets(report):
 
 def verify(packed,world,report):
     from amulet.level.formats.leveldb_world.interface.chunk.base_leveldb_interface import BaseLevelDBInterface
-    from tools.export_raw_preview import sha
     meta=json.loads((packed/'sources.json').read_text())
-    if sha(packed/'sources.npz')!=meta['payload_sha256']:raise ValueError('Source identity mismatch')
+    validate_preview_identity(packed,meta,allow_model_preview=True)
     r=json.loads(report.read_text());a=dict(np.load(packed/'sources.npz',allow_pickle=False))
     h,w=meta['shape'];records=snapshot(world)
     codec=BaseLevelDBInterface.__new__(BaseLevelDBInterface)
@@ -99,8 +98,8 @@ def verify(packed,world,report):
     expected_nonair=surfaces+points_checked-overlap+marker_nonair
     if native_nonair!=expected_nonair:raise ValueError('Unexpected additional/missing atlas blocks')
     return {'schema':'complete-native-source-verification-v1','all_surface_cells_checked':surfaces,
-        'all_raw_return_voxels_checked':0 if meta.get('geometry_inference') or meta.get('semantic_review') else points_checked,
-        'all_display_point_voxels_checked':points_checked,'inferred_geometry_preview':meta.get('geometry_inference',False),'semantic_review_preview':meta.get('semantic_review',False),'surface_return_voxel_overlaps':overlap,
+        'all_raw_return_voxels_checked':0 if meta.get('geometry_inference') or meta.get('semantic_review') or meta.get('model_inference') else points_checked,
+        'all_display_point_voxels_checked':points_checked,'model_inference_preview':meta['model_inference'],'inferred_geometry_preview':meta.get('geometry_inference',False),'semantic_review_preview':meta.get('semantic_review',False),'surface_return_voxel_overlaps':overlap,
         'artificial_marker_platform_blocks':marker_nonair,'new_nonair_blocks':native_nonair,
         'expected_nonair_blocks':expected_nonair,'source_chunks_checked':len(source_chunks),
         'native_heightmap_columns_checked':256*len(heightmaps),'native_heightmaps_match_observed_tops':True,

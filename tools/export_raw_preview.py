@@ -1,4 +1,4 @@
-"""Add an untrained source atlas beside an unchanged baseline using Amulet.
+"""Add a diagnostic source/model atlas beside an unchanged baseline using Amulet.
 
 Run in the pinned Bedrock runtime, after prepare_raw_preview in the GIS runtime.
 This is an explicitly diagnostic derivative, never an accepted repair plan.
@@ -13,7 +13,7 @@ import zipfile
 import numpy as np
 
 from voxel_mapper.bedrock_patch import extract_archive,snapshot
-from voxel_mapper.raw_preview import BLOCKS,place_surface,colour,finalize_display_heightmap,validate_point_payload,point_voxel_position
+from voxel_mapper.raw_preview import BLOCKS,place_surface,colour,finalize_display_heightmap,validate_point_payload,point_voxel_position,validate_preview_identity
 
 
 def sha(p):
@@ -29,14 +29,13 @@ def add_points(chunk,arrays,start,end,block_ids):
         chunk.blocks.add_sub_chunk(int(cy),section)
 
 
-def export(packed,baseline,output,work,report_path,*,layout=None):
+def export(packed,baseline,output,work,report_path,*,layout=None,allow_model_preview=False):
     import amulet
     from amulet.api.block import Block
     from amulet_nbt import StringTag,IntTag
     if output.exists() or work.exists() or report_path.exists():raise ValueError('Use fresh world, work and report paths')
     meta=json.loads((packed/'sources.json').read_text())
-    if sha(packed/'sources.npz')!=meta['payload_sha256'] or meta['model_inference'] is not False:
-        raise ValueError('Source payload identity/type mismatch')
+    validate_preview_identity(packed,meta,allow_model_preview=allow_model_preview)
     arrays=dict(np.load(packed/'sources.npz',allow_pickle=False))
     h,w=meta['shape']
     if h%16 or w%16 or w*h>4_000_000:raise ValueError('Bounded aligned crop required')
@@ -150,22 +149,25 @@ def export(packed,baseline,output,work,report_path,*,layout=None):
                 if block.base_name!=BLOCKS[int(arrays['point_colour'][i])]:raise ValueError('Reopened raw-return voxel differs')
                 checked+=1
     finally:reopened.close()
-    result={'schema':'native-untrained-source-atlas-v1','baseline_sha256':sha(baseline),'source_payload_sha256':meta['payload_sha256'],
+    result={'schema':'native-experimental-model-atlas-v1' if meta['model_inference'] else 'native-untrained-source-atlas-v1','baseline_sha256':sha(baseline),'source_payload_sha256':meta['payload_sha256'],
         'output_sha256':sha(output),'output_bytes':output.stat().st_size,'original_records_preserved':len(original),
         'original_records_changed':0,'added_native_records':len(added),'added_chunks':len(allowed),
         'independently_reopened_block_checks':checked,'surface_cells_per_view':surface_counts,
         'platform_chunks_added':platforms,
         'views':[{'title':v[0],'role':v[1],'height_role':v[2],'points':v[5],'x_offset':v[3],'z_offset':v[4],'source_shape':[h,w]} for v in views],
-        'spawn_xyz':spawn,'model_inference':False,'geometry_inference':meta.get('geometry_inference',False),'semantic_review':meta.get('semantic_review',False),'production_repair':False,'minecraft_client_tested':False,
+        'spawn_xyz':spawn,'model_inference':meta['model_inference'],'geometry_inference':meta.get('geometry_inference',False),'semantic_review':meta.get('semantic_review',False),'production_repair':False,'minecraft_client_tested':False,
         'limitations':['Metre-quantized source display, not final material reconstruction.',
             'One-block terrain skin; no soil depth, building walls or missing vegetation invented.',
             'GIS overlaps use display precedence; individual source masks remain in payload.',
             'Player records preserved: an existing imported player may retain its old position; use supplied teleport coordinates.',
             'Source dates/resolutions differ; aerial RGB licence/acquisition scope remains unknown.']}
+    if meta['model_inference']:
+        result['model_artifacts']=meta['model_artifacts']
+        result['limitations'].append('Unaccepted local model predictions; no reviewed foliage negatives or independent-area accuracy. Not physical track materials.')
     if meta.get('geometry_inference'):
         result['limitations'].append(meta.get('geometry_policy','This view includes inferred short connections and unresolved semantic colour highlights for review; none are accepted production repairs.'))
     if meta.get('semantic_review'):
-        result['limitations'].append('Semantic overlay colours are user-confirmed class annotations, not physical construction materials. Existing reference records are preserved.')
+        result['limitations'].append('Semantic colours encode reviewed annotations and, where enabled, unaccepted predictions; not physical construction materials. Existing reference records are preserved.')
     report_path.write_text(json.dumps(result,indent=2)+'\n');print(json.dumps(result,indent=2),flush=True)
     return result
 
@@ -174,4 +176,5 @@ if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     for name in ('packed','baseline','output','work','report'):p.add_argument('--'+name,type=Path,required=True)
     p.add_argument('--layout',type=Path,help='Explicit bounded contextual display views; never production reconstruction')
-    a=p.parse_args();export(a.packed,a.baseline,a.output,a.work,a.report,layout=json.loads(a.layout.read_text()) if a.layout else None)
+    p.add_argument('--allow-model-preview',action='store_true',help='Explicitly permit hash-bound unaccepted model overlays in new diagnostic chunks')
+    a=p.parse_args();export(a.packed,a.baseline,a.output,a.work,a.report,layout=json.loads(a.layout.read_text()) if a.layout else None,allow_model_preview=a.allow_model_preview)
