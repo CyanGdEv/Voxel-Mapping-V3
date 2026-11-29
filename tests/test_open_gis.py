@@ -44,6 +44,19 @@ class GIS(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"Incomplete"):
             acquire(self.layer,self.bounds,get=broken)
 
+    def test_historical_water_and_woodland_filters_and_shared_lineage(self):
+        sources=[s for s in SOURCES if s['id'] in ('os-water-wwnp','os-woodland-wwnp')]
+        self.assertEqual(len(sources),2)
+        for source in sources:
+            self.assertEqual(source['lineage_family'],self.layer['lineage_family'])
+            self.assertIn('Historical',source['source_period'])
+            def filtered(url,params,timeout):
+                if params.get('returnIdsOnly'):self.assertEqual(params['where'],source['where'])
+                return self.get(url,params,timeout)
+            result,report=acquire(source,self.bounds,get=filtered)
+            self.assertEqual(report['accepted'],2)
+            self.assertTrue(all(f['properties']['context_only'] for f in result))
+
     def test_budget_fails(self):
         with self.assertRaisesRegex(ValueError,"budget"):
             acquire(self.layer,self.bounds,get=self.get,max_features=1)

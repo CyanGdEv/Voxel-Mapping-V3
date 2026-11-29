@@ -14,6 +14,8 @@ on:
       - 'tools/prepare_raw_preview.py'
       - 'tools/export_raw_preview.py'
       - 'tools/verify_raw_preview.py'
+      - 'tools/acquire_public_rasters.py'
+      - 'tools/pack_public_context.py'
       - 'tools/benchmark_registered_areas.py'
       - 'tools/benchmark_residual_fusion.py'
       - 'tools/evaluate_ground_candidates.py'

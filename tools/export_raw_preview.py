@@ -29,7 +29,7 @@ def add_points(chunk,arrays,start,end,block_ids):
         chunk.blocks.add_sub_chunk(int(cy),section)
 
 
-def export(packed,baseline,output,work,report_path):
+def export(packed,baseline,output,work,report_path,*,layout=None):
     import amulet
     from amulet.api.block import Block
     from amulet_nbt import StringTag,IntTag
@@ -49,10 +49,17 @@ def export(packed,baseline,output,work,report_path):
            ('GIS CONTEXT MAP','gis','dtm_y',2*stride_x,stride_z,False),
            ('RAW GROUND INTENSITY','intensity','dtm_y',stride_x,2*stride_z,False),
            ('REVIEWED GROUND LABELS','reviewed','dtm_y',2*stride_x,2*stride_z,False)]
+    if layout is not None:
+        views=[(v['title'],v['role'],v.get('height_role','dtm_y'),v['x_offset'],v['z_offset'],False) for v in layout['views']]
+        if not 1<=len(views)<=32:raise ValueError('Display view budget exceeded')
+        for title,role,hr,ox,oz,points in views:
+            if type(ox) is not int or type(oz) is not int or ox%16 or oz%16:raise ValueError('Chunk-aligned integer view offsets required')
+            if arrays[role].shape!=(h,w) or arrays[hr].shape!=(h,w):raise ValueError('Display layer shape differs')
+            if arrays[role].dtype!=np.uint8 or np.any(arrays[role]>=len(BLOCKS)):raise ValueError('Unsupported display palette')
     extract_archive(baseline,work)
     original=snapshot(work)
     world=amulet.load_level(str(work));dim='minecraft:overworld'
-    existing=set(world.all_chunk_coords(dim));allowed=set();samples=[];written=0;surface_counts={}
+    existing=set(world.all_chunk_coords(dim));allowed=set();platforms=[];samples=[];written=0;surface_counts={}
     translator=world.translation_manager.get_version('bedrock',tuple(world.level_wrapper.version[:3])).block
     native=[Block('minecraft',b) for b in BLOCKS]
     universal=[translator.to_universal(b)[0] for b in native]
@@ -90,16 +97,18 @@ def export(packed,baseline,output,work,report_path):
                 palette=np.full((16,16),colour('black'),np.uint8);palette[::4,:]=colour('white')
                 place_surface(c,heights,palette,ids);finalize_display_heightmap(c);c.changed=True
         # Spawn on an explicitly artificial viewing platform, not inferred terrain.
-        spawn=[stride_x+32,160,-40]
-        for cx in range(2):
+        spawn=layout.get('spawn_xyz',[views[0][3]+32,128,views[0][4]-24]) if layout is not None else [stride_x+32,160,-40]
+        for cx in range(2 if layout is None else 0):
             key=(stride_x//16+1+cx,-3)
             if key in existing or key in allowed:raise ValueError('Spawn overlaps protected chunks')
             allowed.add(key);c=world.create_chunk(*key,dim)
+            platforms.append(list(key))
             ids=np.array([c.block_palette.get_add_block(b) for b in universal],np.uint32)
             place_surface(c,np.full((16,16),158,np.int16),np.full((16,16),colour('white'),np.uint8),ids)
             finalize_display_heightmap(c);c.changed=True
         tag=world.level_wrapper.root_tag.compound
-        tag['LevelName']=StringTag('Alton Towers - RAW Sources - No AI')
+        display_name=layout.get('name','Public evidence atlas') if layout is not None else 'Alton Towers - RAW Sources - No AI'
+        tag['LevelName']=StringTag(display_name)
         for axis,value in zip('XYZ',spawn):tag['Spawn'+axis]=IntTag(value)
         tag['GameType']=IntTag(1);tag['Difficulty']=IntTag(0)
         tag['randomtickspeed']=IntTag(0)
@@ -113,7 +122,7 @@ def export(packed,baseline,output,work,report_path):
         if len(k) not in (9,10) or struct.unpack('<ii',k[:8]) not in allowed:
             raise ValueError('Unexpected non-atlas database record')
     # Use the existing archive/snapshot utilities, and Amulet's actual world codec.
-    (work/'levelname.txt').write_text('Alton Towers - RAW Sources - No AI')
+    (work/'levelname.txt').write_text(display_name)
     output.parent.mkdir(parents=True,exist_ok=True)
     with zipfile.ZipFile(output,'x',compression=zipfile.ZIP_DEFLATED,compresslevel=6) as z:
         for p in sorted(work.rglob('*')):
@@ -131,7 +140,7 @@ def export(packed,baseline,output,work,report_path):
             if block.base_name!=expected:raise ValueError('Reopened source surface differs at '+str(xyz))
             checked+=1
         # Sample raw-return voxels throughout the complete sorted cloud.
-        for i in np.linspace(0,len(arrays['point_y'])-1,128,dtype=int):
+        for i in np.linspace(0,len(arrays['point_y'])-1,128,dtype=int) if any(v[5] for v in views) else []:
             cid=int(arrays['point_chunk'][i]);cx=cid%(w//16);cz=cid//(w//16)
             xyz=[stride_x+cx*16+int(arrays['point_x'][i]),int(arrays['point_y'][i]),cz*16+int(arrays['point_z'][i])]
             block,_=reopened.get_version_block(*xyz,dim,('bedrock',(1,21,120)))
@@ -142,7 +151,8 @@ def export(packed,baseline,output,work,report_path):
         'output_sha256':sha(output),'output_bytes':output.stat().st_size,'original_records_preserved':len(original),
         'original_records_changed':0,'added_native_records':len(added),'added_chunks':len(allowed),
         'independently_reopened_block_checks':checked,'surface_cells_per_view':surface_counts,
-        'views':[{'title':v[0],'x_offset':v[3],'z_offset':v[4],'source_shape':[h,w]} for v in views],
+        'platform_chunks_added':platforms,
+        'views':[{'title':v[0],'role':v[1],'height_role':v[2],'points':v[5],'x_offset':v[3],'z_offset':v[4],'source_shape':[h,w]} for v in views],
         'spawn_xyz':spawn,'model_inference':False,'production_repair':False,'minecraft_client_tested':False,
         'limitations':['Metre-quantized source display, not final material reconstruction.',
             'One-block terrain skin; no soil depth, building walls or missing vegetation invented.',
@@ -156,4 +166,5 @@ def export(packed,baseline,output,work,report_path):
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     for name in ('packed','baseline','output','work','report'):p.add_argument('--'+name,type=Path,required=True)
-    a=p.parse_args();export(a.packed,a.baseline,a.output,a.work,a.report)
+    p.add_argument('--layout',type=Path,help='Explicit bounded contextual display views; never production reconstruction')
+    a=p.parse_args();export(a.packed,a.baseline,a.output,a.work,a.report,layout=json.loads(a.layout.read_text()) if a.layout else None)

@@ -47,6 +47,23 @@ SOURCES = (
     source("nhle-gardens", HE+"7", "heritage_designation", "historic-england-os",
            "© Crown Copyright; contains Ordnance Survey data © Crown copyright and database right",
            "https://historicengland.org.uk/listing/the-list/data-downloads/"),
+    {**source("os-water-wwnp", "https://environment.data.gov.uk/KB6uNVj5ZcJr7jUP/ArcGIS/rest/services/WWNPWoodlandConstraints/FeatureServer/0",
+           "water_polygon", "ordnance-survey", "Contains OS data © Crown copyright and database right; © Environment Agency copyright and/or database right 2015",
+           "https://www.data.gov.uk/dataset/8e5fc315-a3cc-4659-b444-44bc72f4d6f7/wwnp-woodland-constraints"),
+     "where":"constraint_type = 'OSOpenMap_Waterbodies'", "source_period":"Historical WWNP extract; underlying OS edition not specified"},
+    {**source("os-woodland-wwnp", "https://environment.data.gov.uk/KB6uNVj5ZcJr7jUP/ArcGIS/rest/services/WWNPWoodlandConstraints/FeatureServer/0",
+           "woodland_polygon", "ordnance-survey", "Contains OS data © Crown copyright and database right; © Environment Agency copyright and/or database right 2015",
+           "https://www.data.gov.uk/dataset/8e5fc315-a3cc-4659-b444-44bc72f4d6f7/wwnp-woodland-constraints"),
+     "where":"constraint_type = 'OSOpenMap_Woodland'", "source_period":"Historical WWNP extract; underlying OS edition not specified"},
+    source("ne-ancient-woodland", "https://services.arcgis.com/JJzESW51TqeY9uat/arcgis/rest/services/Ancient_Woodland_England/FeatureServer/0",
+           "woodland_context", "natural-england-os-forestry-derived", "Contains Natural England and OS data © Crown copyright and database right; additional contributor attribution retained in service metadata",
+           "https://www.planning.data.gov.uk/dataset/ancient-woodland"),
+    source("ne-ancient-woodland-revised", "https://services.arcgis.com/JJzESW51TqeY9uat/arcgis/rest/services/Ancient_Woodland_Revised_England/FeatureServer/0",
+           "woodland_context", "natural-england-os-forestry-derived", "© Natural England 2023; Contains OS data © Crown copyright and database rights 2023; OS AC0000851168",
+           "https://environment.data.gov.uk/file-management-open/data-sets/ae5441f3-ca68-4799-82ed-e1d8847b5c84/files/Readme%20Supporting%20Document-Revised%20AWI.pdf"),
+    source("ne-priority-habitats", "https://services.arcgis.com/JJzESW51TqeY9uat/arcgis/rest/services/Priority_Habitats_Inventory_England/FeatureServer/0",
+           "habitat_context", "natural-england-os-forestry-derived", "© Natural England; Contains OS data © Crown copyright and database right; Cumbria Biodiversity Data Centre/Cumbria Wildlife Trust CC-BY-4.0",
+           "https://services.arcgis.com/JJzESW51TqeY9uat/arcgis/rest/services/Priority_Habitats_Inventory_England/FeatureServer/0/metadata?f=html&format=default"),
 )
 
 def _json(get, url, params):
@@ -69,7 +86,7 @@ def acquire(layer, bounds, *, get=requests.get, max_features=10000):
     oid = meta.get("objectIdField") or meta.get("objectIdFieldName")
     if not oid:
         raise ValueError("Layer has no object ID field")
-    common = {"where":"1=1","geometry":",".join(map(str,bounds)),
+    common = {"where":layer.get("where","1=1"),"geometry":",".join(map(str,bounds)),
               "geometryType":"esriGeometryEnvelope","inSR":4326,
               "spatialRel":"esriSpatialRelIntersects"}
     ids_response = _json(get, url+"/query", {**common,"returnIdsOnly":"true","f":"json"})

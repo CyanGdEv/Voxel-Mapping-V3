@@ -8,6 +8,14 @@ from voxel_mapper.raw_preview import (rgb_indices,height_indices,unique_return_v
 
 
 class RawPreviewTests(unittest.TestCase):
+    def test_audit_scope_excludes_preserved_raw_reference_at_smaller_offsets(self):
+        from tools.verify_raw_preview import atlas_chunk_sets
+        sources,markers=atlas_chunk_sets({'views':[{'source_shape':[16,16],'x_offset':0,'z_offset':3840,'points':False}],
+                                         'platform_chunks_added':[]})
+        self.assertEqual(sources,{(0,240)})
+        self.assertNotIn((144,0),sources|markers)
+        self.assertEqual(markers,{(0,238),(1,238),(2,238),(3,238)})
+
     def test_colour_quantisation_keeps_unknowns_and_surface_datum(self):
         rgb=np.array([[RGB[0],RGB[15]]],np.uint8)
         self.assertEqual(rgb_indices(rgb,np.array([[True,False]])).tolist(),[[1,STONE]])

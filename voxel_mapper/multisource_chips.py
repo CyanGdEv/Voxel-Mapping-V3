@@ -19,7 +19,10 @@ CHANNELS = tuple(n for role in VECTOR_ROLES for n in (role+"_mapped",role+"_know
 SOURCE_ROLES = {"os-openmap-buildings":"building","os-open-rivers":"watercourse",
                 "living-england-4":"habitat","nfi-gb-2024":"woodland",
                 "nhle-points":"heritage","nhle-polygons":"heritage","nhle-gardens":"heritage",
-                "os-water":"water","os-woodland":"woodland"}
+                "os-water":"water","os-woodland":"woodland",
+                "os-water-wwnp":"water","os-woodland-wwnp":"woodland",
+                "ne-ancient-woodland":"woodland","ne-ancient-woodland-revised":"woodland",
+                "ne-priority-habitats":"habitat"}
 
 def empty(height,width):
     return np.zeros((height,width,len(CHANNELS)),dtype=np.float32)

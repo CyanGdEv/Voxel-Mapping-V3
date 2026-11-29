@@ -10,6 +10,19 @@ from voxel_mapper.bedrock_patch import snapshot
 from voxel_mapper.raw_preview import BLOCKS
 
 
+def atlas_chunk_sets(report):
+    """Describe added chunks explicitly; offsets need not separate baselines."""
+    sources=set();markers=set()
+    for view in report['views']:
+        h,w=view['source_shape'];x,z=view['x_offset']//16,view['z_offset']//16
+        sources.update((x+cx,z+cz) for cx in range(w//16) for cz in range(h//16))
+        markers.update((x+cx,z-2) for cx in range(4))
+    legacy_points=any(v.get('points',i==0) for i,v in enumerate(report['views']))
+    first=report['views'][0]['x_offset']//16
+    platforms=report.get('platform_chunks_added',[[first+1,-3],[first+2,-3]] if legacy_points else [])
+    return sources,markers|{tuple(p) for p in platforms}
+
+
 def verify(packed,world,report):
     from amulet.level.formats.leveldb_world.interface.chunk.base_leveldb_interface import BaseLevelDBInterface
     from tools.export_raw_preview import sha
@@ -20,13 +33,15 @@ def verify(packed,world,report):
     codec=BaseLevelDBInterface.__new__(BaseLevelDBInterface)
     names={'minecraft:'+name:i for i,name in enumerate(BLOCKS)}
     starts=np.searchsorted(a['point_chunk'],np.arange((w//16)*(h//16)+1))
-    surfaces=points_checked=overlap=0;source_chunks=set()
+    surfaces=points_checked=overlap=0;source_chunks,new_markers=atlas_chunk_sets(r)
+    new_chunks=source_chunks|new_markers
     for index,view in enumerate(r['views']):
-        role,height_role=[('rgb','dtm_y'),('rgb','dsm_y'),('landcover','dtm_y'),
-                          ('gis','dtm_y'),('intensity','dtm_y'),('reviewed','dtm_y')][index]
+        if 'role' in view:role,height_role=view['role'],view['height_role']
+        else:role,height_role=[('rgb','dtm_y'),('rgb','dsm_y'),('landcover','dtm_y'),
+                              ('gis','dtm_y'),('intensity','dtm_y'),('reviewed','dtm_y')][index]
         for cz in range(h//16):
             for cx in range(w//16):
-                wc=(view['x_offset']//16+cx,view['z_offset']//16+cz);source_chunks.add(wc)
+                wc=(view['x_offset']//16+cx,view['z_offset']//16+cz)
                 prefix=struct.pack('<ii',*wc);cache={}
                 def decode(cy):
                     if cy not in cache:
@@ -42,7 +57,7 @@ def verify(packed,world,report):
                 pp=a[role][cz*16:cz*16+16,cx*16:cx*16+16].T
                 xx,zz=np.indices((16,16));valid=yy!=-32768
                 expected=pp.copy()
-                if index==0:
+                if view.get('points',index==0):
                     cid=cz*(w//16)+cx;start,end=map(int,starts[cid:cid+2])
                     px,pz,py,pc=[a[k][start:end] for k in ('point_x','point_z','point_y','point_colour')]
                     same=py==yy[px,pz];overlap+=int(same.sum())
@@ -61,12 +76,12 @@ def verify(packed,world,report):
     # unexpected solid extrusion. Original chunks are excluded by coordinates.
     native_nonair=0;marker_nonair=0
     heightmaps={struct.unpack('<ii',k[:8]):np.full((16,16),-65,np.int16) for k in records
-                if len(k)==9 and k[8]==43 and struct.unpack('<i',k[:4])[0]>=r['views'][0]['x_offset']//16}
+                if len(k)==9 and k[8]==43 and struct.unpack('<ii',k[:8]) in new_chunks}
     for key,raw in records.items():
         if len(key)!=10 or key[8]!=47:continue
         cx,cz=struct.unpack('<ii',key[:8])
         atlas_source=(cx,cz) in source_chunks
-        if not atlas_source and cx<r['views'][0]['x_offset']//16:continue
+        if (cx,cz) not in new_chunks:continue
         if raw[:2]!=b'\x09\x01':raise ValueError('Unexpected atlas storage')
         values,palette,tail=codec._load_palette_blocks(raw[3:])
         if tail:raise ValueError('Unexpected atlas secondary storage')
