@@ -1,0 +1,237 @@
+{
+  "sources": {
+    "schema": "untrained-source-atlas-v1",
+    "crs": "EPSG:27700",
+    "grid_transform": [
+      1.0,
+      0.0,
+      406912.0,
+      0.0,
+      -1.0,
+      343984.0
+    ],
+    "shape": [
+      1088,
+      2048
+    ],
+    "vertical_offset_m": 98,
+    "blocks": [
+      "air",
+      "white_concrete",
+      "orange_concrete",
+      "magenta_concrete",
+      "light_blue_concrete",
+      "yellow_concrete",
+      "lime_concrete",
+      "pink_concrete",
+      "gray_concrete",
+      "light_gray_concrete",
+      "cyan_concrete",
+      "purple_concrete",
+      "blue_concrete",
+      "brown_concrete",
+      "green_concrete",
+      "red_concrete",
+      "black_concrete",
+      "stone",
+      "grass_block",
+      "dirt",
+      "gravel",
+      "brick_block",
+      "stone_bricks"
+    ],
+    "source_hashes": {
+      "registration": "59374c6f9907e5b48f38e8710aa699d39ff914265133b1256c1a42ed65bfa8b1",
+      "dtm": "b9ba91a89a77b4b2a70bd47fd60155d3316988160fce451c453cc2e9d1afe9ee",
+      "dsm": "439152c2f111014b5911a7b2ff2f2a7bf2bd82b0eba2901730fda0e99a583dae",
+      "intensity": "ed8a20d03514afba5e6264156c64675876d47367d6ea698c647667846a254c42",
+      "cloud": "c7e9e1265d2d681621516e732ecc30cdb27994a486eef2bdc373c75cf41a336a",
+      "lidar_metadata": "0fabe88f628393b1ec7c366ec7d601728ffaf163f7af76ea43113220c21dfbf7",
+      "rgb": "787851d42c29665049220f6876de73802b8b8afe26f7cc17db9aabe2e09f547e",
+      "landcover": "f4bf435035a43b814613f41af22a28de70f69c175b814c08de01390aae8aebc3",
+      "gis": "eb61463ac47920cd11061db0cfd7e7c00c30c32cbf06044cdbc7678ca95e1dee",
+      "labels": "4ea28cc91f83350fff7108f6577fcdc7139ee5691e42b6cac503b2ea38fd66cb",
+      "pilot": "283539c36d3097541d42a495116ae4dfcd4892fedde4d272d54f9ed82255cc02",
+      "pilot_coverage": "24d6b1078e4de22e60387a03503d08062777970cc160429fd78ca04cc1890206"
+    },
+    "rgb_known_cells": 1499136,
+    "dtm_known_cells": 2228224,
+    "dsm_known_cells": 2196914,
+    "intensity_known_cells": 1729427,
+    "intensity_display_p02_p98": [
+      11.0,
+      137.5
+    ],
+    "raw_points_scanned": 10537336,
+    "raw_points_excluded_flags_noise_metadata": 425,
+    "unique_return_voxels": 5685809,
+    "conflicting_class_voxels": 236789,
+    "gis_sources": {
+      "living-england-4": {
+        "features": 175,
+        "display_cells": 1331149
+      },
+      "nfi-gb-2024": {
+        "features": 9,
+        "display_cells": 628727
+      },
+      "nhle-gardens": {
+        "features": 1,
+        "display_cells": 561004
+      },
+      "nhle-points": {
+        "features": 34,
+        "display_cells": 31
+      },
+      "nhle-polygons": {
+        "features": 34,
+        "display_cells": 93
+      },
+      "os-open-rivers": {
+        "features": 2,
+        "display_cells": 0
+      },
+      "os-openmap-buildings": {
+        "features": 186,
+        "display_cells": 53744
+      }
+    },
+    "reviewed_label_cells": {
+      "1": 474,
+      "6": 1198,
+      "7": 1986,
+      "8": 18,
+      "9": 1859
+    },
+    "label_conflicts_ignored": 0,
+    "archived_osm_positive_cells": {
+      "osm_pedestrian_line": 323,
+      "osm_water_line": 0,
+      "osm_building_line": 0
+    },
+    "model_inference": false,
+    "soil_survey_available": false,
+    "policy": "Display colours only. Neutral one-block terrain skin, no inferred subsoil, walls, water depth, branches or hole filling. Satellite/GIS remain contextual maps. RGB licensing scope is user-supplied/unknown.",
+    "payload_sha256": "37b7aa8bfcdc297f6b0d4d0e807938b3fd591fbcd447b29e6296de3d94e99dff"
+  },
+  "world": {
+    "schema": "native-untrained-source-atlas-v1",
+    "baseline_sha256": "4825dadc4a0e0d4e3874affff1583dba0d631280a79b3e7af1bd9ca4a73f1ae1",
+    "source_payload_sha256": "37b7aa8bfcdc297f6b0d4d0e807938b3fd591fbcd447b29e6296de3d94e99dff",
+    "output_sha256": "ef70e24889fdf6151553ad9996c1ec354737e1d34f09d320f5af2bb008e86654",
+    "output_bytes": 30066773,
+    "original_records_preserved": 63650,
+    "original_records_changed": 0,
+    "added_native_records": 228474,
+    "added_chunks": 52250,
+    "independently_reopened_block_checks": 228,
+    "surface_cells_per_view": {
+      "RAW RETURNS + AERIAL": 2228224,
+      "DSM OBSERVED SURFACE": 2196914,
+      "SATELLITE LAND COVER": 2228224,
+      "GIS CONTEXT MAP": 2228224,
+      "RAW GROUND INTENSITY": 2228224,
+      "REVIEWED GROUND LABELS": 2228224
+    },
+    "views": [
+      {
+        "title": "RAW RETURNS + AERIAL",
+        "x_offset": 2304,
+        "z_offset": 0,
+        "source_shape": [
+          1088,
+          2048
+        ]
+      },
+      {
+        "title": "DSM OBSERVED SURFACE",
+        "x_offset": 4608,
+        "z_offset": 0,
+        "source_shape": [
+          1088,
+          2048
+        ]
+      },
+      {
+        "title": "SATELLITE LAND COVER",
+        "x_offset": 2304,
+        "z_offset": 1280,
+        "source_shape": [
+          1088,
+          2048
+        ]
+      },
+      {
+        "title": "GIS CONTEXT MAP",
+        "x_offset": 4608,
+        "z_offset": 1280,
+        "source_shape": [
+          1088,
+          2048
+        ]
+      },
+      {
+        "title": "RAW GROUND INTENSITY",
+        "x_offset": 2304,
+        "z_offset": 2560,
+        "source_shape": [
+          1088,
+          2048
+        ]
+      },
+      {
+        "title": "REVIEWED GROUND LABELS",
+        "x_offset": 4608,
+        "z_offset": 2560,
+        "source_shape": [
+          1088,
+          2048
+        ]
+      }
+    ],
+    "spawn_xyz": [
+      2336,
+      160,
+      -40
+    ],
+    "model_inference": false,
+    "production_repair": false,
+    "minecraft_client_tested": false,
+    "limitations": [
+      "Metre-quantized source display, not final material reconstruction.",
+      "One-block terrain skin; no soil depth, building walls or missing vegetation invented.",
+      "GIS overlaps use display precedence; individual source masks remain in payload.",
+      "Player records preserved: an existing imported player may retain its old position; use supplied teleport coordinates.",
+      "Source dates/resolutions differ; aerial RGB licence/acquisition scope remains unknown."
+    ]
+  },
+  "complete_native_verification": {
+    "schema": "complete-native-source-verification-v1",
+    "all_surface_cells_checked": 13338034,
+    "all_raw_return_voxels_checked": 5685809,
+    "surface_return_voxel_overlaps": 945304,
+    "artificial_marker_platform_blocks": 6656,
+    "new_nonair_blocks": 18085195,
+    "expected_nonair_blocks": 18085195,
+    "source_chunks_checked": 52224,
+    "source_payload_sha256": "37b7aa8bfcdc297f6b0d4d0e807938b3fd591fbcd447b29e6296de3d94e99dff",
+    "world_archive_sha256": "ef70e24889fdf6151553ad9996c1ec354737e1d34f09d320f5af2bb008e86654",
+    "native_block_count_matches": true,
+    "minecraft_client_tested": false
+  },
+  "changed_non_database_assets": [
+    "level.dat",
+    "levelname.txt"
+  ],
+  "new_non_database_assets": [],
+  "local_tests": {
+    "total": 70,
+    "optional_native_skips": 4,
+    "isolated_native_tests": 9
+  },
+  "replay_verification": {
+    "payload_hash_identical": true,
+    "landcover_known_cells": 1350553,
+    "horizontal_vertical_datum_check_passed": true
+  }
+}

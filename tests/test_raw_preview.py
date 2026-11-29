@@ -1,0 +1,48 @@
+import importlib.util
+import unittest
+
+import numpy as np
+
+from voxel_mapper.raw_preview import (rgb_indices,height_indices,unique_return_voxels,
+    merge_reviewed,place_surface,RGB,STONE,colour)
+
+
+class RawPreviewTests(unittest.TestCase):
+    def test_colour_quantisation_keeps_unknowns_and_surface_datum(self):
+        rgb=np.array([[RGB[0],RGB[15]]],np.uint8)
+        self.assertEqual(rgb_indices(rgb,np.array([[True,False]])).tolist(),[[1,STONE]])
+        result=height_indices(np.array([[192.,np.nan,97.]]),98)
+        self.assertEqual(result.tolist(),[[93,-32768,-2]])
+        with self.assertRaises(ValueError):height_indices(np.array([1000.]),98)
+
+    def test_voxel_bins_preserve_half_open_boundaries_and_class_conflicts(self):
+        keys,palette,conflicts=unique_return_voxels(
+            [0.1,0.9,1.,2.,-0.1,0.2],[93.1,93.9,94.,90.,90.,float('nan')],
+            [0.1,0.9,0.,0.,0.,0.],[2,5,6,6,6,6],2,1)
+        self.assertEqual(keys.tolist(),[157,542])
+        self.assertEqual(palette.tolist(),[colour('magenta'),colour('white')])
+        self.assertEqual(conflicts,1)
+
+    def test_conflicting_reviewed_labels_remain_unknown(self):
+        target=np.array([[1,255]],np.uint8);conflict=np.zeros((1,2),bool)
+        merge_reviewed(target,np.array([[9,7]],np.uint8),conflict)
+        merge_reviewed(target,np.array([[1,7]],np.uint8),conflict)
+        self.assertEqual(target.tolist(),[[255,7]])
+        self.assertTrue(conflict[0,0])
+
+
+@unittest.skipUnless(importlib.util.find_spec('amulet'),'optional isolated Bedrock environment')
+class NativeRawSurfaceTests(unittest.TestCase):
+    def test_skin_axes_negative_heights_and_unknown_cells(self):
+        from amulet.api.chunk import Chunk
+        from amulet.api.block import Block
+        c=Chunk(0,0);c.block_palette.get_add_block(Block('universal_minecraft','air'))
+        stone=c.block_palette.get_add_block(Block('universal_minecraft','stone'))
+        h=np.full((16,16),-32768,np.int16);p=np.full((16,16),STONE,np.uint8)
+        h[3,7]=-2;h[8,2]=93
+        ids=np.zeros(23,np.uint32);ids[STONE]=stone
+        place_surface(c,h,p,ids)
+        self.assertEqual(c.blocks[7,-2,3],stone)
+        self.assertEqual(c.blocks[2,93,8],stone)
+        self.assertEqual(c.blocks[7,-3,3],0)
+        self.assertEqual(c.blocks[3,93,7],0)
