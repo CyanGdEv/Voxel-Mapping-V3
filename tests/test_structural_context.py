@@ -1,9 +1,17 @@
 import unittest
 import numpy as np
-from voxel_mapper.lidar_shells import local_shape_metrics,propose_structural_links,repair_lidar_canopy
+from voxel_mapper.lidar_shells import local_shape_metrics,propose_structural_links,repair_lidar_canopy,structural_review_flags
 
 
 class StructuralContextTests(unittest.TestCase):
+    def test_review_flags_cover_both_directions_without_treating_sparse_points_as_labels(self):
+        metrics={'planarity':np.array([.9,.1,np.nan]),'linearity':np.array([.1,.2,np.nan]),'roughness':np.array([.05,.5,np.nan]),'scattering':np.array([.01,.3,np.nan])}
+        flags=structural_review_flags(np.array([0,10,10]),np.array([10,0,0]),np.array([10,10,10]),metrics,np.array([1,1,1]),np.array([-1,-1,-1]))
+        self.assertEqual(flags['vegetation_structure_conflict'].tolist(),[True,False,False])
+        self.assertEqual(flags['irregular_structure_class'].tolist(),[False,True,False])
+        with self.assertRaisesRegex(ValueError,'source counts'):
+            structural_review_flags([0],[0],[float('nan')],{k:[0.] for k in metrics},[-1],[-1])
+
     def test_canopy_closing_does_not_reinsert_a_verified_structure_collision(self):
         leaves={(x,y,z) for x in range(-1,2) for y in range(-1,2) for z in range(-1,2)}
         repaired,report=repair_lidar_canopy(leaves,(p for p in [(0,0,0)]),clearance=0)

@@ -1,0 +1,17 @@
+{
+  "source": "User confirmation in conversation, 29 November 2026",
+  "markers": [
+    {
+      "block_description": "white wool",
+      "semantic_target": "ride_support"
+    },
+    {
+      "block_description": "brown wool",
+      "semantic_target": "ride_track"
+    }
+  ],
+  "marked_saved_world_available": false,
+  "exact_marker_voxels_extracted": 0,
+  "labels_accepted": 0,
+  "policy": "Marker meanings are confirmed; exact marker coordinates await the saved world. Screenshots/camera proximity are not voxel ground truth. Irregular source class-6 geometry can also be real corners/joints/complex structures, so review flags do not imply vegetation."
+}

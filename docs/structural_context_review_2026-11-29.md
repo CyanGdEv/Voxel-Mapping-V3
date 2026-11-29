@@ -125,9 +125,30 @@ tile coordinates, descriptors, return counts and explicit epoch uncertainty.
 The source-map preview enlarges candidate symbols for visibility; it is not a
 Minecraft screenshot. Original and accepted-repair world hashes remain unchanged.
 
+## Both directions of label confusion and confirmed markers
+
+The bidirectional review pass also flags 3,935 source class-6 voxels whose local
+shape is irregular/volumetric: 2,788 west and 1,147 central. These might be foliage
+misclassified as building, or genuine corners, joints and complex structures.
+They are not automatically relabelled, removed or recoloured in the review world.
+Combined with the first 853 flags, the supplementary queue contains 4,788 ignored
+semantic targets. Tests ensure sparse/unknown geometry cannot become a confident
+review classification. The CLI now emits both flag directions from the same
+measured descriptors, and replay confirms the first 853 flags are unchanged.
+
+The user confirmed **white wool = ride support structure** and **brown wool =
+ride track**. `structural_marker_review_2026-11-29.json` records these meanings.
+The exact placed wool voxels have not been acquired; the saved marked world is
+still required. Confirming marker meaning does not label nearby source points.
+
+`Alton_Structure_Bidirectional_Review_Queue.zip` contains both directions, the
+measured-anchor proposals and marker schema. Source dates, original class counts,
+exact coordinate systems and ignored-label status are retained. The original
+8.6 MB review world remains unchanged by this additional audit.
+
 ## Validation and reproduction
 
-The 83-test suite passes with four optional native skips; all eleven separate
+The 84-test suite passes with four optional native skips; all eleven separate
 native tests pass. New regressions cover lines versus planes/sparse support,
 protected ruin/opening columns, feature separation, nonrecursive large-gap
 preservation, the canopy collision bug and custom point-overlay coordinates.

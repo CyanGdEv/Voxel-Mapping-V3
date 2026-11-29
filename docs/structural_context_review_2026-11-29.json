@@ -151,8 +151,8 @@
     }
   ],
   "implementation_sha256": {
-    "voxel_mapper/lidar_shells.py": "bdfd7e8012fc44353c8823b0f116ff98ff71ce45eae30805e066be1a1dafb787",
-    "tools/audit_structure_context.py": "868d8c3ed3b731a27b36dd9455c4decd81307669f9183fcff3157ca0ff4c3b12",
+    "voxel_mapper/lidar_shells.py": "2bf7edfd84bd8aad0398acb16cf7935e399b1ebb268235d43d59ac7b088f0bb5",
+    "tools/audit_structure_context.py": "d81c10944bcb96b91781a8dc7f19be78415086e796b73685ca4d6b99b861c84a",
     "tools/export_raw_preview.py": "2c697dbedd3609f12bea3d36191c4267df641c91bd25db41c0805f7be1f9d667",
     "tools/verify_raw_preview.py": "4350ae02785061ad41c1ccc292f5581b85eac32466dc2e4965d860b7899153cc"
   },
@@ -173,9 +173,39 @@
     }
   ],
   "local_validation": {
-    "suite_tests": 83,
+    "suite_tests": 84,
     "suite_optional_native_skips": 4,
     "separate_native_tests": 11,
     "passed": true
+  },
+  "bidirectional_review": {
+    "irregular_structure_class_review_voxels": {
+      "west_structures": 2788,
+      "central_structures": 1147
+    },
+    "total_irregular_structure_review_voxels": 3935,
+    "total_bidirectional_semantic_review_voxels": 4788,
+    "targets_ignored": 4788,
+    "markers": {
+      "source": "User confirmation in conversation, 29 November 2026",
+      "markers": [
+        {
+          "block_description": "white wool",
+          "semantic_target": "ride_support"
+        },
+        {
+          "block_description": "brown wool",
+          "semantic_target": "ride_track"
+        }
+      ],
+      "marked_saved_world_available": false,
+      "exact_marker_voxels_extracted": 0,
+      "labels_accepted": 0,
+      "policy": "Marker meanings are confirmed; exact marker coordinates await the saved world. Screenshots/camera proximity are not voxel ground truth. Irregular source class-6 geometry can also be real corners/joints/complex structures, so review flags do not imply vegetation."
+    },
+    "path": "/workspace/data/Alton_Structure_Bidirectional_Review_Queue.zip",
+    "bytes": 318312,
+    "sha256": "3d2ca914fd1fc9629e54cf0b80c624ee564008031a3f88eb25a26b4494c5bf4b",
+    "preview_display_unchanged": true
   }
 }

@@ -137,6 +137,25 @@ def local_shape_metrics(xyz, *, radius=2.5, neighbours=24, minimum_neighbours=6)
     return result
 
 
+def structural_review_flags(building_counts,vegetation_counts,total_counts,metrics,building_ids,ride_ids):
+    """Bidirectional source-label/shape review flags, never corrected labels.
+
+    Irregular class-6 neighbourhoods may be vegetation or genuine complex
+    structure. Contextual linear/planar vegetation may be structure or real
+    branches. Both stay unlabelled until reviewed.
+    """
+    import numpy as np
+    b,v,n=map(np.asarray,(building_counts,vegetation_counts,total_counts))
+    shape={k:np.asarray(metrics[k]) for k in ('planarity','linearity','roughness','scattering')}
+    arrays=[v,n,np.asarray(building_ids),np.asarray(ride_ids)]+list(shape.values())
+    if b.ndim!=1 or any(a.shape!=b.shape for a in arrays) or any(not np.isfinite(a).all() for a in (b,v,n)) or np.any(n<=0) or np.any(b<0) or np.any(v<0) or np.any(b+v>n):
+        raise ValueError('Paired disjoint source counts and shape/context arrays required')
+    planar=(shape['planarity']>=.45)&(shape['roughness']<=.25)
+    linear=(shape['linearity']>=.8)&(shape['roughness']<=.25)
+    return {'vegetation_structure_conflict':(v/n>=.5)&(((np.asarray(building_ids)>=0)&planar)|((np.asarray(ride_ids)>=0)&linear)),
+            'irregular_structure_class':(b/n>=.8)&(shape['scattering']>=.15)&(shape['roughness']>=.35)}
+
+
 def propose_structural_links(voxels, xyz, feature_ids, shape_metrics, *,
                              planar_anchors, linear_anchors, occupied=None,
                              protected_columns=(), max_candidates=20000):

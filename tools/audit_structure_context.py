@@ -17,7 +17,7 @@ from rasterio.features import rasterize
 from shapely.geometry import shape,mapping,box
 from shapely.ops import transform
 
-from voxel_mapper.lidar_shells import local_shape_metrics,propose_structural_links
+from voxel_mapper.lidar_shells import local_shape_metrics,propose_structural_links,structural_review_flags
 from voxel_mapper.point_cloud import is_bng
 from voxel_mapper.public_evidence import sha
 from voxel_mapper.raw_preview import colour
@@ -108,8 +108,9 @@ def audit(config,output):
         for k,a in local.items():metrics[k][elevated]=a
         planar=(metrics['planarity']>=.45)&(metrics['roughness']<=.25)
         linear=(metrics['linearity']>=.8)&(metrics['roughness']<=.25)
-        context_present=(b>=0)|(ride>=0)
-        review=(vegetation_count/count>=.5)&context_present&elevated&(((b>=0)&planar)|((ride>=0)&linear))
+        flags=structural_review_flags(building_count,vegetation_count,count,metrics,b,ride)
+        review=flags['vegetation_structure_conflict']&elevated
+        irregular=flags['irregular_structure_class']&elevated
         protected=set(zip(*np.where(contexts['ruin'])[::-1]));empty=np.zeros(len(v),bool)
         proposals=propose_structural_links(v,reps,b,metrics,planar_anchors=(building_count/count>=.8)&planar&~ruin,linear_anchors=empty,protected_columns=protected)
         proposals+=propose_structural_links(v,reps,ride,metrics,planar_anchors=empty,linear_anchors=linear&~ruin,protected_columns=protected)
@@ -129,8 +130,8 @@ def audit(config,output):
             feature_stats.append({'feature':catalog[int(ident)],'elevated_observed_voxels':int(take.sum()),'vegetation_majority_voxels':int(np.count_nonzero(take&(vegetation_count/count>=.5))),'structure_shape_review_voxels':int(np.count_nonzero(take&review))})
         for p in proposals:
             xx,yy,zz=p['voxel'];p['source_grid_voxel']=[x0+xx,yy,z0+zz];p['source_feature']=catalog[p['feature_id']]
-        report={'area':area,'observed_points':len(xyz),'observed_voxels':len(v),'elevated_voxels':int(elevated.sum()),'vegetation_structure_review_voxels':int(review.sum()),'protected_ruin_columns':len(protected),'gap_review_candidates':len(proposals),'gap_methods':dict(collections.Counter(p['method'] for p in proposals)),'features':feature_stats,'proposals':proposals,'model_inference':False,'geometry_inference':True,'production_blocks_changed':0}
-        (folder/'audit.json').write_text(json.dumps(report,indent=2));np.savez_compressed(folder/'shape-context.npz',voxels=v,measured_centroids=reps,source_return_counts=count,source_building_counts=building_count,source_vegetation_counts=vegetation_count,building_feature_ids=b,ride_feature_ids=ride,protected_ruin=ruin,structure_review=review,**metrics)
+        report={'area':area,'observed_points':len(xyz),'observed_voxels':len(v),'elevated_voxels':int(elevated.sum()),'vegetation_structure_review_voxels':int(review.sum()),'irregular_structure_class_review_voxels':int(irregular.sum()),'protected_ruin_columns':len(protected),'gap_review_candidates':len(proposals),'gap_methods':dict(collections.Counter(p['method'] for p in proposals)),'features':feature_stats,'proposals':proposals,'model_inference':False,'geometry_inference':True,'production_blocks_changed':0}
+        (folder/'audit.json').write_text(json.dumps(report,indent=2));np.savez_compressed(folder/'shape-context.npz',voxels=v,measured_centroids=reps,source_return_counts=count,source_building_counts=building_count,source_vegetation_counts=vegetation_count,building_feature_ids=b,ride_feature_ids=ride,protected_ruin=ruin,structure_review=review,irregular_structure_review=irregular,**metrics)
         metadata={'shape':[h,w],'model_inference':False,'geometry_inference':True,'payload_sha256':sha(folder/'sources.npz'),'evidence_policy':'Yellow: unresolved vegetation/structure shape conflict. Cyan/orange: inferred short gap candidates. All original occupied voxels retained. No semantic ground truth or accepted repairs.'};(folder/'sources.json').write_text(json.dumps(metadata,indent=2))
         (folder/'layout.json').write_text(json.dumps({'name':'Alton Towers - Structure Context REVIEW','spawn_xyz':[2336,160,-40],'views':[{'title':name+' - STRUCTURE REVIEW','role':'rgb','height_role':'dtm_y','points':True,'x_offset':area['preview_offset_xz'][0],'z_offset':area['preview_offset_xz'][1]}]},indent=2))
         reports.append({k:val for k,val in report.items() if k not in ('features','proposals')});print(json.dumps(reports[-1]),flush=True)
