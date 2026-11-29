@@ -16,7 +16,7 @@ def acquire_gardens(output, *, key=None, max_pages=4):
         nonlocal calls
         if calls>=13:raise ValueError('Request budget exhausted')
         calls+=1
-        
+
         try:r=requests.get(endpoint,params=dict(params,key=key),timeout=(10,30),allow_redirects=False)
         except requests.RequestException:raise ValueError('OS network request failed; credential omitted')from None
         if r.status_code!=200:raise ValueError('OS status '+str(r.status_code))
