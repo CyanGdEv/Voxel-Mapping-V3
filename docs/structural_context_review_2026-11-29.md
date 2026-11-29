@@ -138,8 +138,10 @@ measured descriptors, and replay confirms the first 853 flags are unchanged.
 
 The user confirmed **white wool = ride support structure** and **brown wool =
 ride track**. `structural_marker_review_2026-11-29.json` records these meanings.
-The exact placed wool voxels have not been acquired; the saved marked world is
-still required. Confirming marker meaning does not label nearby source points.
+The saved world was subsequently received and its occupied markers extracted;
+see `marked_world_supervision_2026-11-29.md`. Its actual support-looking colour is
+light-gray wool, whose meaning remains pending, and orange wool is also present.
+Confirming marker meaning does not label nearby source points.
 
 `Alton_Structure_Bidirectional_Review_Queue.zip` contains both directions, the
 measured-anchor proposals and marker schema. Source dates, original class counts,
@@ -172,7 +174,7 @@ DTM, registration, OSM and bounded source crops. In the pinned native runtime,
 use `tools.export_raw_preview` with each area's emitted `layout.json`, chaining
 fresh copies; `tools.verify_raw_preview` checks the full added views.
 
-The next supervision input is the saved world containing the user's markers,
-plus their marker-block meaning. That enables exact 3-D labels and opening masks.
-The screenshots alone are not precise enough to promote a whole support,
-monorail span or ruin surface into accepted geometry.
+The subsequent marked-world ingestion supplies exact coordinates for confirmed
+track labels. Pending colour meanings and reviewed opening/surface boundaries
+remain necessary before broader support, monorail or ruin reconstruction. The
+screenshots alone do not promote whole structures into accepted geometry.

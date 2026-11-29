@@ -10,8 +10,19 @@
       "semantic_target": "ride_track"
     }
   ],
-  "marked_saved_world_available": false,
-  "exact_marker_voxels_extracted": 0,
-  "labels_accepted": 0,
-  "policy": "Marker meanings are confirmed; exact marker coordinates await the saved world. Screenshots/camera proximity are not voxel ground truth. Irregular source class-6 geometry can also be real corners/joints/complex structures, so review flags do not imply vegetation."
+  "marked_saved_world_available": true,
+  "exact_marker_voxels_extracted": 488,
+  "labels_accepted": 76,
+  "policy": "Brown wool is confirmed as track: 76 observed-return labels and 14 unmeasured additions retained separately. No white wool is placed. The 375 light-gray and 23 orange markings remain ignored pending semantic clarification. Colours are not material labels; no propagation to nearby points.",
+  "source_archive_sha256": "ccf12cdb64f085cf3a16ee2ce2b6e101f5dbc007f8cc88a10a94ebab1ef90c1d",
+  "accepted_label_scope": "Semantic training labels at 76 measured track voxels only; no block-placement acceptance",
+  "actual_marker_colours": {
+    "orange": 23,
+    "light_gray": 375,
+    "brown": 90
+  },
+  "pending_marker_meanings": [
+    "light_gray",
+    "orange"
+  ]
 }

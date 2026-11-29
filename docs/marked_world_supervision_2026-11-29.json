@@ -1,0 +1,532 @@
+{
+  "download": {
+    "source_url": "https://drive.google.com/file/d/1UoFWuBqRwid4JE9ECF0feqRlueCccOb9/view",
+    "retrieved_at": "2026-11-29T12:03:59.107639+00:00",
+    "path": "/workspace/data/downloads/marked-world.zip",
+    "bytes": 10826033,
+    "sha256": "ccf12cdb64f085cf3a16ee2ce2b6e101f5dbc007f8cc88a10a94ebab1ef90c1d",
+    "user_marker_meanings": {
+      "white wool": "ride_support",
+      "brown wool": "ride_track"
+    },
+    "archive_preserved": true
+  },
+  "marker_extraction": {
+    "schema": "reviewed-structure-voxels-v1",
+    "marked_archive_sha256": "ccf12cdb64f085cf3a16ee2ce2b6e101f5dbc007f8cc88a10a94ebab1ef90c1d",
+    "baseline_archive_sha256": "2a61aa572dab911b68d7be3aeed4fa6fb81a93fb94786e96af1cb267c7e2b525",
+    "raw_payload_sha256": "37b7aa8bfcdc297f6b0d4d0e807938b3fd591fbcd447b29e6296de3d94e99dff",
+    "normalisation": {
+      "source_archive_sha256": "ccf12cdb64f085cf3a16ee2ce2b6e101f5dbc007f8cc88a10a94ebab1ef90c1d",
+      "normalized_archive_sha256": "29d01a6acde809a325140b15fbb36389125bc6d3d5ca97fc32b11a41ad7d6642",
+      "world_root": "iY8RgrGQZwE=",
+      "world_members_preserved": 25,
+      "ignored_wrapper_members": 3
+    },
+    "raw_subchunks_compared": 17093,
+    "raw_subchunks_identical": 17085,
+    "unchanged_fraction": 0.999531972152343,
+    "markers": 488,
+    "marker_colours": {
+      "orange": 23,
+      "light_gray": 375,
+      "brown": 90
+    },
+    "training_labels": {
+      "ride_track": 76
+    },
+    "source_return_relabels": 317,
+    "human_added_geometry_marks": 170,
+    "nonreturn_surface_marks": 1,
+    "unconfirmed_markers": 398,
+    "independently_decoded_marker_checks": 488,
+    "classes": {
+      "1": "ride_support",
+      "2": "ride_track",
+      "3": "vegetation",
+      "4": "building",
+      "255": "ignore_unreviewed"
+    },
+    "confirmed_meanings": {
+      "white": "ride_support",
+      "brown": "ride_track"
+    },
+    "source_view_offset_xz": [
+      2304,
+      0
+    ],
+    "model_trained": false,
+    "production_blocks_changed": 0,
+    "policy": "Exact changed observed voxel semantics only. User-added geometry is retained separately, unknown colours stay ignored, markers do not specify construction materials or neighbouring labels."
+  },
+  "supervision": {
+    "schema": "reviewed-structure-supervision-v1",
+    "annotations_sha256": "147a00c6aad9bd49deb265d13c568b708c222396ebb9da5a623c3879d7308e46",
+    "classes": {
+      "1": "ride_support",
+      "2": "ride_track",
+      "3": "vegetation",
+      "4": "building",
+      "255": "ignore_unreviewed"
+    },
+    "features": [
+      "linearity",
+      "planarity",
+      "scattering",
+      "roughness_m",
+      "return_count",
+      "vegetation_return_fraction",
+      "building_return_fraction"
+    ],
+    "samples": 76,
+    "class_counts": {
+      "ride_track": 76
+    },
+    "group_id": "user_marker_campaign_ccf12cdb64f085cf3a16ee2ce2b6e101f5dbc007f8cc88a10a94ebab1ef90c1d",
+    "overlapping_area_copies_merged": 0,
+    "conflicting_targets_withheld": 0,
+    "unmatched_reviewed_targets": 0,
+    "normalisation": "None; native physical descriptors and explicit validity; no validation statistics fitted",
+    "policy": "All examples belong to one marker campaign/object-area group. No random-point train/validation split or automatic negative labels. Semantic targets are not material or block-placement instructions.",
+    "area_sources": [
+      {
+        "path": "/workspace/evidence/structural-context-2026-11-29/trial/central_structures/shape-context.npz",
+        "sha256": "346685251158f34290301e2fab3cec7f8acd3ff0c81f45d127505deb2ef91d63",
+        "origin_xz": [
+          512,
+          192
+        ]
+      }
+    ],
+    "model_trained": false,
+    "output_sha256": "c11a330164cb20d80326b18f0c41b6f30ffbccf144def252db3fd8b9ba730fbf",
+    "output_bytes": 4138
+  },
+  "supervision_verification": {
+    "samples": 76,
+    "class": "ride_track",
+    "manifest_and_all_arrays_reproduced": true,
+    "validity_agrees_with_finite_features": true,
+    "single_campaign_group_preserved": true,
+    "source_sha256": "ccf12cdb64f085cf3a16ee2ce2b6e101f5dbc007f8cc88a10a94ebab1ef90c1d"
+  },
+  "feedback_packing": {
+    "source_crop_xzwh": [
+      592,
+      400,
+      128,
+      128
+    ],
+    "observed_point_positions_retained": 42546,
+    "confirmed_track_voxels_recoloured": 76,
+    "unmeasured_user_annotations_shown_separately": 14,
+    "full_raw_geometry_preserved": true,
+    "unconfirmed_wool_used_as_labels": false,
+    "model_trained": false
+  },
+  "world": {
+    "schema": "native-untrained-source-atlas-v1",
+    "baseline_sha256": "72481a1ac14043071ef35b79568b366586e9677706c564f99a83e0f2c628df88",
+    "source_payload_sha256": "e3a4286afc3136310ed068e0276e756b9404080c4ee4c5a970edb2fb6c51f034",
+    "output_sha256": "182e447a0cfe19776a4ea5ee8543ceb5e23d6ca4a33bef7429179b992f3d9a16",
+    "output_bytes": 10888498,
+    "original_records_preserved": 152029,
+    "original_records_changed": 0,
+    "added_native_records": 324,
+    "added_chunks": 68,
+    "independently_reopened_block_checks": 128,
+    "surface_cells_per_view": {
+      "CONFIRMED TRACK FEEDBACK": 16384
+    },
+    "platform_chunks_added": [],
+    "views": [
+      {
+        "title": "CONFIRMED TRACK FEEDBACK",
+        "role": "rgb",
+        "height_role": "dtm_y",
+        "points": true,
+        "x_offset": 0,
+        "z_offset": 0,
+        "source_shape": [
+          128,
+          128
+        ]
+      }
+    ],
+    "spawn_xyz": [
+      2336,
+      160,
+      -40
+    ],
+    "model_inference": false,
+    "geometry_inference": true,
+    "production_repair": false,
+    "minecraft_client_tested": false,
+    "limitations": [
+      "Metre-quantized source display, not final material reconstruction.",
+      "One-block terrain skin; no soil depth, building walls or missing vegetation invented.",
+      "GIS overlaps use display precedence; individual source masks remain in payload.",
+      "Player records preserved: an existing imported player may retain its old position; use supplied teleport coordinates.",
+      "Source dates/resolutions differ; aerial RGB licence/acquisition scope remains unknown.",
+      "This view includes inferred short connections and unresolved semantic colour highlights for review; none are accepted production repairs."
+    ]
+  },
+  "native_verification": {
+    "schema": "complete-native-source-verification-v1",
+    "all_surface_cells_checked": 16384,
+    "all_raw_return_voxels_checked": 0,
+    "all_display_point_voxels_checked": 42560,
+    "inferred_geometry_preview": true,
+    "surface_return_voxel_overlaps": 5967,
+    "artificial_marker_platform_blocks": 1024,
+    "new_nonair_blocks": 54001,
+    "expected_nonair_blocks": 54001,
+    "source_chunks_checked": 64,
+    "native_heightmap_columns_checked": 17408,
+    "native_heightmaps_match_observed_tops": true,
+    "source_payload_sha256": "e3a4286afc3136310ed068e0276e756b9404080c4ee4c5a970edb2fb6c51f034",
+    "world_archive_sha256": "182e447a0cfe19776a4ea5ee8543ceb5e23d6ca4a33bef7429179b992f3d9a16",
+    "native_block_count_matches": true,
+    "minecraft_client_tested": false
+  },
+  "pending_clarification": "Whether light-gray wool is intended as ride supports; meaning of orange wool. No placed white wool exists.",
+  "model_trained": false,
+  "production_world_changed": false,
+  "downloads": [
+    {
+      "path": "/workspace/experiments/Alton_Confirmed_Track_Feedback.mcworld",
+      "bytes": 10888498,
+      "sha256": "182e447a0cfe19776a4ea5ee8543ceb5e23d6ca4a33bef7429179b992f3d9a16"
+    },
+    {
+      "path": "/workspace/data/Alton_Reviewed_Track_3D_Supervision.zip",
+      "bytes": 4138,
+      "sha256": "c11a330164cb20d80326b18f0c41b6f30ffbccf144def252db3fd8b9ba730fbf"
+    },
+    {
+      "path": "/workspace/data/Alton_Marked_World_Annotation_Bundle.zip",
+      "bytes": 13379,
+      "sha256": "b0c1c37094f1fa38719beacd30ebd62920646802049f317319bdd9381e08a04c"
+    }
+  ],
+  "unmarked_block_edits": {
+    "changed_block_names": 517,
+    "transitions": [
+      {
+        "before": "minecraft:green_concrete",
+        "after": "minecraft:light_gray_wool",
+        "count": 225
+      },
+      {
+        "before": "minecraft:air",
+        "after": "minecraft:brown_wool",
+        "count": 14
+      },
+      {
+        "before": "minecraft:air",
+        "after": "minecraft:light_gray_wool",
+        "count": 149
+      },
+      {
+        "before": "minecraft:light_gray_concrete",
+        "after": "minecraft:light_gray_wool",
+        "count": 1
+      },
+      {
+        "before": "minecraft:green_concrete",
+        "after": "minecraft:brown_wool",
+        "count": 76
+      },
+      {
+        "before": "minecraft:green_concrete",
+        "after": "minecraft:air",
+        "count": 29
+      },
+      {
+        "before": "minecraft:magenta_concrete",
+        "after": "minecraft:orange_wool",
+        "count": 1
+      },
+      {
+        "before": "minecraft:green_concrete",
+        "after": "minecraft:orange_wool",
+        "count": 15
+      },
+      {
+        "before": "minecraft:air",
+        "after": "minecraft:orange_wool",
+        "count": 7
+      }
+    ],
+    "nonmarker_changes": [
+      {
+        "xyz": [
+          2955,
+          88,
+          466
+        ],
+        "before": "minecraft:green_concrete",
+        "after": "minecraft:air"
+      },
+      {
+        "xyz": [
+          2955,
+          89,
+          466
+        ],
+        "before": "minecraft:green_concrete",
+        "after": "minecraft:air"
+      },
+      {
+        "xyz": [
+          2955,
+          92,
+          468
+        ],
+        "before": "minecraft:green_concrete",
+        "after": "minecraft:air"
+      },
+      {
+        "xyz": [
+          2956,
+          93,
+          465
+        ],
+        "before": "minecraft:green_concrete",
+        "after": "minecraft:air"
+      },
+      {
+        "xyz": [
+          2957,
+          93,
+          464
+        ],
+        "before": "minecraft:green_concrete",
+        "after": "minecraft:air"
+      },
+      {
+        "xyz": [
+          2931,
+          85,
+          445
+        ],
+        "before": "minecraft:green_concrete",
+        "after": "minecraft:air"
+      },
+      {
+        "xyz": [
+          2933,
+          84,
+          434
+        ],
+        "before": "minecraft:green_concrete",
+        "after": "minecraft:air"
+      },
+      {
+        "xyz": [
+          2960,
+          89,
+          467
+        ],
+        "before": "minecraft:green_concrete",
+        "after": "minecraft:air"
+      },
+      {
+        "xyz": [
+          2960,
+          91,
+          467
+        ],
+        "before": "minecraft:green_concrete",
+        "after": "minecraft:air"
+      },
+      {
+        "xyz": [
+          2948,
+          86,
+          448
+        ],
+        "before": "minecraft:green_concrete",
+        "after": "minecraft:air"
+      },
+      {
+        "xyz": [
+          2952,
+          82,
+          450
+        ],
+        "before": "minecraft:green_concrete",
+        "after": "minecraft:air"
+      },
+      {
+        "xyz": [
+          2953,
+          82,
+          449
+        ],
+        "before": "minecraft:green_concrete",
+        "after": "minecraft:air"
+      },
+      {
+        "xyz": [
+          2953,
+          88,
+          448
+        ],
+        "before": "minecraft:green_concrete",
+        "after": "minecraft:air"
+      },
+      {
+        "xyz": [
+          2954,
+          84,
+          449
+        ],
+        "before": "minecraft:green_concrete",
+        "after": "minecraft:air"
+      },
+      {
+        "xyz": [
+          2954,
+          86,
+          461
+        ],
+        "before": "minecraft:green_concrete",
+        "after": "minecraft:air"
+      },
+      {
+        "xyz": [
+          2954,
+          92,
+          453
+        ],
+        "before": "minecraft:green_concrete",
+        "after": "minecraft:air"
+      },
+      {
+        "xyz": [
+          2956,
+          91,
+          454
+        ],
+        "before": "minecraft:green_concrete",
+        "after": "minecraft:air"
+      },
+      {
+        "xyz": [
+          2957,
+          83,
+          452
+        ],
+        "before": "minecraft:green_concrete",
+        "after": "minecraft:air"
+      },
+      {
+        "xyz": [
+          2957,
+          86,
+          453
+        ],
+        "before": "minecraft:green_concrete",
+        "after": "minecraft:air"
+      },
+      {
+        "xyz": [
+          2957,
+          90,
+          459
+        ],
+        "before": "minecraft:green_concrete",
+        "after": "minecraft:air"
+      },
+      {
+        "xyz": [
+          2957,
+          93,
+          463
+        ],
+        "before": "minecraft:green_concrete",
+        "after": "minecraft:air"
+      },
+      {
+        "xyz": [
+          2958,
+          83,
+          451
+        ],
+        "before": "minecraft:green_concrete",
+        "after": "minecraft:air"
+      },
+      {
+        "xyz": [
+          2958,
+          91,
+          452
+        ],
+        "before": "minecraft:green_concrete",
+        "after": "minecraft:air"
+      },
+      {
+        "xyz": [
+          2958,
+          93,
+          461
+        ],
+        "before": "minecraft:green_concrete",
+        "after": "minecraft:air"
+      },
+      {
+        "xyz": [
+          2958,
+          93,
+          462
+        ],
+        "before": "minecraft:green_concrete",
+        "after": "minecraft:air"
+      },
+      {
+        "xyz": [
+          2959,
+          93,
+          456
+        ],
+        "before": "minecraft:green_concrete",
+        "after": "minecraft:air"
+      },
+      {
+        "xyz": [
+          2961,
+          88,
+          455
+        ],
+        "before": "minecraft:green_concrete",
+        "after": "minecraft:air"
+      },
+      {
+        "xyz": [
+          3265,
+          55,
+          858
+        ],
+        "before": "minecraft:green_concrete",
+        "after": "minecraft:air"
+      },
+      {
+        "xyz": [
+          3266,
+          55,
+          858
+        ],
+        "before": "minecraft:green_concrete",
+        "after": "minecraft:air"
+      }
+    ],
+    "policy": "Unmarked edits are preserved in the user-world copy and are not inferred as semantic labels."
+  },
+  "validation": {
+    "suite_tests": 89,
+    "optional_native_skips": 5,
+    "separate_native_tests": 16,
+    "passed": true
+  }
+}
