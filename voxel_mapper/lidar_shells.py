@@ -231,3 +231,113 @@ def propose_structural_links(voxels, xyz, feature_ids, shape_metrics, *,
     counts={}
     for p in proposals:counts[tuple(p['voxel'])]=counts.get(tuple(p['voxel']),0)+1
     return [p for p in proposals if counts[tuple(p['voxel'])]==1]
+
+
+def fit_surface_planes(xyz, *, seed=41, minimum_support=16, max_planes=12,
+                       residual_m=.20, trials=384):
+    """Deterministic measured-plane hypotheses, not completed building volumes.
+
+    Each input is one measured voxel centroid. Robust inliers are removed only
+    from subsequent fits, never from the source world. No recursive anchors.
+    """
+    import numpy as np
+    p=np.asarray(xyz,float)
+    if p.ndim!=2 or p.shape[1]!=3 or len(p)>100000 or not np.isfinite(p).all():
+        raise ValueError('Bounded finite measured surface points required')
+    if not 8<=minimum_support or not 1<=max_planes<=24 or not 0<residual_m<=.3 or not 32<=trials<=1024:
+        raise ValueError('Bounded robust plane parameters required')
+    remaining=np.arange(len(p));rng=np.random.default_rng(seed);planes=[]
+    for _ in range(max_planes):
+        if len(remaining)<minimum_support:break
+        # Spatially distributed voxel observations, not repeated point returns.
+        sample=remaining if len(remaining)<=4000 else rng.choice(remaining,4000,replace=False)
+        q=p[sample];best=None;best_count=0
+        for __ in range(trials):
+            a,b,c=q[rng.choice(len(q),3,replace=False)]
+            normal=np.cross(b-a,c-a);length=np.linalg.norm(normal)
+            if length<.5:continue
+            normal/=length
+            # Near-horizontal/sloping roofs and near-vertical facades only.
+            if .25<abs(normal[1])<.4:continue
+            take=np.abs((q-a)@normal)<=residual_m
+            count=int(take.sum())
+            if count>best_count:best=(a,normal);best_count=count
+        if best is None or best_count<minimum_support:break
+        take=np.abs((p[remaining]-best[0])@best[1])<=residual_m
+        indices=remaining[take]
+        for __ in range(2):
+            centre=p[indices].mean(0);_,s,basis=np.linalg.svd(p[indices]-centre,full_matrices=False);normal=basis[-1]
+            indices=remaining[np.abs((p[remaining]-centre)@normal)<=residual_m]
+            if len(indices)<minimum_support:break
+        if len(indices)<minimum_support:break
+        centre=p[indices].mean(0);_,s,basis=np.linalg.svd(p[indices]-centre,full_matrices=False);normal=basis[-1]
+        if s[1]<1.5:break  # A line cannot establish a surface.
+        rmse=float(np.sqrt(np.mean(((p[indices]-centre)@normal)**2)))
+        planes.append({'indices':indices,'centre':centre,'normal':normal,'rmse_m':rmse})
+        remaining=remaining[~np.isin(remaining,indices)]
+    return planes
+
+
+def triangulated_surface_gaps(xyz, plane, *, occupied, allowed, protected=(),
+                              max_edge_m=8., max_reach_m=3., max_candidates=10000, close_quantization_cracks=False):
+    """Rasterize only short triangles bracketed by *original measured* anchors.
+
+    All three triangle edges and nearest-anchor reach are bounded. Occupied
+    positions/projected surface cells, protected openings and caller evidence
+    gates are enforced. No full hull extrusion, wall downfill or recursive fill.
+    ``allowed`` must validate the fitted XYZ and whether the surface is a roof.
+    """
+    import numpy as np
+    from scipy.spatial import Delaunay,cKDTree,QhullError
+    p=np.asarray(xyz,float);normal=np.asarray(plane['normal'],float);centre=np.asarray(plane['centre'],float)
+    if p.ndim!=2 or p.shape[1]!=3 or not np.isfinite(p).all() or len(p)>100000:
+        raise ValueError('Finite measured anchors required')
+    if not 0<max_edge_m<=8 or not 0<max_reach_m<=3 or not 1<=max_candidates<=50000:
+        raise ValueError('Bounded surface gap parameters required')
+    drop=int(np.argmax(np.abs(normal)));axes=[i for i in range(3) if i!=drop]
+    if abs(normal[drop])<.5:raise ValueError('Stable plane projection required')
+    q=p[:,axes]
+    # One vote per projected metre cell; existing cells cannot gain thickness.
+    cell=np.floor(q).astype(int);_,unique=np.unique(cell,axis=0,return_index=True)
+    p=p[unique];q=q[unique];cells={tuple(v) for v in cell}
+    if len(q)<8:return []
+    try:mesh=Delaunay(q)
+    except QhullError:return []
+    lo=np.floor(q.min(0)).astype(int);hi=np.floor(q.max(0)).astype(int)
+    if np.prod(hi-lo+1)>100000:raise ValueError('Surface projection budget exceeded')
+    query=np.indices(tuple(hi-lo+1)).reshape(2,-1).T+lo+.5
+    simplex=mesh.find_simplex(query);inside=simplex>=0
+    query=query[inside];simplex=simplex[inside]
+    ids=mesh.simplices[simplex];tri=p[ids]
+    longest=np.maximum.reduce([np.linalg.norm(tri[:,0]-tri[:,1],axis=1),np.linalg.norm(tri[:,0]-tri[:,2],axis=1),np.linalg.norm(tri[:,1]-tri[:,2],axis=1)])
+    nearest=cKDTree(q).query(query)[0]
+    good=(longest<=max_edge_m)&(nearest<=max_reach_m)
+    occupied=occupied if isinstance(occupied,(set,frozenset)) else set(occupied)
+    protected=protected if isinstance(protected,(set,frozenset)) else set(protected)
+    result=[];roof=abs(normal[1])>=.4
+    anchor_tree=cKDTree(p)
+    for uv,anchors,edge,reach in zip(query[good],ids[good],longest[good],nearest[good]):
+        sampled_cell=tuple(np.floor(uv).astype(int)) in cells
+        if sampled_cell and not close_quantization_cracks:continue
+        point=np.zeros(3);point[axes]=uv
+        point[drop]=centre[drop]-((point[axes]-centre[axes])@normal[axes])/normal[drop]
+        reach=float(anchor_tree.query(point)[0])
+        if reach>max_reach_m or not allowed(point,roof):continue
+        # A sloped measured plane can cross two neighbouring normal-axis voxels
+        # inside one projected metre cell. Supercover those exact intersections;
+        # do not arbitrarily extrude thickness or walls down to terrain.
+        half_span=.5*np.abs(normal[axes]).sum()/abs(normal[drop]) if close_quantization_cracks else 0.
+        low=int(np.floor(point[drop]-half_span+1e-9));high=int(np.floor(point[drop]+half_span-1e-9))
+        if half_span==0:low=high=int(np.floor(point[drop]))
+        for height in range(low,high+1):
+            vv=np.floor(point).astype(int);vv[drop]=height;voxel=tuple(vv)
+            if voxel in occupied or (voxel[0],voxel[2]) in protected:continue
+            if not close_quantization_cracks and any(tuple(voxel[i]+(d if i==drop else 0) for i in range(3)) in occupied for d in (-1,1)):continue
+            result.append({'voxel':[int(v) for v in voxel],
+                'anchor_xyz':p[anchors].tolist(),'surface':'roof' if roof else 'wall',
+                'method':'plane_voxel_intersection' if sampled_cell else 'triangle_bracketed_gap',
+                'max_triangle_edge_m':float(edge),'nearest_anchor_m':float(reach),
+                'plane_rmse_m':float(plane['rmse_m']),'geometry_type':'inferred',
+                'status':'unaccepted_surface_preview','accepted_for_block_edits':False})
+            if len(result)>max_candidates:raise ValueError('Surface candidate budget exceeded')
+    return result

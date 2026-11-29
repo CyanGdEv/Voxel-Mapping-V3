@@ -1,5 +1,7 @@
 # Alton Towers raw-source world, 29 November 2026
 
+**Heightmap correction:** The subsequent [park-wide surface repair](park_building_surface_repair_2026-11-29.md) found that these previews used absolute heights where Minecraft-saved v9 chunks require heights relative to minimum Y=-64. Earlier height checks repeated that incorrect assumption. Source/block counts and training results remain unchanged; use the corrected derivative for client-compatible heightmaps.
+
 A separate native Bedrock world combines the existing park with six source
 visualisations **before model inference**. It is an evidence viewer, not an
 accepted reconstruction upgrade. All 63,650 original database records, including

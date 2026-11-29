@@ -1,5 +1,7 @@
 # Local reviewed-track learning and native reconstruction trial — 2026-11-29
 
+**Heightmap correction:** The subsequent [park-wide surface repair](park_building_surface_repair_2026-11-29.md) found that these previews used absolute heights where Minecraft-saved v9 chunks require heights relative to minimum Y=-64. Earlier height checks repeated that incorrect assumption. Source/block counts and training results remain unchanged; use the corrected derivative for client-compatible heightmaps.
+
 Actually trained a local 3-D track classifier on the uploaded world annotations,
 ran nearby inference and exported a native Bedrock comparison world. This is an
 experimental derivative, not a promoted model or an accepted repair of the park.

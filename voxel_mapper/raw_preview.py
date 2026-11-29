@@ -137,10 +137,11 @@ def place_surface(chunk, heights, palette, block_ids):
 
 
 def finalize_display_heightmap(chunk):
-    """Amulet does not compute this for new chunks. Store signed absolute Y+1.
+    """Amulet does not compute this for new chunks. Store Y+1 above min Y=-64.
 
     Native Data3D uses row-major Z,X, while block sections are X,Y,Z. Empty
-    columns use the world floor (-64), rather than an invented surface at Y=-1.
+    columns store zero. Minecraft-saved v9 chunks use top Y+65; treating
+    this as absolute Y+1 shifts metadata down by 64 blocks.
     """
     top=np.full((16,16),-65,np.int16)
     for cy in chunk.blocks.sub_chunks:
@@ -148,4 +149,4 @@ def finalize_display_heightmap(chunk):
         occupied=section!=0  # Palette entry zero is explicitly registered as air.
         local=np.max(np.where(occupied,np.arange(16)[None,:,None]+cy*16,-65),axis=1)
         np.maximum(top,local,out=top)
-    chunk.misc['height']=(top.T+1).astype(np.int16)
+    chunk.misc['height']=(top.T+65).astype(np.int16)

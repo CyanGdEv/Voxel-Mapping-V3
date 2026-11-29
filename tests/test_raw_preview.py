@@ -50,6 +50,24 @@ class RawPreviewTests(unittest.TestCase):
 
 @unittest.skipUnless(importlib.util.find_spec('amulet'),'optional isolated Bedrock environment')
 class NativeRawSurfaceTests(unittest.TestCase):
+    def test_height_encoding_matches_minecraft_saved_observations(self):
+        import json
+        from pathlib import Path
+        from amulet.api.chunk import Chunk
+        from amulet.api.block import Block
+        evidence=json.loads((Path(__file__).parent/'fixtures/minecraft_saved_v9_heights.json').read_text())
+        for record in evidence['chunks']:
+            c=Chunk(*record['chunk']);c.block_palette.get_add_block(Block('universal_minecraft','air'))
+            solid=c.block_palette.get_add_block(Block('universal_minecraft','stone'))
+            for sample in record['samples']:c.blocks[sample['local_x'],sample['top_block_y'],sample['local_z']]=solid
+            finalize_display_heightmap(c)
+            for sample in record['samples']:self.assertEqual(int(c.misc['height'][sample['local_z'],sample['local_x']]),sample['stored_height'])
+
+    def test_surface_append_is_guarded_without_explicit_preview_opt_in(self):
+        from tools.export_raw_preview import append_surface_preview
+        with self.assertRaisesRegex(ValueError,'opt-in'):
+            append_surface_preview(None,None,None,None,None,None)
+
     def test_skin_axes_negative_heights_and_unknown_cells(self):
         from amulet.api.chunk import Chunk
         from amulet.api.block import Block
@@ -64,12 +82,12 @@ class NativeRawSurfaceTests(unittest.TestCase):
         self.assertEqual(c.blocks[7,-3,3],0)
         self.assertEqual(c.blocks[3,93,7],0)
         finalize_display_heightmap(c)
-        self.assertEqual(c.misc['height'][3,7],-1)
-        self.assertEqual(c.misc['height'][8,2],94)
-        self.assertEqual(c.misc['height'][0,0],-64)
+        self.assertEqual(c.misc['height'][3,7],63)
+        self.assertEqual(c.misc['height'][8,2],158)
+        self.assertEqual(c.misc['height'][0,0],0)
         from amulet.level.formats.leveldb_world.interface.chunk.base_leveldb_interface import BaseLevelDBInterface
         import struct
         codec=BaseLevelDBInterface.__new__(BaseLevelDBInterface)
         raw=codec._encode_height(c)
-        self.assertEqual(struct.unpack_from('<h',raw,2*(3*16+7))[0],-1)
-        self.assertEqual(struct.unpack_from('<h',raw,2*(8*16+2))[0],94)
+        self.assertEqual(struct.unpack_from('<h',raw,2*(3*16+7))[0],63)
+        self.assertEqual(struct.unpack_from('<h',raw,2*(8*16+2))[0],158)

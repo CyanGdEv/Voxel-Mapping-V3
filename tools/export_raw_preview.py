@@ -172,9 +172,185 @@ def export(packed,baseline,output,work,report_path,*,layout=None,allow_model_pre
     return result
 
 
+def append_surface_preview(packed,baseline,output,work,report_path,audit,*,allow_unaccepted=False,source_offset=(2304,0)):
+    """Append inferred surfaces to *air only* in a fresh diagnostic world copy.
+
+    Uses the existing Amulet native codec; never widens production patch gates.
+    Complete affected arrays/heights and every unrelated record are verified.
+    """
+    import collections
+    import leveldb
+    from amulet.level.formats.leveldb_world.interface.chunk.base_leveldb_interface import BaseLevelDBInterface
+    from amulet_nbt import NamedTag,CompoundTag,StringTag,IntTag
+    if not allow_unaccepted:raise ValueError('Explicit unaccepted surface preview opt-in required')
+    if any(p.exists() for p in (output,work,report_path)):raise ValueError('Fresh preview output/work/report paths required')
+    meta=json.loads((packed/'sources.json').read_text());receipt=json.loads((audit/'report.json').read_text())
+    validate_preview_identity(packed,meta)
+    if receipt['production_repair'] is not False or receipt['model_inference'] is not False or receipt['geometry_inference'] is not True:
+        raise ValueError('Only unaccepted geometric surface previews supported')
+    if sha(audit/'proposals.json')!=receipt['proposals_sha256'] or receipt['source_hashes']['raw']!=meta['payload_sha256']:
+        raise ValueError('Surface evidence identity mismatch')
+    rows=json.loads((audit/'proposals.json').read_text())
+    if not 1<=len(rows)<=100000:raise ValueError('Bounded nonempty surface proposals required')
+    if len(source_offset)!=2 or any(type(v)is not int or v%16 for v in source_offset):raise ValueError('Native source offset required')
+    h,w=meta['shape'];edits=[]
+    for row in rows:
+        if row['geometry_type']!='inferred' or row['accepted_for_block_edits'] is not False or row['status']!='unaccepted_surface_preview':
+            raise ValueError('Unaccepted inference provenance required')
+        x,y,z=row['voxel']
+        if any(type(v)is not int for v in (x,y,z)) or not 0<=x<w or not 0<=z<h or not -64<=y<320:raise ValueError('Surface outside source grid')
+        if row['surface'] not in ('roof','wall'):raise ValueError('Unsupported surface role')
+        edits.append(dict(row,xyz=[x+source_offset[0],y,z+source_offset[1]],after='minecraft:'+('cyan_concrete'if row['surface']=='roof'else'orange_concrete')))
+    if len({tuple(e['xyz'])for e in edits})!=len(edits):raise ValueError('Duplicate surface position')
+    baseline_identity=sha(baseline)
+    extract_archive(baseline,work);original=snapshot(work);codec=BaseLevelDBInterface.__new__(BaseLevelDBInterface);cache={}
+    import amulet
+    probe=amulet.load_level(str(work))
+    try:minimum_y=int(probe.bounds('minecraft:overworld').min_y)
+    finally:probe.close()
+    if minimum_y!=-64:raise ValueError('Preview height encoding requires minimum world Y=-64')
+    # Amulet's read-only bounds probe can refresh level metadata on close. Restore
+    # original non-database bytes before exporting this append-only derivative.
+    with zipfile.ZipFile(baseline)as source:
+        asset_names={n for n in source.namelist()if not n.startswith('db/')and not n.endswith('/')}
+        for path in work.rglob('*'):
+            if path.is_file()and path.relative_to(work).parts[0]!='db'and path.relative_to(work).as_posix()not in asset_names:path.unlink()
+        for name in asset_names:(work/name).write_bytes(source.read(name))
+    def decode(key):
+        if key not in cache:
+            raw=original.get(key)
+            if raw is None:cache[key]=None
+            else:
+                if raw[:2]!=b'\x09\x01':raise ValueError('Unsupported native surface storage')
+                values,palette,tail=codec._load_palette_blocks(raw[3:])
+                if tail:raise ValueError('Secondary storage protected')
+                cache[key]=(values,palette)
+        return cache[key]
+    def subkey(x,y,z):return struct.pack('<ii',x//16,z//16)+b'\x2f'+struct.pack('b',y//16)
+    def block_at(x,y,z):
+        pair=decode(subkey(x,y,z))
+        return 'minecraft:air' if pair is None else pair[1][int(pair[0][x%16,y%16,z%16])].compound['name'].py_str
+    accepted=[];withheld=collections.Counter()
+    for e in edits:
+        if e.get('source_feature') is None:
+            withheld['unmapped_surface_requires_review']+=1;continue
+        x,y,z=e['xyz'];prefix=struct.pack('<ii',x//16,z//16)
+        if prefix+b'\x2b'not in original or prefix+b'\x31'in original:
+            withheld['missing_chunk_or_block_entity']+=1;continue
+        if block_at(x,y,z)!='minecraft:air':withheld['occupied_before']+=1;continue
+        # Bind each triangle to source-class-6 anchors in this exact world frame.
+        anchors=np.floor(np.round(np.asarray(e['anchor_xyz']),8)).astype(int);anchors[:,[0,2]]+=source_offset
+        if any(block_at(*map(int,a))!='minecraft:white_concrete'for a in anchors):
+            withheld['source_anchor_changed_or_registration_mismatch']+=1;continue
+        accepted.append(e)
+    # 'accepted' here means passed *preview preconditions*, never accepted evidence.
+    if not accepted:raise ValueError('No surface passed native preview preconditions')
+    grouped=collections.defaultdict(list)
+    for e in accepted:grouped[subkey(*e['xyz'])].append(e)
+    changes={};expected={}
+    for key,group in grouped.items():
+        pair=decode(key)
+        if pair is None:
+            prefix=key[:8]+b'\x2f';near=next((k for k in original if len(k)==10 and k[:9]==prefix),None)
+            if near is None:raise ValueError('No native source palette for missing subchunk')
+            version=int(decode(near)[1][0].compound['version'].py_int)
+            palette=[NamedTag(CompoundTag({'name':StringTag('minecraft:air'),'states':CompoundTag({}),'version':IntTag(version)}))]
+            before=np.zeros((16,16,16),np.uint32);header=b'\x09\x01'+key[9:10]
+        else:
+            before,palette=pair;palette=list(palette);header=original[key][:3]
+        values=before.copy();names=[p.compound['name'].py_str for p in palette]
+        version=int(palette[0].compound['version'].py_int)
+        for e in group:
+            if e['after']not in names:
+                names.append(e['after']);palette.append(NamedTag(CompoundTag({'name':StringTag(e['after']),'states':CompoundTag({}),'version':IntTag(version)})))
+            x,y,z=e['xyz'];values[x%16,y%16,z%16]=names.index(e['after'])
+        raw=header+codec._save_palette_subchunk(values,palette)
+        final,pp,tail=codec._load_palette_blocks(raw[3:])
+        if tail or not np.array_equal(values,final):raise ValueError('Surface codec roundtrip failed')
+        changed=set(map(tuple,np.argwhere(final!=before)))
+        requested={(e['xyz'][0]%16,e['xyz'][1]%16,e['xyz'][2]%16)for e in group}
+        if changed!=requested:raise ValueError('Unrequested native block difference')
+        changes[key]=raw;expected[key]=values
+    affected={k[:8]for k in grouped};height_changes=0;all_after=original.copy()
+    all_after.update(changes)
+    subchunks=collections.defaultdict(list)
+    for key in all_after:
+        if len(key)==10 and key[8]==47:subchunks[key[:8]].append(key)
+    height_prefixes={k[:8]for k in original if len(k)==9 and k[8]==43}
+    previous_height_encodings=collections.Counter();height_columns_checked=0
+    for prefix in height_prefixes:
+        top=np.full((16,16),-65,np.int16);oldtop=top.copy()
+        for key in subchunks[prefix]:
+            if all_after[key][:2]!=b'\x09\x01':raise ValueError('Unsupported storage in height audit')
+            values,palette,tail=codec._load_palette_blocks(all_after[key][3:])
+            if tail:raise ValueError('Unsupported storage in height audit')
+            cy=struct.unpack('b',key[9:])[0]
+            if not -4<=cy<20:raise ValueError('Source subchunk outside verified world bounds')
+            air=np.array([p.compound['name'].py_str=='minecraft:air'for p in palette])
+            np.maximum(top,np.max(np.where(~air[values],np.arange(16)[None,:,None]+16*cy,-65),axis=1),out=top)
+            before_pair=decode(key)
+            if before_pair is not None:
+                before_values,before_palette=before_pair
+                before_air=np.array([p.compound['name'].py_str=='minecraft:air'for p in before_palette])
+                np.maximum(oldtop,np.max(np.where(~before_air[before_values],np.arange(16)[None,:,None]+16*cy,-65),axis=1),out=oldtop)
+        key=prefix+b'\x2b';old=original[key];stored=np.frombuffer(old[:512],'<i2').reshape(16,16)
+        native_before=oldtop.T+65
+        kind='native_relative' if np.array_equal(stored,native_before) else 'legacy_absolute' if np.array_equal(stored,oldtop.T+1) else 'mixed_or_stale'
+        previous_height_encodings[kind]+=1
+        new=(top.T+65).astype('<i2').tobytes()+old[512:]
+        height_changes+=int(np.count_nonzero(np.frombuffer(old[:512],'<i2')!=np.frombuffer(new[:512],'<i2')))
+        height_columns_checked+=256
+        if new!=old:changes[key]=new
+    db=leveldb.LevelDB(str(work/'db'),create_if_missing=False)
+    try:
+        for key,value in changes.items():db.put(key,value)
+        db.compact()  # Drop obsolete records so the park download stays bounded.
+    finally:db.close()
+    final=snapshot(work)
+    if set(final)!=set(original)|set(changes) or any(final.get(k)!=changes.get(k,v)for k,v in original.items()):raise ValueError('Unrelated native records changed')
+    if any(final[k]!=v for k,v in changes.items()):raise ValueError('Native preview write differs')
+    output.parent.mkdir(parents=True,exist_ok=True)
+    with zipfile.ZipFile(output,'x',compression=zipfile.ZIP_DEFLATED,compresslevel=6)as z:
+        for path in sorted(work.rglob('*')):
+            if path.is_file()and not path.name.endswith('.lock'):z.write(path,path.relative_to(work))
+    check=work.with_name(work.name+'-export-check');extract_archive(output,check)
+    if snapshot(check)!=final:raise ValueError('Export/re-extraction differs')
+    import amulet
+    reopened=amulet.load_level(str(check))
+    try:
+        for e in accepted:
+            block,entity=reopened.get_version_block(*e['xyz'],'minecraft:overworld',('bedrock',(1,21,120)))
+            if block.namespaced_name!=e['after']or entity is not None:raise ValueError('Independent Amulet surface verification failed')
+    finally:reopened.close()
+    if snapshot(check)!=final:raise ValueError('Independent read changed database')
+    with zipfile.ZipFile(baseline)as old,zipfile.ZipFile(output)as new:
+        files=lambda archive:{n:archive.read(n)for n in archive.namelist()if not n.startswith('db/')and not n.endswith('/')}
+        if files(old)!=files(new):raise ValueError('World assets changed')
+    if sha(baseline)!=baseline_identity:raise ValueError('Baseline archive changed')
+    result={'schema':'unaccepted-native-building-surface-preview-v1','baseline_sha256':sha(baseline),'output_sha256':sha(output),'output_bytes':output.stat().st_size,
+        'audit_report_sha256':sha(audit/'report.json'),'source_payload_sha256':meta['payload_sha256'],
+        'source_offset_xz':list(source_offset),'new_surface_blocks':len(accepted),'surface_counts':dict(collections.Counter(e['surface']for e in accepted)),
+        'features_changed':len({e['feature_id']for e in accepted}),'withheld_native_preconditions':dict(withheld),
+        'changed_chunks':len(affected),'changed_native_records':len(changes),'new_native_records':len(set(final)-set(original)),
+        'original_records':len(original),'unrelated_native_records_unchanged':True,'non_database_assets_unchanged':True,
+        'affected_height_columns_checked':height_columns_checked,'height_entries_changed':height_changes,
+        'previous_height_encodings':dict(previous_height_encodings),'native_minimum_y':-64,'height_encoding':'top_y_plus_1_minus_min_y',
+        'independent_amulet_checks':len(accepted),'existing_blocks_replaced':0,'leveldb_compacted':True,'minecraft_client_tested':False,
+        'model_inference':False,'geometry_inference':True,'production_repair':False,
+        'edits':accepted,'limitations':receipt['limitations']}
+    report_path.write_text(json.dumps(result,indent=2)+'\n');print(json.dumps({k:v for k,v in result.items()if k not in ('edits','limitations')},indent=2))
+    return result
+
+
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     for name in ('packed','baseline','output','work','report'):p.add_argument('--'+name,type=Path,required=True)
     p.add_argument('--layout',type=Path,help='Explicit bounded contextual display views; never production reconstruction')
     p.add_argument('--allow-model-preview',action='store_true',help='Explicitly permit hash-bound unaccepted model overlays in new diagnostic chunks')
-    a=p.parse_args();export(a.packed,a.baseline,a.output,a.work,a.report,layout=json.loads(a.layout.read_text()) if a.layout else None,allow_model_preview=a.allow_model_preview)
+    p.add_argument('--surface-audit',type=Path,help='Append bounded inferred building surfaces to air in a fresh diagnostic copy')
+    p.add_argument('--allow-surface-preview',action='store_true',help='Explicit unaccepted surface-preview opt-in; no production repair acceptance')
+    a=p.parse_args()
+    if a.surface_audit:
+        append_surface_preview(a.packed,a.baseline,a.output,a.work,a.report,a.surface_audit,allow_unaccepted=a.allow_surface_preview)
+    else:
+        export(a.packed,a.baseline,a.output,a.work,a.report,layout=json.loads(a.layout.read_text()) if a.layout else None,allow_model_preview=a.allow_model_preview)
