@@ -16,7 +16,7 @@ def atlas_chunk_sets(report):
     for view in report['views']:
         h,w=view['source_shape'];x,z=view['x_offset']//16,view['z_offset']//16
         sources.update((x+cx,z+cz) for cx in range(w//16) for cz in range(h//16))
-        markers.update((x+cx,z-2) for cx in range(4))
+        if report.get('direction_markers_added',True):markers.update((x+cx,z-2) for cx in range(4))
     legacy_points=any(v.get('points',i==0) for i,v in enumerate(report['views']))
     first=report['views'][0]['x_offset']//16
     platforms=report.get('platform_chunks_added',[[first+1,-3],[first+2,-3]] if legacy_points else [])
@@ -30,9 +30,11 @@ def verify(packed,world,report):
     r=json.loads(report.read_text());a=dict(np.load(packed/'sources.npz',allow_pickle=False))
     h,w=meta['shape'];records=snapshot(world)
     codec=BaseLevelDBInterface.__new__(BaseLevelDBInterface)
-    names={'minecraft:'+name:i for i,name in enumerate(BLOCKS)}
+    palette_names=meta.get('block_palette',BLOCKS)
+    ground=meta.get('ground_profile') if r.get('standalone') else None
+    names={'minecraft:'+name:i for i,name in enumerate(palette_names)}
     starts=np.searchsorted(a['point_chunk'],np.arange((w//16)*(h//16)+1))
-    surfaces=points_checked=overlap=0;source_chunks,new_markers=atlas_chunk_sets(r)
+    surfaces=points_checked=overlap=support_checked=0;source_chunks,new_markers=atlas_chunk_sets(r)
     new_chunks=source_chunks|new_markers
     for index,view in enumerate(r['views']):
         if 'role' in view:role,height_role=view['role'],view['height_role']
@@ -49,6 +51,8 @@ def verify(packed,world,report):
                         if raw[:2]!=b'\x09\x01':raise ValueError('Unexpected native storage')
                         values,palette,tail=codec._load_palette_blocks(raw[3:])
                         if tail:raise ValueError('Unexpected secondary storage')
+                        for entry in palette:
+                            if entry.compound['name'].py_str=='minecraft:water' and int(entry.compound['states']['liquid_depth'].py_int)!=0:raise ValueError('Expected source water, not a flowing substitute')
                         lookup=np.array([names[p.compound['name'].py_str] for p in palette],np.uint8)
                         cache[cy]=lookup[values]
                     return cache[cy]
@@ -70,6 +74,15 @@ def verify(packed,world,report):
                     take=valid&(yy//16==cy)
                     if not np.array_equal(decode(cy)[xx[take],yy[take]%16,zz[take]],expected[take]):
                         raise ValueError('Native source surface differs')
+                if ground and valid.any():
+                    base=ground['base_y'];support_checked+=int(np.sum(yy[valid]-base))
+                    for cy in range(base//16,int(yy[valid].max())//16+1):
+                        ygrid=np.arange(16)[None,:,None]+16*cy
+                        expected_volume=np.zeros((16,16,16),np.uint8)
+                        fill=valid[:,None,:]&(ygrid>=base)&(ygrid<yy[:,None,:])
+                        expected_volume[fill]=palette_names.index('stone')
+                        for lx,lz in np.argwhere(valid&(yy//16==cy)):expected_volume[lx,int(yy[lx,lz])%16,lz]=pp[lx,lz]
+                        if not np.array_equal(decode(cy),expected_volume):raise ValueError('Ground support volume contains unexpected geometry')
                 surfaces+=int(valid.sum())
     # Count all non-air indices in all atlas chunks, including verification of no
     # unexpected solid extrusion. Original chunks are excluded by coordinates.
@@ -95,13 +108,15 @@ def verify(packed,world,report):
         data=records[struct.pack('<ii',*coord)+b'\x2b']
         actual=np.frombuffer(data[:512],dtype='<i2').reshape(16,16)
         if not np.array_equal(actual,top.T+65):raise ValueError('Native height metadata differs from observed top')
-    expected_nonair=surfaces+points_checked-overlap+marker_nonair
+    if ground and source_chunks!=new_chunks:raise ValueError('Unexpected non-ground chunks')
+    if ground and any(len(k)not in(9,10)or struct.unpack('<ii',k[:8])not in source_chunks for k in records):raise ValueError('Source world/global entities remain in standalone ground preview')
+    expected_nonair=surfaces+support_checked+points_checked-overlap+marker_nonair
     if native_nonair!=expected_nonair:raise ValueError('Unexpected additional/missing atlas blocks')
     return {'schema':'complete-native-source-verification-v1','all_surface_cells_checked':surfaces,
         'all_raw_return_voxels_checked':0 if meta.get('geometry_inference') or meta.get('semantic_review') or meta.get('model_inference') else points_checked,
         'all_display_point_voxels_checked':points_checked,'model_inference_preview':meta['model_inference'],'inferred_geometry_preview':meta.get('geometry_inference',False),'semantic_review_preview':meta.get('semantic_review',False),'surface_return_voxel_overlaps':overlap,
         'artificial_marker_platform_blocks':marker_nonair,'new_nonair_blocks':native_nonair,
-        'expected_nonair_blocks':expected_nonair,'source_chunks_checked':len(source_chunks),
+        'expected_nonair_blocks':expected_nonair,'ground_support_blocks_checked':support_checked,'standalone_ground_only':bool(ground),'source_chunks_checked':len(source_chunks),
         'native_heightmap_columns_checked':256*len(heightmaps),'native_heightmaps_match_observed_tops':True,'native_minimum_y':-64,'height_encoding':'top_y_plus_1_minus_min_y',
         'source_payload_sha256':meta['payload_sha256'],'world_archive_sha256':r['output_sha256'],
         'native_block_count_matches':True,'minecraft_client_tested':False}

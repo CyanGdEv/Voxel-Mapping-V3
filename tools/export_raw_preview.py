@@ -29,15 +29,25 @@ def add_points(chunk,arrays,start,end,block_ids):
         chunk.blocks.add_sub_chunk(int(cy),section)
 
 
-def export(packed,baseline,output,work,report_path,*,layout=None,allow_model_preview=False):
+def export(packed,baseline,output,work,report_path,*,layout=None,allow_model_preview=False,ground_only=False):
     import amulet
     from amulet.api.block import Block
-    from amulet_nbt import StringTag,IntTag
+    from amulet_nbt import StringTag,IntTag,ByteTag
     if output.exists() or work.exists() or report_path.exists():raise ValueError('Use fresh world, work and report paths')
     meta=json.loads((packed/'sources.json').read_text())
     validate_preview_identity(packed,meta,allow_model_preview=allow_model_preview)
     arrays=dict(np.load(packed/'sources.npz',allow_pickle=False))
     h,w=meta['shape']
+    palette_names=BLOCKS
+    if ground_only:
+        from voxel_mapper.ground_preview import BLOCKS as GROUND_BLOCKS,fill_ground_support
+        if meta.get('preview_kind')!='ground_only_natural_materials' or meta.get('block_palette')!=GROUND_BLOCKS or layout is None:
+            raise ValueError('Explicit ground-only schema/layout required')
+        if len(layout['views'])!=1 or layout.get('direction_markers',True) or any(v.get('points',False)for v in layout['views']):
+            raise ValueError('Ground-only world must have one surface and no overlays/markers')
+        palette_names=GROUND_BLOCKS
+    elif 'block_palette'in meta:
+        raise ValueError('Custom natural palette requires explicit ground-only mode')
     if h%16 or w%16 or w*h>4_000_000:raise ValueError('Bounded aligned crop required')
     stride_x=((w+255)//256)*256+256;stride_z=((h+127)//128)*128+128
     # Baseline extents are checked below before any creation. Atlas translations
@@ -55,14 +65,21 @@ def export(packed,baseline,output,work,report_path,*,layout=None,allow_model_pre
             if type(points) is not bool:raise ValueError('Explicit boolean point overlay required')
             if type(ox) is not int or type(oz) is not int or ox%16 or oz%16:raise ValueError('Chunk-aligned integer view offsets required')
             if arrays[role].shape!=(h,w) or arrays[hr].shape!=(h,w):raise ValueError('Display layer shape differs')
-            if arrays[role].dtype!=np.uint8 or np.any(arrays[role]>=len(BLOCKS)):raise ValueError('Unsupported display palette')
+            if arrays[role].dtype!=np.uint8 or np.any(arrays[role]>=len(palette_names)):raise ValueError('Unsupported display palette')
     if any(v[5] for v in views):validate_point_payload(arrays,w,h)
+    baseline_identity=sha(baseline)
     extract_archive(baseline,work)
+    intentionally_omitted=0
+    if ground_only:
+        import shutil,leveldb
+        intentionally_omitted=len(snapshot(work))
+        shutil.rmtree(work/'db')  # Fresh working copy only; source archive is immutable.
+        seed=leveldb.LevelDB(str(work/'db'),create_if_missing=True);seed.close()
     original=snapshot(work)
     world=amulet.load_level(str(work));dim='minecraft:overworld'
     existing=set(world.all_chunk_coords(dim));allowed=set();platforms=[];samples=[];written=0;surface_counts={}
     translator=world.translation_manager.get_version('bedrock',tuple(world.level_wrapper.version[:3])).block
-    native=[Block('minecraft',b) for b in BLOCKS]
+    native=[Block('minecraft',b,{'liquid_depth':IntTag(0)}if b=='water'else {}) for b in palette_names]
     universal=[translator.to_universal(b)[0] for b in native]
     if any(b.namespace!='universal_minecraft' for b in universal):raise ValueError('Unsupported display palette translation')
     starts=np.searchsorted(arrays['point_chunk'],np.arange((w//16)*(h//16)+1))
@@ -79,6 +96,8 @@ def export(packed,baseline,output,work,report_path,*,layout=None,allow_model_pre
                     zz,xx=cz*16,cx*16
                     heights=arrays[height_role][zz:zz+16,xx:xx+16]
                     palette=arrays[role][zz:zz+16,xx:xx+16]
+                    if ground_only:
+                        fill_ground_support(c,heights,meta['ground_profile']['base_y'],ids[palette_names.index('stone')])
                     place_surface(c,heights,palette,ids)
                     if points:
                         i=cz*(w//16)+cx;add_points(c,arrays,int(starts[i]),int(starts[i+1]),ids)
@@ -86,10 +105,10 @@ def export(packed,baseline,output,work,report_path,*,layout=None,allow_model_pre
                     if written%512==0:world.save();world.purge();print('chunks '+str(written),flush=True)
                     # Independent reopen checks chosen non-point surface samples.
                     if not points and cx%32==0 and cz%16==0 and heights[8,8]!=-32768:
-                        samples.append(([ox+xx+8,int(heights[8,8]),oz+zz+8],BLOCKS[int(palette[8,8])]))
+                        samples.append(([ox+xx+8,int(heights[8,8]),oz+zz+8],palette_names[int(palette[8,8])]))
             # A long, simple white/black direction marker at each view's north edge.
             # Text itself is supplied by the external labelled map and coordinate guide.
-            for cx in range(4):
+            for cx in range(4 if layout is None or layout.get('direction_markers',True)else 0):
                 key=(ox//16+cx,oz//16-2)
                 if key in existing or key in allowed:raise ValueError('Marker overlaps protected chunks')
                 allowed.add(key);c=world.create_chunk(*key,dim)
@@ -113,9 +132,18 @@ def export(packed,baseline,output,work,report_path,*,layout=None,allow_model_pre
         for axis,value in zip('XYZ',spawn):tag['Spawn'+axis]=IntTag(value)
         tag['GameType']=IntTag(1);tag['Difficulty']=IntTag(0)
         tag['randomtickspeed']=IntTag(0)
+        if ground_only:
+            tag['domobspawning']=ByteTag(0);tag['Generator']=IntTag(5)
+            if 'FlatWorldLayers'not in tag:
+                tag['FlatWorldLayers']=StringTag(json.dumps({'biome_id':1,'block_layers':[],'encoding_version':6,'preset_id':None,'structure_options':None,'world_version':'version.post_1_18'},separators=(',',':')))
         world.save()
     finally:world.close()
-    # Copying and adding new chunks must preserve every original logical record.
+    if ground_only:
+        import leveldb
+        compact=leveldb.LevelDB(str(work/'db'),create_if_missing=False)
+        try:compact.compact()
+        finally:compact.close()
+    # Copying and adding new chunks must preserve every original seed record.
     after=snapshot(work)
     if any(after.get(k)!=v for k,v in original.items()):raise ValueError('An original database record changed')
     added=set(after)-set(original)
@@ -153,7 +181,7 @@ def export(packed,baseline,output,work,report_path,*,layout=None,allow_model_pre
         'output_sha256':sha(output),'output_bytes':output.stat().st_size,'original_records_preserved':len(original),
         'original_records_changed':0,'added_native_records':len(added),'added_chunks':len(allowed),
         'independently_reopened_block_checks':checked,'surface_cells_per_view':surface_counts,
-        'platform_chunks_added':platforms,
+        'platform_chunks_added':platforms,'direction_markers_added':layout is None or layout.get('direction_markers',True),
         'views':[{'title':v[0],'role':v[1],'height_role':v[2],'points':v[5],'x_offset':v[3],'z_offset':v[4],'source_shape':[h,w]} for v in views],
         'spawn_xyz':spawn,'model_inference':meta['model_inference'],'geometry_inference':meta.get('geometry_inference',False),'semantic_review':meta.get('semantic_review',False),'production_repair':False,'minecraft_client_tested':False,
         'limitations':['Metre-quantized source display, not final material reconstruction.',
@@ -161,10 +189,13 @@ def export(packed,baseline,output,work,report_path,*,layout=None,allow_model_pre
             'GIS overlaps use display precedence; individual source masks remain in payload.',
             'Player records preserved: an existing imported player may retain its old position; use supplied teleport coordinates.',
             'Source dates/resolutions differ; aerial RGB licence/acquisition scope remains unknown.']}
+    if sha(baseline)!=baseline_identity:raise ValueError('Source template archive changed')
+    if ground_only:
+        result.update(schema='native-ground-only-preview-v1',standalone=True,source_template_preserved=True,source_records_intentionally_omitted=intentionally_omitted,ground_profile=meta['ground_profile'],block_palette=palette_names,trees_buildings_rides_included=False,limitations=meta['limitations'])
     if meta['model_inference']:
         result['model_artifacts']=meta['model_artifacts']
         result['limitations'].append('Unaccepted local model predictions; no reviewed foliage negatives or independent-area accuracy. Not physical track materials.')
-    if meta.get('geometry_inference'):
+    if meta.get('geometry_inference') and not ground_only:
         result['limitations'].append(meta.get('geometry_policy','This view includes inferred short connections and unresolved semantic colour highlights for review; none are accepted production repairs.'))
     if meta.get('semantic_review'):
         result['limitations'].append('Semantic colours encode reviewed annotations and, where enabled, unaccepted predictions; not physical construction materials. Existing reference records are preserved.')
@@ -363,10 +394,12 @@ if __name__=='__main__':
     for name in ('packed','baseline','output','work','report'):p.add_argument('--'+name,type=Path,required=True)
     p.add_argument('--layout',type=Path,help='Explicit bounded contextual display views; never production reconstruction')
     p.add_argument('--allow-model-preview',action='store_true',help='Explicitly permit hash-bound unaccepted model overlays in new diagnostic chunks')
+    p.add_argument('--ground-only',action='store_true',help='Create a clean ground-only copy; omit source chunks/entities and use natural material styles')
     p.add_argument('--surface-audit',type=Path,help='Append bounded inferred building surfaces to air in a fresh diagnostic copy')
     p.add_argument('--allow-surface-preview',action='store_true',help='Explicit unaccepted surface-preview opt-in; no production repair acceptance')
     a=p.parse_args()
+    if a.surface_audit and a.ground_only:p.error('Choose ground-only generation or surface-append mode')
     if a.surface_audit:
         append_surface_preview(a.packed,a.baseline,a.output,a.work,a.report,a.surface_audit,allow_unaccepted=a.allow_surface_preview)
     else:
-        export(a.packed,a.baseline,a.output,a.work,a.report,layout=json.loads(a.layout.read_text()) if a.layout else None,allow_model_preview=a.allow_model_preview)
+        export(a.packed,a.baseline,a.output,a.work,a.report,layout=json.loads(a.layout.read_text()) if a.layout else None,allow_model_preview=a.allow_model_preview,ground_only=a.ground_only)
