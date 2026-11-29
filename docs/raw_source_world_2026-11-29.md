@@ -7,8 +7,8 @@ the latest 38 verified block repairs, remain byte-identical. Only new atlas
 chunks were added. Outside the database, only `level.dat` and `levelname.txt`
 changed, for the preview name, creative-mode spawn and disabled random ticks.
 
-Output: `Alton_Towers_Raw_Sources_No_AI.mcworld`, 30,066,773 bytes.
-SHA-256: `ef70e24889fdf6151553ad9996c1ec354737e1d34f09d320f5af2bb008e86654`.
+Output: `Alton_Towers_Raw_Sources_No_AI.mcworld`, 37,083,034 bytes.
+SHA-256: `ef75817e40bdde9df93e4f6390eee9674ab0b3a59f7889f1c7ad778d39a18f4c`.
 Baseline SHA-256:
 `4825dadc4a0e0d4e3874affff1583dba0d631280a79b3e7af1bd9ca4a73f1ae1`.
 
@@ -36,6 +36,14 @@ Offsets arrange copies for comparison; they do not represent a new geographic
 registration. Source pixel centres are E=406912+X+0.5, N=343984-Z-0.5.
 Terrain block bottom is round(DTM ODN)-99; raw point voxels use floor(Z ODN-98).
 Spatial quantisation is not a claim of metre-level source accuracy.
+
+This uses the aligned, usable sources already cached for the supplied park crop.
+The 19 unregistered training views cannot be placed reliably and remain excluded.
+Survey archives outside the crop and uncertain/unreviewed labels are not invented
+into geometry. Different source footprints leave visible gaps.
+"Raw" here means no trained reconstruction model was applied: the supplied
+DTM/DSM, satellite classifications and GIS are already provider-derived products.
+DTM values over water do not establish lake-floor elevations or water depth.
 
 ## What the blocks mean
 
@@ -94,6 +102,12 @@ The exact new non-air count is 18,085,195, including 6,656 artificial direction
 marker/platform blocks. There are 52,224 source chunks and 26 marker/platform
 chunks. The native count equals the source surfaces plus return voxels minus
 945,304 shared occupied indices, plus the markers. Original records are unchanged.
+
+The exporter explicitly computes native signed Data3D height metadata from each
+new chunk's occupied blocks; Amulet otherwise defaults it to zero for new chunks.
+The verification also compares all 13,376,000 atlas height entries against independently
+decoded observed tops, including negative Y and empty DSM columns. Biome payloads
+and original chunk height metadata are preserved.
 
 The general 70-test suite passes with four optional native skips; all nine
 Bedrock/preview tests pass in the isolated native runtime. Minecraft client

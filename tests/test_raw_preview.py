@@ -4,7 +4,7 @@ import unittest
 import numpy as np
 
 from voxel_mapper.raw_preview import (rgb_indices,height_indices,unique_return_voxels,
-    merge_reviewed,place_surface,RGB,STONE,colour)
+    merge_reviewed,place_surface,finalize_display_heightmap,RGB,STONE,colour)
 
 
 class RawPreviewTests(unittest.TestCase):
@@ -46,3 +46,13 @@ class NativeRawSurfaceTests(unittest.TestCase):
         self.assertEqual(c.blocks[2,93,8],stone)
         self.assertEqual(c.blocks[7,-3,3],0)
         self.assertEqual(c.blocks[3,93,7],0)
+        finalize_display_heightmap(c)
+        self.assertEqual(c.misc['height'][3,7],-1)
+        self.assertEqual(c.misc['height'][8,2],94)
+        self.assertEqual(c.misc['height'][0,0],-64)
+        from amulet.level.formats.leveldb_world.interface.chunk.base_leveldb_interface import BaseLevelDBInterface
+        import struct
+        codec=BaseLevelDBInterface.__new__(BaseLevelDBInterface)
+        raw=codec._encode_height(c)
+        self.assertEqual(struct.unpack_from('<h',raw,2*(3*16+7))[0],-1)
+        self.assertEqual(struct.unpack_from('<h',raw,2*(8*16+2))[0],94)

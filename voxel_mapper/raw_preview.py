@@ -84,3 +84,18 @@ def place_surface(chunk, heights, palette, block_ids):
         take=valid&(yy//16==cy)
         section[xx[take],yy[take]%16,zz[take]]=block_ids[pp[take]]
         chunk.blocks.add_sub_chunk(int(cy),section)
+
+
+def finalize_display_heightmap(chunk):
+    """Amulet does not compute this for new chunks. Store signed absolute Y+1.
+
+    Native Data3D uses row-major Z,X, while block sections are X,Y,Z. Empty
+    columns use the world floor (-64), rather than an invented surface at Y=-1.
+    """
+    top=np.full((16,16),-65,np.int16)
+    for cy in chunk.blocks.sub_chunks:
+        section=chunk.blocks.get_sub_chunk(cy)
+        occupied=section!=0  # Palette entry zero is explicitly registered as air.
+        local=np.max(np.where(occupied,np.arange(16)[None,:,None]+cy*16,-65),axis=1)
+        np.maximum(top,local,out=top)
+    chunk.misc['height']=(top.T+1).astype(np.int16)

@@ -13,7 +13,7 @@ import zipfile
 import numpy as np
 
 from voxel_mapper.bedrock_patch import extract_archive,snapshot
-from voxel_mapper.raw_preview import BLOCKS,place_surface,colour
+from voxel_mapper.raw_preview import BLOCKS,place_surface,colour,finalize_display_heightmap
 
 
 def sha(p):
@@ -74,7 +74,7 @@ def export(packed,baseline,output,work,report_path):
                     place_surface(c,heights,palette,ids)
                     if points:
                         i=cz*(w//16)+cx;add_points(c,arrays,int(starts[i]),int(starts[i+1]),ids)
-                    c.changed=True;written+=1
+                    finalize_display_heightmap(c);c.changed=True;written+=1
                     if written%512==0:world.save();world.purge();print('chunks '+str(written),flush=True)
                     # Independent reopen checks chosen non-point surface samples.
                     if not points and cx%32==0 and cz%16==0 and heights[8,8]!=-32768:
@@ -88,7 +88,7 @@ def export(packed,baseline,output,work,report_path):
                 ids=np.array([c.block_palette.get_add_block(b) for b in universal],np.uint32)
                 heights=np.full((16,16),125,np.int16)
                 palette=np.full((16,16),colour('black'),np.uint8);palette[::4,:]=colour('white')
-                place_surface(c,heights,palette,ids);c.changed=True
+                place_surface(c,heights,palette,ids);finalize_display_heightmap(c);c.changed=True
         # Spawn on an explicitly artificial viewing platform, not inferred terrain.
         spawn=[stride_x+32,160,-40]
         for cx in range(2):
@@ -97,7 +97,7 @@ def export(packed,baseline,output,work,report_path):
             allowed.add(key);c=world.create_chunk(*key,dim)
             ids=np.array([c.block_palette.get_add_block(b) for b in universal],np.uint32)
             place_surface(c,np.full((16,16),158,np.int16),np.full((16,16),colour('white'),np.uint8),ids)
-            c.changed=True
+            finalize_display_heightmap(c);c.changed=True
         tag=world.level_wrapper.root_tag.compound
         tag['LevelName']=StringTag('Alton Towers - RAW Sources - No AI')
         for axis,value in zip('XYZ',spawn):tag['Spawn'+axis]=IntTag(value)
