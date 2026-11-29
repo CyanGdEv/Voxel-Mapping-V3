@@ -21,6 +21,7 @@ on:
       - 'tools/export_track_comparison.py'
       - 'tools/prepare_raw_preview.py'
       - 'tools/prepare_ground_preview.py'
+      - 'tools/prepare_surveyed_paving.py'
       - 'tools/export_raw_preview.py'
       - 'tools/verify_raw_preview.py'
       - 'tools/acquire_public_rasters.py'
