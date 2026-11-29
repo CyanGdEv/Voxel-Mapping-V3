@@ -52,14 +52,16 @@ def apply(plan_path,baseline,output,work):
     from amulet.api.block import Block
     from voxel_mapper.raw_preview import finalize_display_heightmap
     if output.exists()or work.exists():raise ValueError('Fresh derivative paths required')
-    identity=sha(baseline);p=json.loads(plan_path.read_text());extract_archive(baseline,work);w=amulet.load_level(str(work));changes=[];chunks=set();y=p['deck_block_y']
+    identity=sha(baseline);p=json.loads(plan_path.read_text());extract_archive(baseline,work);w=amulet.load_level(str(work));changes=[];cleared_markers=[];chunks=set();y=p['deck_block_y']
     try:
         for e in p['extension_cells']:
             x,z=e['x']+2304,e['z'];old,_=w.get_version_block(x,y,z,'minecraft:overworld',('bedrock',(1,21,120)))
             if old.namespaced_name not in ('minecraft:air','minecraft:stone','minecraft:white_wool','minecraft:light_gray_wool','minecraft:orange_wool'):raise ValueError('Unexpected native conflict')
             for yy in [y+1,y+2]:
                 b,_=w.get_version_block(x,yy,z,'minecraft:overworld',('bedrock',(1,21,120)))
-                if b.namespaced_name!='minecraft:air':raise ValueError('Approach headroom obstructed')
+                if b.namespaced_name=='minecraft:light_gray_wool':
+                    w.set_version_block(x,yy,z,'minecraft:overworld',('bedrock',(1,21,120)),Block('minecraft','air'));cleared_markers.append({'xyz':[x,yy,z],'before':b.namespaced_name,'reason':'Diagnostic boundary marker conflicts with LiDAR-supported bridge approach'})
+                elif b.namespaced_name!='minecraft:air':raise ValueError('Approach headroom obstructed: '+b.namespaced_name+str((x,yy,z)))
             w.set_version_block(x,y,z,'minecraft:overworld',('bedrock',(1,21,120)),Block('minecraft','blue_wool'));chunks.add((x//16,z//16));changes.append(dict(e,before=old.namespaced_name))
         for cx,cz in chunks:
             c=w.get_chunk(cx,cz,'minecraft:overworld');finalize_display_heightmap(c);c.changed=True
@@ -79,5 +81,5 @@ def apply(plan_path,baseline,output,work):
             if (x,z)not in walkable:raise ValueError('Anchor does not meet deck')
     finally:w.close()
     assert sha(baseline)==identity
-    output.with_suffix('.json').write_text(json.dumps(dict(p,changes=changes,native_walkability_verified=True,headroom_blocks=2,output_sha256=sha(output),baseline_preserved=True,minecraft_client_tested=False),indent=2))
+    output.with_suffix('.json').write_text(json.dumps(dict(p,changes=changes,cleared_diagnostic_markers=cleared_markers,native_walkability_verified=True,headroom_blocks=2,output_sha256=sha(output),baseline_preserved=True,minecraft_client_tested=False),indent=2))
     print('Verified connected native deck and both anchors:',len(walkable),'cells')

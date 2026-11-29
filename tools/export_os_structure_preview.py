@@ -65,7 +65,7 @@ def export(sources,packed,baseline,output,work):
     identity=sha(baseline)
     plan=json.loads((sources/'structure-placement-plan.json').read_text());placements={i:e for i,e in enumerate(plan['placements'])};counts=plan['counts'];records=plan['features']
     if sha(packed/'sources.npz')!=plan['packed_sha256']:raise ValueError('Plan source differs')
-    extract_archive(baseline,work);world=amulet.load_level(str(work));changes=[];ox=2304
+    extract_archive(baseline,work);world=amulet.load_level(str(work));changes=[];ox=2304;affected=set()
     blocks={'building_outline':'white_wool','obstructing_boundary':'light_gray_wool','fountain_outline':'cyan_wool','steps':'orange_wool','bridge_deck_candidate':'blue_wool'}
     try:
         for e in placements.values():
@@ -78,7 +78,11 @@ def export(sources,packed,baseline,output,work):
             previous,_=world.get_version_block(x,yy,z,'minecraft:overworld',('bedrock',(1,21,120)))
             if e['role']!='steps'and previous.namespaced_name!='minecraft:air':continue
             b=Block('minecraft',name,props);world.set_version_block(x,yy,z,'minecraft:overworld',('bedrock',(1,21,120)),b)
+            affected.add((x//16,z//16))
             changes.append(dict(e,world_xyz=[x,yy,z],block=name,previous=previous.namespaced_name))
+        from voxel_mapper.raw_preview import finalize_display_heightmap
+        for cx,cz in affected:
+            chunk=world.get_chunk(cx,cz,'minecraft:overworld');finalize_display_heightmap(chunk);chunk.changed=True
         world.save()
     finally:world.close()
     output.parent.mkdir(parents=True,exist_ok=True)
@@ -92,7 +96,7 @@ def export(sources,packed,baseline,output,work):
             if b.namespaced_name!='minecraft:'+e['block']:raise ValueError('Native readback differs')
     finally:world.close()
     if sha(baseline)!=identity:raise ValueError('Baseline changed')
-    report={'source_cache_partial':True,'features_used':dict(counts),'placed_blocks':dict(Counter(e['block']for e in changes)),'independent_native_checks':len(changes),'baseline_preserved':True,'baseline_sha256':identity,'output_sha256':sha(output),'output_bytes':output.stat().st_size,'changes':changes,'features':records,'limitations':['Incomplete cached Gardens envelope; not complete park OS coverage.','White wool building outlines, light grey wool obstructing boundaries (not verified walls), cyan wool fountains.','Orange wool indicates mapped steps without resolvable uphill direction; stone stairs use local DTM direction only.','One-block outline markers are not surveyed heights; no roof/wall volumes inferred.','Blue wool is an unaccepted bridge deck candidate from DSM, not independently classified deck returns. Two other bridges withheld.','1m DTM cannot resolve individual real stair risers.','Provider positional accuracy unvalidated; no client test; no new training labels.']}
+    report={'source_cache_partial':not plan.get('complete_acquisition',False),'features_used':dict(counts),'placed_blocks':dict(Counter(e['block']for e in changes)),'independent_native_checks':len(changes),'baseline_preserved':True,'baseline_sha256':identity,'output_sha256':sha(output),'output_bytes':output.stat().st_size,'changes':changes,'features':records,'limitations':['Gardens acquisition envelope only; not complete park OS coverage.','White wool building outlines, light grey wool obstructing boundaries (not verified walls), cyan wool fountains.','Orange wool indicates mapped steps without resolvable uphill direction; stone stairs use local DTM direction only.','One-block outline markers are not surveyed heights; no roof/wall volumes inferred.','Blue wool is an unaccepted bridge deck candidate from DSM, not independently classified deck returns. Two other bridges withheld.','1m DTM cannot resolve individual real stair risers.','Provider positional accuracy unvalidated; no client test; no new training labels.']}
     output.with_suffix('.json').write_text(json.dumps(report,indent=2));print(json.dumps({k:v for k,v in report.items()if k not in ('changes','features')},indent=2))
 
 if __name__=='__main__':

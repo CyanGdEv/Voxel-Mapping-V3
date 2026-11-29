@@ -9,12 +9,12 @@ def acquire_gardens(output, *, key=None, max_pages=4):
     import xml.etree.ElementTree as ET
     key=key or os.environ.get('OS_DATA_HUB_API_KEY')
     if not key:raise ValueError('OS credential unavailable')
-    if not 1<=max_pages<=4:raise ValueError('Bounded initial acquisition required')
+    if not 1<=max_pages<=30:raise ValueError('Bounded initial acquisition required')
     output=Path(output);output.mkdir(parents=True,exist_ok=True);output.chmod(0o700)
     endpoint='https://api.os.uk/features/v1/wfs';calls=0
     def get(params):
         nonlocal calls
-        if calls>=13:raise ValueError('Request budget exhausted')
+        if calls>=1+3*max_pages:raise ValueError('Request budget exhausted')
         calls+=1
 
         try:r=requests.get(endpoint,params=dict(params,key=key),timeout=(10,30),allow_redirects=False)
@@ -24,7 +24,7 @@ def acquire_gardens(output, *, key=None, max_pages=4):
     def save(name,value):
         path=output/name;path.write_text(json.dumps(value,indent=2).replace(key,'[REDACTED]'));path.chmod(0o600)
     report={'scope':'Initial Gardens bounding envelope, not final surveyed AOI','bbox_bng':[407170,343130,407750,343405],
-        'licence':'Premium OS account terms; redistribution rights unverified','maximum_requests':13,'layers':[],
+        'licence':'Premium OS account terms; redistribution rights unverified','maximum_requests':1+3*max_pages,'layers':[],
         'geometry_confidence':'provider geometry; accuracy unvalidated','elevation_confidence':'not assessed','material_confidence':'not assessed',
         'used_for_block_placement':False}
     try:

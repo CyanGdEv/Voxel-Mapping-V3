@@ -24,7 +24,7 @@ class OSSurveyTests(unittest.TestCase):
     def test_missing_key_or_unbounded_pagination_is_rejected(self):
         with patch.dict('os.environ',{},clear=True):
             with self.assertRaises(ValueError):acquire_gardens('/unused')
-        with self.assertRaises(ValueError):acquire_gardens('/unused',key='test',max_pages=5)
+        with self.assertRaises(ValueError):acquire_gardens('/unused',key='test',max_pages=31)
 
     def test_filtered_park_intake_uses_advertised_geometry_and_toid_pagination(self):
         from voxel_mapper.os_survey import acquire_paving
@@ -73,3 +73,22 @@ class SurveyedPavingAlignmentTests(unittest.TestCase):
             report=prepare(survey,base,root/'materials',root/'dtm.tif',ground_materials=True);styled=np.load(root/'materials/sources.npz')
             self.assertEqual(styled['ground'][14,14],INDEX['grass_block']);self.assertEqual(styled['ground'][12,12],INDEX['brick_block']);self.assertEqual(styled['ground'][2,8],INDEX['stone'])
             np.testing.assert_array_equal(styled['accepted_ground_labels'],labels);self.assertTrue(report['ground_materials_mode'])
+
+
+class GardenResumeTests(unittest.TestCase):
+    def test_resume_budget_can_complete_after_initial_four_pages(self):
+        class Response:
+            status_code=200
+            def json(self):return {'type':'FeatureCollection','features':[]}
+        with tempfile.TemporaryDirectory()as td:
+            root=Path(td);kind='Topography_TopographicLine'
+            (root/'advertised-types.json').write_text(json.dumps([kind]))
+            for page in range(4):
+                features=[{'properties':{'TOID':str(page*100+i)}}for i in range(100)]
+                (root/(kind+'-'+str(page)+'.json')).write_text(json.dumps({'type':'FeatureCollection','features':features}))
+            with patch('voxel_mapper.os_survey.requests.get',return_value=Response())as get:
+                report=acquire_gardens(root,key='fake',max_pages=30)
+            layer=next(r for r in report['layers']if r['type']==kind)
+            self.assertTrue(layer['complete']);self.assertEqual(layer['features'],400)
+            self.assertEqual(get.call_count,1)
+            self.assertEqual(get.call_args.kwargs['params']['startIndex'],400)
