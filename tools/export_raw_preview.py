@@ -13,7 +13,7 @@ import zipfile
 import numpy as np
 
 from voxel_mapper.bedrock_patch import extract_archive,snapshot
-from voxel_mapper.raw_preview import BLOCKS,place_surface,colour,finalize_display_heightmap,validate_point_payload,point_voxel_position,validate_preview_identity
+from voxel_mapper.raw_preview import BLOCKS,place_surface,colour,finalize_display_heightmap,validate_point_payload,point_voxel_position,validate_preview_identity,source_anchor_blocks
 
 
 def sha(p):
@@ -203,6 +203,7 @@ def append_surface_preview(packed,baseline,output,work,report_path,audit,*,allow
         edits.append(dict(row,xyz=[x+source_offset[0],y,z+source_offset[1]],after='minecraft:'+('cyan_concrete'if row['surface']=='roof'else'orange_concrete')))
     if len({tuple(e['xyz'])for e in edits})!=len(edits):raise ValueError('Duplicate surface position')
     baseline_identity=sha(baseline)
+    if receipt.get('baseline_world_sha256',baseline_identity)!=baseline_identity:raise ValueError('Surface audit baseline identity differs')
     extract_archive(baseline,work);original=snapshot(work);codec=BaseLevelDBInterface.__new__(BaseLevelDBInterface);cache={}
     import amulet
     probe=amulet.load_level(str(work))
@@ -231,6 +232,7 @@ def append_surface_preview(packed,baseline,output,work,report_path,audit,*,allow
         pair=decode(subkey(x,y,z))
         return 'minecraft:air' if pair is None else pair[1][int(pair[0][x%16,y%16,z%16])].compound['name'].py_str
     accepted=[];withheld=collections.Counter()
+    context_arrays=dict(np.load(packed/'sources.npz',allow_pickle=False)) if any('anchor_expected_blocks'in e for e in edits)else None
     for e in edits:
         if e.get('source_feature') is None:
             withheld['unmapped_surface_requires_review']+=1;continue
@@ -238,9 +240,23 @@ def append_surface_preview(packed,baseline,output,work,report_path,audit,*,allow
         if prefix+b'\x2b'not in original or prefix+b'\x31'in original:
             withheld['missing_chunk_or_block_entity']+=1;continue
         if block_at(x,y,z)!='minecraft:air':withheld['occupied_before']+=1;continue
-        # Bind each triangle to source-class-6 anchors in this exact world frame.
+        # Every triangle is bound to original measured source positions. Mixed
+        # context needs an explicit source-palette proof and class-6 plane seeds.
         anchors=np.floor(np.round(np.asarray(e['anchor_xyz']),8)).astype(int);anchors[:,[0,2]]+=source_offset
-        if any(block_at(*map(int,a))!='minecraft:white_concrete'for a in anchors):
+        if anchors.shape!=(3,3):raise ValueError('Three measured triangle anchors required')
+        expected=e.get('anchor_expected_blocks')
+        if expected is None:expected=['minecraft:white_concrete']*len(anchors)
+        else:
+            if expected!=source_anchor_blocks(context_arrays,w,h,e['anchor_xyz']):raise ValueError('Source-context anchor proof differs')
+            seeds=np.asarray(e.get('plane_seed_xyz',[]),float)
+            if seeds.ndim!=2 or seeds.shape[1]!=3 or not 4<=len(seeds)<=64:raise ValueError('Original building-plane seeds required')
+            if any(name!='minecraft:white_concrete'for name in source_anchor_blocks(context_arrays,w,h,seeds)):raise ValueError('Plane seed lacks pure source-class-6 evidence')
+            sv=np.floor(np.round(seeds,8)).astype(int)
+            if len(np.unique(sv,axis=0))<4:raise ValueError('Distinct original building-plane seeds required')
+            sv[:,[0,2]]+=source_offset
+            if any(block_at(*map(int,p))!='minecraft:white_concrete'for p in sv):
+                withheld['plane_seed_changed']+=1;continue
+        if len(expected)!=len(anchors)or any(block_at(*map(int,a))!=name for a,name in zip(anchors,expected)):
             withheld['source_anchor_changed_or_registration_mismatch']+=1;continue
         accepted.append(e)
     # 'accepted' here means passed *preview preconditions*, never accepted evidence.

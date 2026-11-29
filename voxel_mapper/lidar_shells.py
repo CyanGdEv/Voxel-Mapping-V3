@@ -234,7 +234,7 @@ def propose_structural_links(voxels, xyz, feature_ids, shape_metrics, *,
 
 
 def fit_surface_planes(xyz, *, seed=41, minimum_support=16, max_planes=12,
-                       residual_m=.20, trials=384):
+                       residual_m=.20, trials=384, normal_filter=None):
     """Deterministic measured-plane hypotheses, not completed building volumes.
 
     Each input is one measured voxel centroid. Robust inliers are removed only
@@ -258,7 +258,9 @@ def fit_surface_planes(xyz, *, seed=41, minimum_support=16, max_planes=12,
             if length<.5:continue
             normal/=length
             # Near-horizontal/sloping roofs and near-vertical facades only.
-            if .25<abs(normal[1])<.4:continue
+            if normal_filter is not None:
+                if not normal_filter(normal):continue
+            elif .25<abs(normal[1])<.4:continue
             take=np.abs((q-a)@normal)<=residual_m
             count=int(take.sum())
             if count>best_count:best=(a,normal);best_count=count
@@ -271,7 +273,9 @@ def fit_surface_planes(xyz, *, seed=41, minimum_support=16, max_planes=12,
             if len(indices)<minimum_support:break
         if len(indices)<minimum_support:break
         centre=p[indices].mean(0);_,s,basis=np.linalg.svd(p[indices]-centre,full_matrices=False);normal=basis[-1]
-        if s[1]<1.5:break  # A line cannot establish a surface.
+        if s[1]<1.5 or (normal_filter is not None and not normal_filter(normal)):
+            if normal_filter is None:break
+            remaining=remaining[~np.isin(remaining,indices)];continue  # No surface from a line.
         rmse=float(np.sqrt(np.mean(((p[indices]-centre)@normal)**2)))
         planes.append({'indices':indices,'centre':centre,'normal':normal,'rmse_m':rmse})
         remaining=remaining[~np.isin(remaining,indices)]
@@ -279,7 +283,7 @@ def fit_surface_planes(xyz, *, seed=41, minimum_support=16, max_planes=12,
 
 
 def triangulated_surface_gaps(xyz, plane, *, occupied, allowed, protected=(),
-                              max_edge_m=8., max_reach_m=3., max_candidates=10000, close_quantization_cracks=False):
+                              max_edge_m=8., max_reach_m=3., max_candidates=10000, close_quantization_cracks=False, surface_kind=None):
     """Rasterize only short triangles bracketed by *original measured* anchors.
 
     All three triangle edges and nearest-anchor reach are bounded. Occupied
@@ -314,7 +318,8 @@ def triangulated_surface_gaps(xyz, plane, *, occupied, allowed, protected=(),
     good=(longest<=max_edge_m)&(nearest<=max_reach_m)
     occupied=occupied if isinstance(occupied,(set,frozenset)) else set(occupied)
     protected=protected if isinstance(protected,(set,frozenset)) else set(protected)
-    result=[];roof=abs(normal[1])>=.4
+    if surface_kind not in (None,'roof','wall'):raise ValueError('Supported explicit surface kind required')
+    result=[];roof=abs(normal[1])>=.4 if surface_kind is None else surface_kind=='roof'
     anchor_tree=cKDTree(p)
     for uv,anchors,edge,reach in zip(query[good],ids[good],longest[good],nearest[good]):
         sampled_cell=tuple(np.floor(uv).astype(int)) in cells
@@ -341,3 +346,26 @@ def triangulated_surface_gaps(xyz, plane, *, occupied, allowed, protected=(),
                 'status':'unaccepted_surface_preview','accepted_for_block_edits':False})
             if len(result)>max_candidates:raise ValueError('Surface candidate budget exceeded')
     return result
+
+
+def potential_surface_openings(xyz, plane, *, minimum_cells=2):
+    """Rectangular enclosed measurement voids to withhold, not verified windows.
+
+    This cannot detect every opening. Facade holes without independent evidence
+    remain uncertain; caller reports this mask as a precaution, never a label.
+    """
+    import numpy as np
+    from scipy.ndimage import binary_fill_holes,label,find_objects
+    p=np.asarray(xyz,float);drop=int(np.argmax(np.abs(plane['normal'])))
+    axes=[i for i in range(3)if i!=drop];cells=np.floor(p[:,axes]).astype(int)
+    lo=cells.min(0);hi=cells.max(0);size=hi-lo+1
+    if np.prod(size)>100000:raise ValueError('Bounded opening projection required')
+    grid=np.zeros(tuple(size),bool);local=cells-lo;grid[local[:,0],local[:,1]]=True
+    empty=binary_fill_holes(grid)&~grid;groups,n=label(empty)
+    keep=set()
+    for ident,sl in enumerate(find_objects(groups),1):
+        if sl is None:continue
+        component=groups[sl]==ident;area=int(component.sum())
+        if area<minimum_cells or area/component.size<.8:continue
+        for cell in np.argwhere(groups==ident)+lo:keep.add(tuple(map(int,cell)))
+    return axes,keep

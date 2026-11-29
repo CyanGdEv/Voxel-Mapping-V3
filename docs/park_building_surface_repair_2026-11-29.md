@@ -131,3 +131,5 @@ Remaining work includes reviewed building/foliage negatives, independent facade
 and roof-opening evidence, larger unsupported spans, temporally aligned geometry,
 ruin-specific interpretation and in-game validation. A fully closed shell would
 require assumptions about the missing walls that this preview does not establish.
+
+The subsequent [wall and angled-face cycle](park_walls_and_faces_2026-11-29.md) adds measured-context infill and flags nearby-ruin/historic footprint ambiguities, including 416 earlier unaccepted roof voxels for review. These remain in the baseline; they are not verified roof or training labels.

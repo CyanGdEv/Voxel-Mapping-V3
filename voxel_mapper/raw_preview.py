@@ -150,3 +150,27 @@ def finalize_display_heightmap(chunk):
         local=np.max(np.where(occupied,np.arange(16)[None,:,None]+cy*16,-65),axis=1)
         np.maximum(top,local,out=top)
     chunk.misc['height']=(top.T+65).astype(np.int16)
+
+
+def source_anchor_blocks(arrays,width,height,xyz):
+    """Resolve measured anchor voxels against a hash-checked raw source payload.
+
+    Source colours encode provider context, never accepted structural labels.
+    This lets native previews bind mixed/unclassified anchors without silently
+    assuming every measured point was classified as a building.
+    """
+    p=np.asarray(xyz,float)
+    if p.ndim!=2 or p.shape[1]!=3 or not np.isfinite(p).all():raise ValueError('Finite source anchor XYZ required')
+    voxels=np.floor(np.round(p,8)).astype(int);names=[]
+    for x,y,z in voxels:
+        if not 0<=x<width or not 0<=z<height or not -64<=y<320:raise ValueError('Source anchor outside source grid')
+        cid=(z//16)*(width//16)+x//16
+        chunks=arrays['point_chunk']
+        if cid>np.iinfo(chunks.dtype).max:raise ValueError('Anchor is not one unique measured source voxel')
+        typed=chunks.dtype.type(cid)  # Avoid casting the complete cloud for each scalar query.
+        lo=int(np.searchsorted(chunks,typed,side='left'));hi=int(np.searchsorted(chunks,typed,side='right'))
+        take=(arrays['point_x'][lo:hi]==x%16)&(arrays['point_z'][lo:hi]==z%16)&(arrays['point_y'][lo:hi]==y)
+        found=np.flatnonzero(take)
+        if len(found)!=1:raise ValueError('Anchor is not one unique measured source voxel')
+        names.append('minecraft:'+BLOCKS[int(arrays['point_colour'][lo+found[0]])])
+    return names
