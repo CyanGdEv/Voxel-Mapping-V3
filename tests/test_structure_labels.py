@@ -85,6 +85,7 @@ class NativeMarkerTests(unittest.TestCase):
         from voxel_mapper.structure_labels import extract_markers,file_sha
         codec=BaseLevelDBInterface.__new__(BaseLevelDBInterface)
         tags=[NamedTag(CompoundTag({'name':StringTag('minecraft:'+n),'states':CompoundTag(),'version':IntTag(18168865)})) for n in ['air','green_concrete','brown_wool','white_wool','orange_wool']]
+        tags[2]=NamedTag(CompoundTag({'name':StringTag('minecraft:wool'),'states':CompoundTag({'color':StringTag('brown')}),'version':IntTag(18168865)}))
         tail=struct.pack('<I',len(tags))+b''.join(t.save_to(compressed=False,little_endian=True) for t in tags)
         def encode(a):return b'\x09\x01\x05'+codec._encode_packed_array(a,min_bit_size=3)+tail
         base=np.zeros((16,16,16),np.uint16);base[2,1,3]=1

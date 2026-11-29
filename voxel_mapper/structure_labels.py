@@ -134,14 +134,15 @@ def extract_markers(marked_archive,baseline_archive,raw_packed,output,*,confirme
                         point_key=(sz*w+sx)*384+xyz[1]+64;pos=np.searchsorted(source_keys,point_key);known=pos<len(source_keys) and source_keys[pos]==point_key
                     marker={'xyz':xyz,'marker_block':name,'marker_colour':colour,'before_block':old_name,'before_states':old_states,'marker_states':states}
                     annotation=marker_annotation(marker,confirmed,source_sha256=source_hash,baseline_sha256=baseline_hash,offset_xz=offset_xz,shape=(h,w),grid=meta['grid_transform'],source_occupied=bool(known))
-                    annotations.append(annotation);independent.append((xyz,name))
+                    annotations.append(annotation);independent.append((xyz,name,colour))
         # A different native reader verifies every occupied marker block.
         import amulet
         world=amulet.load_level(str(temp/'marked'))
         try:
-            for xyz,name in independent:
+            for xyz,name,colour in independent:
                 b,_=world.get_version_block(*xyz,'minecraft:overworld',('bedrock',(1,21,120)))
-                if b.namespaced_name!=name:raise ValueError('Independent marker block decode disagrees')
+                properties={k:(v.py_str if hasattr(v,'py_str') else v.py_data) for k,v in getattr(b,'properties',{}).items()}
+                if marker_colour(b.namespaced_name,properties)!=colour:raise ValueError('Independent marker block decode disagrees')
         finally:world.close()
     if source_hash!=file_sha(marked_archive):raise ValueError('Source archive changed during extraction')
     import collections
