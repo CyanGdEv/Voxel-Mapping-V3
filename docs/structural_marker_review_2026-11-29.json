@@ -6,23 +6,36 @@
       "semantic_target": "ride_support"
     },
     {
+      "block_description": "light-gray wool",
+      "semantic_target": "ride_support"
+    },
+    {
       "block_description": "brown wool",
       "semantic_target": "ride_track"
+    },
+    {
+      "block_description": "orange wool",
+      "semantic_target": "queue_line"
     }
   ],
   "marked_saved_world_available": true,
   "exact_marker_voxels_extracted": 488,
-  "labels_accepted": 76,
-  "policy": "Brown wool is confirmed as track: 76 observed-return labels and 14 unmeasured additions retained separately. No white wool is placed. The 375 light-gray and 23 orange markings remain ignored pending semantic clarification. Colours are not material labels; no propagation to nearby points.",
+  "labels_accepted": 317,
+  "policy": "All placed marker colours are user-confirmed. 317 observed-return semantics are supervision; 170 air additions and one nonreturn surface annotation remain unmeasured. Marker colours specify semantics only. No label propagation or production block acceptance.",
   "source_archive_sha256": "ccf12cdb64f085cf3a16ee2ce2b6e101f5dbc007f8cc88a10a94ebab1ef90c1d",
-  "accepted_label_scope": "Semantic training labels at 76 measured track voxels only; no block-placement acceptance",
+  "accepted_label_scope": "Exact measured voxel semantics: 225 supports, 76 track and 16 queue line; no block-placement acceptance",
   "actual_marker_colours": {
     "orange": 23,
     "light_gray": 375,
     "brown": 90
   },
-  "pending_marker_meanings": [
-    "light_gray",
-    "orange"
-  ]
+  "pending_marker_meanings": [],
+  "class_target_counts": {
+    "queue_line": 16,
+    "ride_support": 225,
+    "ride_track": 76
+  },
+  "all_marker_meanings_confirmed": true,
+  "unmeasured_annotations": 171,
+  "other_unmarked_deletions": 29
 }

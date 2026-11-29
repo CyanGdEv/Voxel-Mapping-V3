@@ -156,14 +156,16 @@ def export(packed,baseline,output,work,report_path,*,layout=None):
         'independently_reopened_block_checks':checked,'surface_cells_per_view':surface_counts,
         'platform_chunks_added':platforms,
         'views':[{'title':v[0],'role':v[1],'height_role':v[2],'points':v[5],'x_offset':v[3],'z_offset':v[4],'source_shape':[h,w]} for v in views],
-        'spawn_xyz':spawn,'model_inference':False,'geometry_inference':meta.get('geometry_inference',False),'production_repair':False,'minecraft_client_tested':False,
+        'spawn_xyz':spawn,'model_inference':False,'geometry_inference':meta.get('geometry_inference',False),'semantic_review':meta.get('semantic_review',False),'production_repair':False,'minecraft_client_tested':False,
         'limitations':['Metre-quantized source display, not final material reconstruction.',
             'One-block terrain skin; no soil depth, building walls or missing vegetation invented.',
             'GIS overlaps use display precedence; individual source masks remain in payload.',
             'Player records preserved: an existing imported player may retain its old position; use supplied teleport coordinates.',
             'Source dates/resolutions differ; aerial RGB licence/acquisition scope remains unknown.']}
     if meta.get('geometry_inference'):
-        result['limitations'].append('This view includes inferred short connections and unresolved semantic colour highlights for review; none are accepted production repairs.')
+        result['limitations'].append(meta.get('geometry_policy','This view includes inferred short connections and unresolved semantic colour highlights for review; none are accepted production repairs.'))
+    if meta.get('semantic_review'):
+        result['limitations'].append('Semantic overlay colours are user-confirmed class annotations, not physical construction materials. Existing reference records are preserved.')
     report_path.write_text(json.dumps(result,indent=2)+'\n');print(json.dumps(result,indent=2),flush=True)
     return result
 

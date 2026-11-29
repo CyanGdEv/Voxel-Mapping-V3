@@ -14,7 +14,7 @@ from .bedrock_patch import extract_archive,snapshot
 
 
 SCHEMA='reviewed-structure-voxels-v1'
-CLASSES={1:'ride_support',2:'ride_track',3:'vegetation',4:'building',255:'ignore_unreviewed'}
+CLASSES={1:'ride_support',2:'ride_track',3:'vegetation',4:'building',5:'queue_line',255:'ignore_unreviewed'}
 
 
 def file_sha(path):
@@ -153,13 +153,16 @@ def extract_markers(marked_archive,baseline_archive,raw_packed,output,*,confirme
             'human_added_geometry_marks':sum(a['annotation_role']=='human_added_geometry' for a in annotations),
             'nonreturn_surface_marks':sum(a['annotation_role']=='nonreturn_surface_annotation' for a in annotations),
             'unconfirmed_markers':sum(not a['marker_meaning_confirmed'] for a in annotations),'independently_decoded_marker_checks':len(independent),
-            'classes':CLASSES,'confirmed_meanings':confirmed,'source_view_offset_xz':list(offset_xz),'model_trained':False,'production_blocks_changed':0,
+            'classes':CLASSES,'confirmed_meanings':confirmed,'source_view_offset_xz':list(offset_xz),
+            'source_frame':{'horizontal_crs':meta.get('crs'),'grid_transform':meta.get('grid_transform'),'vertical_offset_m':meta.get('vertical_offset_m'),
+                            'measured_centroid_axes':'X east from source origin; Y observed ODN minus vertical offset; Z south from source origin'},
+            'model_trained':False,'production_blocks_changed':0,
             'policy':'Exact changed observed voxel semantics only. User-added geometry is retained separately, unknown colours stay ignored, markers do not specify construction materials or neighbouring labels.'}
     (output/'annotations.jsonl').write_text(''.join(json.dumps(a)+'\n' for a in annotations))
     (output/'report.json').write_text(json.dumps(report,indent=2)+'\n');return report
 
 
-def pack_marker_supervision(annotations,areas,output,*,source_shape):
+def pack_marker_supervision(annotations,areas,output,*,source_shape,source_frame=None):
     """Join exact reviewed targets to measured 3-D descriptors, not RGB labels.
 
     Overlapping area copies never create independent examples. Conflicting
@@ -212,6 +215,7 @@ def pack_marker_supervision(annotations,areas,output,*,source_shape):
     hashes={targets[k]['source_archive_sha256'] for k in selected}
     if len(hashes)!=1:raise ValueError('Separate campaigns before assigning geographic groups')
     manifest={'schema':'reviewed-structure-supervision-v1','annotations_sha256':file_sha(annotations),'classes':CLASSES,'features':feature_names,
+              'source_shape_hw':list(source_shape),'source_frame':source_frame or {'status':'source-grid coordinates only; physical frame must be read from matching raw payload'},
               'samples':len(selected),'class_counts':dict(collections.Counter(CLASSES[int(c)] for c in labels)),
               'group_id':'user_marker_campaign_'+next(iter(hashes)),'overlapping_area_copies_merged':overlap,
               'conflicting_targets_withheld':len(conflicts),'unmatched_reviewed_targets':len(wanted)-len(selected),
@@ -224,3 +228,18 @@ def pack_marker_supervision(annotations,areas,output,*,source_shape):
     with zipfile.ZipFile(output,'x',compression=zipfile.ZIP_DEFLATED) as z:
         z.writestr('manifest.json',json.dumps(manifest,indent=2));z.writestr('supervision.npz',buffer.getvalue())
     return {**manifest,'output_sha256':file_sha(output),'output_bytes':output.stat().st_size}
+
+
+def nearby_review_candidates(xyz,seed_xyz,seed_labels,already_reviewed,*,radius=2):
+    """One-hop review retrieval from measured seeds; never propagate labels."""
+    import numpy as np
+    from scipy.spatial import cKDTree
+    q,s=np.asarray(xyz,dtype=np.float64),np.asarray(seed_xyz,dtype=np.float64)
+    labels=np.asarray(seed_labels);known=np.asarray(already_reviewed,dtype=bool)
+    if q.ndim!=2 or q.shape[1]!=3 or s.ndim!=2 or s.shape[1]!=3 or len(q)>1_000_000 or not 1<=len(s)<=100000 or not np.isfinite(q).all() or not np.isfinite(s).all() or labels.shape!=(len(s),) or known.shape!=(len(q),) or not 0<radius<=3:
+        raise ValueError('Bounded finite paired review observations/seeds required')
+    if not np.issubdtype(labels.dtype,np.integer) or any(int(v) not in CLASSES or int(v)==255 for v in labels):raise ValueError('Confirmed semantic seeds required')
+    distance,index=cKDTree(s).query(q,distance_upper_bound=radius)
+    take=np.isfinite(distance)&~known
+    return {'indices':np.flatnonzero(take),'nearest_seed_indices':index[take],
+            'distance_m':distance[take],'training_target':np.full(int(take.sum()),255,np.uint8)}

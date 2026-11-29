@@ -99,8 +99,8 @@ def verify(packed,world,report):
     expected_nonair=surfaces+points_checked-overlap+marker_nonair
     if native_nonair!=expected_nonair:raise ValueError('Unexpected additional/missing atlas blocks')
     return {'schema':'complete-native-source-verification-v1','all_surface_cells_checked':surfaces,
-        'all_raw_return_voxels_checked':0 if meta.get('geometry_inference') else points_checked,
-        'all_display_point_voxels_checked':points_checked,'inferred_geometry_preview':meta.get('geometry_inference',False),'surface_return_voxel_overlaps':overlap,
+        'all_raw_return_voxels_checked':0 if meta.get('geometry_inference') or meta.get('semantic_review') else points_checked,
+        'all_display_point_voxels_checked':points_checked,'inferred_geometry_preview':meta.get('geometry_inference',False),'semantic_review_preview':meta.get('semantic_review',False),'surface_return_voxel_overlaps':overlap,
         'artificial_marker_platform_blocks':marker_nonair,'new_nonair_blocks':native_nonair,
         'expected_nonair_blocks':expected_nonair,'source_chunks_checked':len(source_chunks),
         'native_heightmap_columns_checked':256*len(heightmaps),'native_heightmaps_match_observed_tops':True,

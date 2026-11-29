@@ -9,6 +9,13 @@ from voxel_mapper.structure_labels import normalise_world_archive,marker_colour,
 
 
 class StructureLabelTests(unittest.TestCase):
+    @unittest.skipUnless(importlib.util.find_spec('scipy'),'optional GIS neighbourhood dependency')
+    def test_anchor_neighbourhood_prioritises_review_without_recursive_label_propagation(self):
+        import numpy as np
+        from voxel_mapper.structure_labels import nearby_review_candidates
+        p=nearby_review_candidates([[0,0,0],[1.5,0,0],[3,0,0]],[[0,0,0]],[1],[True,False,False],radius=2)
+        self.assertEqual(p['indices'].tolist(),[1]);self.assertEqual(p['training_target'].tolist(),[255]);self.assertEqual(p['distance_m'].tolist(),[1.5])
+
     def annotation(self,**overrides):
         args=dict(source_sha256='source',baseline_sha256='baseline',offset_xz=(2304,0),shape=(1088,2048),grid=[1,0,406912,0,-1,343984],source_occupied=True)
         args.update(overrides)
@@ -28,6 +35,8 @@ class StructureLabelTests(unittest.TestCase):
         marker['before_block']=marker['marker_block'];a=marker_annotation(marker,{'light_gray':'ride_support'},**args);self.assertFalse(a['training_eligible'])
         marker.update(marker_colour='white',marker_block='minecraft:wool',before_block='minecraft:wool',before_states={'color':'brown'},marker_states={'color':'white'})
         self.assertTrue(marker_annotation(marker,{'white':'ride_support'},**args)['training_eligible'])
+        marker.update(marker_colour='orange',marker_block='minecraft:orange_wool',before_block='minecraft:green_concrete',before_states={},marker_states={})
+        self.assertEqual(marker_annotation(marker,{'orange':'queue_line'},**args)['training_target'],5)
         self.assertIsNone(marker_colour('minecraft:white_wool_slab',{}));self.assertEqual(marker_colour('minecraft:wool',{'color':'brown'}),'brown')
 
     def test_wrapper_normalisation_preserves_members_and_rejects_unsafe_or_multiple_worlds(self):

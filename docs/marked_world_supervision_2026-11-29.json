@@ -18,7 +18,7 @@
     "raw_payload_sha256": "37b7aa8bfcdc297f6b0d4d0e807938b3fd591fbcd447b29e6296de3d94e99dff",
     "normalisation": {
       "source_archive_sha256": "ccf12cdb64f085cf3a16ee2ce2b6e101f5dbc007f8cc88a10a94ebab1ef90c1d",
-      "normalized_archive_sha256": "29d01a6acde809a325140b15fbb36389125bc6d3d5ca97fc32b11a41ad7d6642",
+      "normalized_archive_sha256": "939cbeaa7e521613c254d95e7f2f4c2a94edfd831c010b3d90248088482da4ec",
       "world_root": "iY8RgrGQZwE=",
       "world_members_preserved": 25,
       "ignored_wrapper_members": 3
@@ -33,40 +33,59 @@
       "brown": 90
     },
     "training_labels": {
+      "queue_line": 16,
+      "ride_support": 225,
       "ride_track": 76
     },
     "source_return_relabels": 317,
     "human_added_geometry_marks": 170,
     "nonreturn_surface_marks": 1,
-    "unconfirmed_markers": 398,
+    "unconfirmed_markers": 0,
     "independently_decoded_marker_checks": 488,
     "classes": {
       "1": "ride_support",
       "2": "ride_track",
       "3": "vegetation",
       "4": "building",
+      "5": "queue_line",
       "255": "ignore_unreviewed"
     },
     "confirmed_meanings": {
       "white": "ride_support",
-      "brown": "ride_track"
+      "light_gray": "ride_support",
+      "brown": "ride_track",
+      "orange": "queue_line"
     },
     "source_view_offset_xz": [
       2304,
       0
     ],
+    "source_frame": {
+      "horizontal_crs": "EPSG:27700",
+      "grid_transform": [
+        1.0,
+        0.0,
+        406912.0,
+        0.0,
+        -1.0,
+        343984.0
+      ],
+      "vertical_offset_m": 98,
+      "measured_centroid_axes": "X east from source origin; Y observed ODN minus vertical offset; Z south from source origin"
+    },
     "model_trained": false,
     "production_blocks_changed": 0,
     "policy": "Exact changed observed voxel semantics only. User-added geometry is retained separately, unknown colours stay ignored, markers do not specify construction materials or neighbouring labels."
   },
   "supervision": {
     "schema": "reviewed-structure-supervision-v1",
-    "annotations_sha256": "147a00c6aad9bd49deb265d13c568b708c222396ebb9da5a623c3879d7308e46",
+    "annotations_sha256": "b01d58dafd998a0f08f6c9a201ba16f5acd857cbd8076675843f043369324b1f",
     "classes": {
       "1": "ride_support",
       "2": "ride_track",
       "3": "vegetation",
       "4": "building",
+      "5": "queue_line",
       "255": "ignore_unreviewed"
     },
     "features": [
@@ -78,8 +97,28 @@
       "vegetation_return_fraction",
       "building_return_fraction"
     ],
-    "samples": 76,
+    "source_shape_hw": [
+      1088,
+      2048
+    ],
+    "source_frame": {
+      "horizontal_crs": "EPSG:27700",
+      "grid_transform": [
+        1.0,
+        0.0,
+        406912.0,
+        0.0,
+        -1.0,
+        343984.0
+      ],
+      "vertical_offset_m": 98,
+      "vertical_datum": "ODN",
+      "measured_centroid_axes": "X east from source origin; Y observed ODN minus vertical offset; Z south from source origin"
+    },
+    "samples": 317,
     "class_counts": {
+      "queue_line": 16,
+      "ride_support": 225,
       "ride_track": 76
     },
     "group_id": "user_marker_campaign_ccf12cdb64f085cf3a16ee2ce2b6e101f5dbc007f8cc88a10a94ebab1ef90c1d",
@@ -99,117 +138,10 @@
       }
     ],
     "model_trained": false,
-    "output_sha256": "c11a330164cb20d80326b18f0c41b6f30ffbccf144def252db3fd8b9ba730fbf",
-    "output_bytes": 4138
+    "output_sha256": "9a380a902395cd882157c28bbfc70013c395487d86b29241c62c53a483282aa9",
+    "output_bytes": 10729
   },
-  "supervision_verification": {
-    "samples": 76,
-    "class": "ride_track",
-    "manifest_and_all_arrays_reproduced": true,
-    "validity_agrees_with_finite_features": true,
-    "single_campaign_group_preserved": true,
-    "source_sha256": "ccf12cdb64f085cf3a16ee2ce2b6e101f5dbc007f8cc88a10a94ebab1ef90c1d"
-  },
-  "feedback_packing": {
-    "source_crop_xzwh": [
-      592,
-      400,
-      128,
-      128
-    ],
-    "observed_point_positions_retained": 42546,
-    "confirmed_track_voxels_recoloured": 76,
-    "unmeasured_user_annotations_shown_separately": 14,
-    "full_raw_geometry_preserved": true,
-    "unconfirmed_wool_used_as_labels": false,
-    "model_trained": false
-  },
-  "world": {
-    "schema": "native-untrained-source-atlas-v1",
-    "baseline_sha256": "72481a1ac14043071ef35b79568b366586e9677706c564f99a83e0f2c628df88",
-    "source_payload_sha256": "e3a4286afc3136310ed068e0276e756b9404080c4ee4c5a970edb2fb6c51f034",
-    "output_sha256": "182e447a0cfe19776a4ea5ee8543ceb5e23d6ca4a33bef7429179b992f3d9a16",
-    "output_bytes": 10888498,
-    "original_records_preserved": 152029,
-    "original_records_changed": 0,
-    "added_native_records": 324,
-    "added_chunks": 68,
-    "independently_reopened_block_checks": 128,
-    "surface_cells_per_view": {
-      "CONFIRMED TRACK FEEDBACK": 16384
-    },
-    "platform_chunks_added": [],
-    "views": [
-      {
-        "title": "CONFIRMED TRACK FEEDBACK",
-        "role": "rgb",
-        "height_role": "dtm_y",
-        "points": true,
-        "x_offset": 0,
-        "z_offset": 0,
-        "source_shape": [
-          128,
-          128
-        ]
-      }
-    ],
-    "spawn_xyz": [
-      2336,
-      160,
-      -40
-    ],
-    "model_inference": false,
-    "geometry_inference": true,
-    "production_repair": false,
-    "minecraft_client_tested": false,
-    "limitations": [
-      "Metre-quantized source display, not final material reconstruction.",
-      "One-block terrain skin; no soil depth, building walls or missing vegetation invented.",
-      "GIS overlaps use display precedence; individual source masks remain in payload.",
-      "Player records preserved: an existing imported player may retain its old position; use supplied teleport coordinates.",
-      "Source dates/resolutions differ; aerial RGB licence/acquisition scope remains unknown.",
-      "This view includes inferred short connections and unresolved semantic colour highlights for review; none are accepted production repairs."
-    ]
-  },
-  "native_verification": {
-    "schema": "complete-native-source-verification-v1",
-    "all_surface_cells_checked": 16384,
-    "all_raw_return_voxels_checked": 0,
-    "all_display_point_voxels_checked": 42560,
-    "inferred_geometry_preview": true,
-    "surface_return_voxel_overlaps": 5967,
-    "artificial_marker_platform_blocks": 1024,
-    "new_nonair_blocks": 54001,
-    "expected_nonair_blocks": 54001,
-    "source_chunks_checked": 64,
-    "native_heightmap_columns_checked": 17408,
-    "native_heightmaps_match_observed_tops": true,
-    "source_payload_sha256": "e3a4286afc3136310ed068e0276e756b9404080c4ee4c5a970edb2fb6c51f034",
-    "world_archive_sha256": "182e447a0cfe19776a4ea5ee8543ceb5e23d6ca4a33bef7429179b992f3d9a16",
-    "native_block_count_matches": true,
-    "minecraft_client_tested": false
-  },
-  "pending_clarification": "Whether light-gray wool is intended as ride supports; meaning of orange wool. No placed white wool exists.",
-  "model_trained": false,
-  "production_world_changed": false,
-  "downloads": [
-    {
-      "path": "/workspace/experiments/Alton_Confirmed_Track_Feedback.mcworld",
-      "bytes": 10888498,
-      "sha256": "182e447a0cfe19776a4ea5ee8543ceb5e23d6ca4a33bef7429179b992f3d9a16"
-    },
-    {
-      "path": "/workspace/data/Alton_Reviewed_Track_3D_Supervision.zip",
-      "bytes": 4138,
-      "sha256": "c11a330164cb20d80326b18f0c41b6f30ffbccf144def252db3fd8b9ba730fbf"
-    },
-    {
-      "path": "/workspace/data/Alton_Marked_World_Annotation_Bundle.zip",
-      "bytes": 13379,
-      "sha256": "b0c1c37094f1fa38719beacd30ebd62920646802049f317319bdd9381e08a04c"
-    }
-  ],
-  "unmarked_block_edits": {
+  "user_block_diff": {
     "changed_block_names": 517,
     "transitions": [
       {
@@ -523,10 +455,201 @@
     ],
     "policy": "Unmarked edits are preserved in the user-world copy and are not inferred as semantic labels."
   },
+  "review_queue_resolution": {
+    "review_queue_rows": 4788,
+    "exact_matches_resolved": 3,
+    "resolved_classes": {
+      "ride_support": 3
+    },
+    "review_targets_still_ignored": 4785,
+    "new_training_labels_not_present_in_previous_candidate_queue": 314,
+    "policy": "No label propagation. Candidate-queue overlap is an audit diagnostic, not an independent model benchmark."
+  },
+  "anchor_neighbour_review": {
+    "measured_seeds": 317,
+    "source_points_queried": 651292,
+    "additional_unlabelled_review_candidates": 431,
+    "maximum_radius_m": 2,
+    "all_targets_ignored": true,
+    "recursive_expansion": false,
+    "neighbour_labels_accepted": 0
+  },
+  "reviewed_anchor_proposals": {
+    "proposals": [],
+    "count": 0,
+    "anchors": "Only user-reviewed observed returns; additions never become anchors. Occupied source/user voxels protected.",
+    "shape_neighbourhood": {
+      "radius_m": 3,
+      "minimum_neighbours": 4
+    },
+    "accepted_for_block_edits": false
+  },
+  "world_chain": {
+    "measured": {
+      "schema": "native-untrained-source-atlas-v1",
+      "baseline_sha256": "72481a1ac14043071ef35b79568b366586e9677706c564f99a83e0f2c628df88",
+      "source_payload_sha256": "890119ebeba46e8691eb6ad0f8be5dbdb4751e2e884941bf9b8c065e04b43ce5",
+      "output_sha256": "350d617bf1f9a7b4cdb569766fe03730a8ce8ae3f7c286953948d01ae72e1537",
+      "output_bytes": 10888487,
+      "original_records_preserved": 152029,
+      "original_records_changed": 0,
+      "added_native_records": 324,
+      "added_chunks": 68,
+      "independently_reopened_block_checks": 128,
+      "surface_cells_per_view": {
+        "REVIEWED MEASURED": 16384
+      },
+      "platform_chunks_added": [],
+      "views": [
+        {
+          "title": "REVIEWED MEASURED",
+          "role": "rgb",
+          "height_role": "dtm_y",
+          "points": true,
+          "x_offset": 0,
+          "z_offset": 0,
+          "source_shape": [
+            128,
+            128
+          ]
+        }
+      ],
+      "spawn_xyz": [
+        2336,
+        160,
+        -40
+      ],
+      "model_inference": false,
+      "geometry_inference": false,
+      "semantic_review": true,
+      "production_repair": false,
+      "minecraft_client_tested": false,
+      "limitations": [
+        "Metre-quantized source display, not final material reconstruction.",
+        "One-block terrain skin; no soil depth, building walls or missing vegetation invented.",
+        "GIS overlaps use display precedence; individual source masks remain in payload.",
+        "Player records preserved: an existing imported player may retain its old position; use supplied teleport coordinates.",
+        "Source dates/resolutions differ; aerial RGB licence/acquisition scope remains unknown.",
+        "Semantic overlay colours are user-confirmed class annotations, not physical construction materials. Existing reference records are preserved."
+      ]
+    },
+    "all-annotations": {
+      "schema": "native-untrained-source-atlas-v1",
+      "baseline_sha256": "350d617bf1f9a7b4cdb569766fe03730a8ce8ae3f7c286953948d01ae72e1537",
+      "source_payload_sha256": "76a55c14b5c2ee6f4521fd1b8cda2e081121a9209c75432a2c87f55d3b577fcf",
+      "output_sha256": "5aabf6573c624abb01d0d02bf100cbcbcec4963a89b4c9a359ba67ed1921ba53",
+      "output_bytes": 10957495,
+      "original_records_preserved": 152353,
+      "original_records_changed": 0,
+      "added_native_records": 324,
+      "added_chunks": 68,
+      "independently_reopened_block_checks": 128,
+      "surface_cells_per_view": {
+        "REVIEWED ALL_ANNOTATIONS": 16384
+      },
+      "platform_chunks_added": [],
+      "views": [
+        {
+          "title": "REVIEWED ALL_ANNOTATIONS",
+          "role": "rgb",
+          "height_role": "dtm_y",
+          "points": true,
+          "x_offset": 256,
+          "z_offset": 0,
+          "source_shape": [
+            128,
+            128
+          ]
+        }
+      ],
+      "spawn_xyz": [
+        2336,
+        160,
+        -40
+      ],
+      "model_inference": false,
+      "geometry_inference": true,
+      "semantic_review": true,
+      "production_repair": false,
+      "minecraft_client_tested": false,
+      "limitations": [
+        "Metre-quantized source display, not final material reconstruction.",
+        "One-block terrain skin; no soil depth, building walls or missing vegetation invented.",
+        "GIS overlaps use display precedence; individual source masks remain in payload.",
+        "Player records preserved: an existing imported player may retain its old position; use supplied teleport coordinates.",
+        "Source dates/resolutions differ; aerial RGB licence/acquisition scope remains unknown.",
+        "Extra positions reproduce user-added, unmeasured annotations; they are not survey returns, automatic surface completion or accepted production repairs.",
+        "Semantic overlay colours are user-confirmed class annotations, not physical construction materials. Existing reference records are preserved."
+      ]
+    }
+  },
+  "native_verification": {
+    "measured": {
+      "schema": "complete-native-source-verification-v1",
+      "all_surface_cells_checked": 16384,
+      "all_raw_return_voxels_checked": 0,
+      "all_display_point_voxels_checked": 42546,
+      "inferred_geometry_preview": false,
+      "semantic_review_preview": true,
+      "surface_return_voxel_overlaps": 5967,
+      "artificial_marker_platform_blocks": 1024,
+      "new_nonair_blocks": 53987,
+      "expected_nonair_blocks": 53987,
+      "source_chunks_checked": 64,
+      "native_heightmap_columns_checked": 17408,
+      "native_heightmaps_match_observed_tops": true,
+      "source_payload_sha256": "890119ebeba46e8691eb6ad0f8be5dbdb4751e2e884941bf9b8c065e04b43ce5",
+      "world_archive_sha256": "350d617bf1f9a7b4cdb569766fe03730a8ce8ae3f7c286953948d01ae72e1537",
+      "native_block_count_matches": true,
+      "minecraft_client_tested": false
+    },
+    "all-annotations": {
+      "schema": "complete-native-source-verification-v1",
+      "all_surface_cells_checked": 16384,
+      "all_raw_return_voxels_checked": 0,
+      "all_display_point_voxels_checked": 42717,
+      "inferred_geometry_preview": true,
+      "semantic_review_preview": true,
+      "surface_return_voxel_overlaps": 5968,
+      "artificial_marker_platform_blocks": 1024,
+      "new_nonair_blocks": 54157,
+      "expected_nonair_blocks": 54157,
+      "source_chunks_checked": 64,
+      "native_heightmap_columns_checked": 17408,
+      "native_heightmaps_match_observed_tops": true,
+      "source_payload_sha256": "76a55c14b5c2ee6f4521fd1b8cda2e081121a9209c75432a2c87f55d3b577fcf",
+      "world_archive_sha256": "5aabf6573c624abb01d0d02bf100cbcbcec4963a89b4c9a359ba67ed1921ba53",
+      "native_block_count_matches": true,
+      "minecraft_client_tested": false
+    }
+  },
+  "pending_clarification": null,
+  "original_user_records_preserved": 152029,
+  "original_user_records_changed": 0,
+  "model_trained": false,
+  "production_world_changed": false,
   "validation": {
-    "suite_tests": 89,
-    "optional_native_skips": 5,
-    "separate_native_tests": 16,
+    "suite_tests": 90,
+    "suite_skips": 5,
+    "native_suite_tests": 17,
+    "native_optional_gis_skips": 1,
     "passed": true
-  }
+  },
+  "downloads": [
+    {
+      "path": "/workspace/experiments/Alton_Reviewed_Ride_Annotations.mcworld",
+      "bytes": 10957495,
+      "sha256": "5aabf6573c624abb01d0d02bf100cbcbcec4963a89b4c9a359ba67ed1921ba53"
+    },
+    {
+      "path": "/workspace/data/Alton_User_Reviewed_Structure_Training.zip",
+      "bytes": 10729,
+      "sha256": "9a380a902395cd882157c28bbfc70013c395487d86b29241c62c53a483282aa9"
+    },
+    {
+      "path": "/workspace/data/Alton_User_Ride_Annotation_Bundle.zip",
+      "bytes": 335388,
+      "sha256": "d7e465a9f9c9f96918365333d51a7fbcb45a1b9cd7a12d58be100b5e488f2103"
+    }
+  ]
 }
