@@ -64,3 +64,12 @@ class SurveyedPavingAlignmentTests(unittest.TestCase):
             r=prepare(survey,base,root/'output',root/'dtm.tif');a=np.load(root/'output/sources.npz')
             self.assertEqual(a['ground'][2,2],INDEX['stone']);self.assertEqual(a['ground'][3,3],INDEX['grass_block']);self.assertEqual(a['ground'][10,10],INDEX['grass_block']);self.assertEqual(a['ground'][12,12],INDEX['stone'])
             np.testing.assert_array_equal(a['accepted_ground_labels'],labels);self.assertEqual(len(r['bridges_withheld']),1);self.assertEqual(r['polygon_holes'],1);self.assertEqual(r['new_accepted_labels'],0)
+            # The revised materials view keeps reviewed brick, includes mapped
+            # manmade plazas and does not turn vegetation-floor context into soil.
+            ground[14,14]=INDEX['coarse_dirt'];np.savez_compressed(base/'sources.npz',ground=ground,style_provenance=prov,dtm_y=np.full((16,16),80,np.int16),measured_terrain_y=np.full((16,16),80,np.int16),accepted_ground_labels=labels)
+            meta=json.loads((base/'sources.json').read_text());meta['payload_sha256']=sha(base/'sources.npz');(base/'sources.json').write_text(json.dumps(meta))
+            features.append({'type':'Feature','geometry':{'type':'Polygon','coordinates':[[[108,198],[110,198],[110,196],[108,196],[108,198]]]},'properties':{'TOID':'plaza','DescriptiveGroup':'General Surface','DescriptiveTerm':'null','Make':'Manmade'}})
+            (survey/'surface-candidates.geojson').write_text(json.dumps({'type':'FeatureCollection','features':features}));(survey/'report.json').write_text(json.dumps({'complete':True,'source_file_sha256':sha(survey/'surface-candidates.geojson')}))
+            report=prepare(survey,base,root/'materials',root/'dtm.tif',ground_materials=True);styled=np.load(root/'materials/sources.npz')
+            self.assertEqual(styled['ground'][14,14],INDEX['grass_block']);self.assertEqual(styled['ground'][12,12],INDEX['brick_block']);self.assertEqual(styled['ground'][2,8],INDEX['stone'])
+            np.testing.assert_array_equal(styled['accepted_ground_labels'],labels);self.assertTrue(report['ground_materials_mode'])
