@@ -36,18 +36,22 @@ def features(rgb,valid=None):
     f=np.concatenate([lab,np.sqrt(var)[...,None],gradient[...,None]],axis=2)
     return f if valid is None else f[valid]
 
-def train(source,output):
+def train(source,output,*,extra_annotations=None):
     from sklearn.ensemble import RandomForestClassifier
     import joblib
     if output.exists():raise ValueError('Fresh experiment required')
     output.mkdir(parents=True);output.chmod(0o700);x=[];y=[];rows=[];thumbs=[]
-    for number,patches in PATCHES.items():
-        path=source/f'{number}-Photo-{number}.jpg';rgb=np.asarray(Image.open(path).convert('RGB'));valid=clean_pixels(rgb);f=features(rgb)
+    jobs=[(str(number),source/f'{number}-Photo-{number}.jpg',patches)for number,patches in PATCHES.items()]
+    if extra_annotations:
+        manifest=json.loads(extra_annotations.read_text())
+        jobs.extend((entry['id'],extra_annotations.parent/entry['image'],entry['patches'])for entry in manifest['images'])
+    for number,path,patches in jobs:
+        rgb=np.asarray(Image.open(path).convert('RGB'));valid=clean_pixels(rgb);f=features(rgb)
         for label,rect in patches:
             left,top,right,bottom=rect;take=valid[top:bottom,left:right];sample=f[top:bottom,left:right][take]
             if len(sample)<25:continue
             # Bounded deterministic sub-sampling; pixels remain correlated observations.
-            sample=sample[::max(1,len(sample)//200)][:200];x.append(sample);y.extend([label]*len(sample));rows.append({'image':path.name,'source_sha256':sha(path),'palette_class':label,'pixel_rectangle':rect,'training_pixels':len(sample),'annotation_kind':'assistant_selected_interior_near_user_number','geographical_registration':'unknown','source_lineage':'ArcGIS_imagery_unresolved'})
+            sample=sample[::max(1,len(sample)//200)][:200];x.append(sample);y.extend([label]*len(sample));rows.append({'image':str(number)+':'+path.name,'source_sha256':sha(path),'palette_class':label,'pixel_rectangle':rect,'training_pixels':len(sample),'annotation_kind':'assistant_selected_interior_near_user_number','geographical_registration':'unknown','source_lineage':'ArcGIS_imagery_unresolved'})
             pixels=rgb[top:bottom,left:right].copy();pixels[~take]=[50,50,50];crop=Image.fromarray(pixels);crop=crop.resize((100,80));thumbs.append((label,number,crop))
     x=np.concatenate(x);y=np.asarray(y);augmented=[]
     for delta in (-8,0,8):
@@ -74,4 +78,4 @@ def predict_palette(model_bundle,rgb,path_mask,*,minimum_probability=.6):
     return {'palette_labels':out,'uncalibrated_probability':scores,'geometry_changed':False,'reviewed_ground_truth':False}
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--source',type=Path,required=True);p.add_argument('--output',type=Path,required=True);a=p.parse_args();train(a.source,a.output)
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--source',type=Path,required=True);p.add_argument('--output',type=Path,required=True);p.add_argument('--extra-annotations',type=Path);a=p.parse_args();train(a.source,a.output,extra_annotations=a.extra_annotations)
