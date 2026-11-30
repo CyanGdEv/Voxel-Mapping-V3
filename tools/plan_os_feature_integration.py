@@ -15,7 +15,13 @@ def prepare(cache,packed,shell_plan,vegetation_receipt,output):
     a=dict(np.load(packed/'sources.npz'));meta=json.loads((packed/'sources.json').read_text());tf=Affine(*meta['grid_transform']);h,w=meta['shape'];terrain=a['dtm_y'];areas=json.loads((cache/'Topography_TopographicArea.geojson').read_text())['features'];lines=json.loads((cache/'Topography_TopographicLine.geojson').read_text())['features'];points=json.loads((cache/'Topography_TopographicPoint.geojson').read_text())['features']
     def mask(geoms):return rasterize(geoms,out_shape=(h,w),transform=tf,dtype='uint8').astype(bool)if geoms else np.zeros((h,w),bool)
     structures=mask([(f['geometry'],1)for f in areas if 'Building'in str(f['properties'].get('DescriptiveGroup'))]);paths=mask([(f['geometry'],1)for f in areas if 'Path'in str(f['properties'].get('DescriptiveGroup'))or 'Road Or Track'in str(f['properties'].get('DescriptiveGroup'))]);water=mask([(f['geometry'],1)for f in areas if 'Inland Water'in str(f['properties'].get('DescriptiveGroup'))]);exclusion=binary_dilation(structures|paths|water,iterations=1)
-    inventory=[];edits={};foliage={tuple(e['xyz']):e['after']for e in json.loads(vegetation_receipt.read_text())['edits']}
+    inventory=[];edits={}
+    ruin_layer=cache/'ruin-measured-restore-plan.json'
+    if ruin_layer.exists():
+        measured_ruin=json.loads(ruin_layer.read_text())
+        if measured_ruin['source_hashes']['terrain_payload']!=sha(packed/'sources.npz'):raise ValueError('Measured ruin layer grid identity differs')
+        for e in measured_ruin['edits']:edits[tuple(e['xyz'])]=e
+    foliage={tuple(e['xyz']):e['after']for e in json.loads(vegetation_receipt.read_text())['edits']}
     # Preserve existing buildings. Inferred procedural cover can yield to measured footprints.
     shells=json.loads(shell_plan.read_text());shell_status={r['TOID']:r for r in shells['features']}
     for e in shells['voxels']:
@@ -87,4 +93,5 @@ def prepare(cache,packed,shell_plan,vegetation_receipt,output):
         name,direction=step_shape(upper);xyz=(int(x)+2304,y+1,int(z));states={'minecraft:vertical_half':'bottom'}if direction is None else{'weirdo_direction':direction,'upside_down_bit':0}
         edits.setdefault(xyz,{'xyz':list(xyz),'before':'minecraft:air','after':'minecraft:'+name,'states':states,'kind':'mapped_step_DTM_transition_candidate','TOID':None})
     report={'operation_family':'structures','edits':list(edits.values()),'counts':dict(Counter(e['kind']for e in edits.values())),'inventory':inventory,'inventory_status_counts':dict(Counter(r['status']for r in inventory)),'source_hashes':{name:sha(cache/(name+'.geojson'))for name in ['Topography_TopographicArea','Topography_TopographicLine','Topography_TopographicPoint']},'limitations':['All acquired features inventoried; contextual/unsupported features are not fabricated into solid geometry.','Boundary height proxies and point markers are diagnostic, not surveyed architectural objects.','Building shells use class6/DSM or OS BHA constrained heights; source confidence remains separate.','Water depth and underground culvert geometry not inferred.','Elevated bridges/overhead features remain review items unless validated by the prior bridge connection pipeline.']}
+    if ruin_layer.exists():report['measured_ruin_layer_sha256']=sha(ruin_layer)
     output.write_text(json.dumps(report,indent=2));print(report['counts']);print(report['inventory_status_counts'])
