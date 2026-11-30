@@ -1,0 +1,225 @@
+"""Standalone OS/LiDAR park preview with solid walls and native wool/slab roofs.
+
+No learned checkpoint is applied: reuse the surveyed deterministic construction
+rules and user palettes. Every inferred height/vegetation choice stays explicit.
+"""
+import json,struct,zipfile
+from pathlib import Path
+from collections import Counter
+import numpy as np
+from voxel_mapper.public_evidence import sha
+from voxel_mapper.path_palette_recipes import RECIPES
+
+NAMES=['air','stone','grass_block','dirt','coarse_dirt','dirt_with_roots','water','gray_wool','white_wool','white_wool_slab','oak_leaves','oak_log','short_grass','fern','normal_stone_slab','stone_bricks','cracked_stone_bricks','mossy_stone_bricks','andesite','cobblestone']
+for recipe in RECIPES.values():
+    for name,weight in recipe:
+        if name not in NAMES:NAMES.append(name)
+ID={n:i for i,n in enumerate(NAMES)}
+
+def quantized_roof(levels):
+    rounded=np.rint(np.asarray(levels)*2)/2
+    half=rounded%1!=0
+    return np.where(half,np.floor(rounded),rounded-1).astype(np.int16),half
+
+def prepare(source,output):
+    import rasterio
+    from rasterio.features import rasterize
+    from affine import Affine
+    from shapely.geometry import shape,mapping
+    from scipy.spatial import cKDTree
+    from scipy.ndimage import binary_dilation,maximum_filter
+    from voxel_mapper.raw_preview import height_indices
+    config=json.loads((source/'config.json').read_text());report=json.loads((source/'os/acquisition-report.json').read_text())
+    if not all(r['complete'] for r in report['layers']):raise ValueError('Incomplete OS acquisition')
+    with rasterio.open(source/'ea-dtm.tif') as f:
+        terrain=f.read(1,masked=True).filled(np.nan);tf=f.transform;h,w=f.shape;crs=f.crs
+    with rasterio.open(source/'ea-dsm.tif') as f:
+        if f.transform!=tf or f.shape!=(h,w) or f.crs!=crs:raise ValueError('LiDAR grids differ')
+        surface=f.read(1,masked=True).filled(np.nan)
+    if not np.isfinite(terrain).all() or h%16 or w%16 or h*w>4_000_000:raise ValueError('Complete aligned bounded terrain required')
+    offset=-32;ground=height_indices(terrain,offset);zz,xx=np.indices((h,w));rng=((xx.astype(np.int64)*73856093)^(zz.astype(np.int64)*19349663)^171)%100
+    material=np.full((h,w),ID['grass_block'],np.uint8);classes=np.zeros((h,w),np.uint8);woods=np.zeros((h,w),bool);water=woods.copy();paths=woods.copy();buildings=woods.copy()
+    roof=np.full((h,w),-32768,np.int16);half=woods.copy();wall=np.full((h,w),-32768,np.int16);seam=wall.copy();boundary=wall.copy();steps=woods.copy();rows=[]
+    areas=json.loads((source/'os/Topography_TopographicArea.geojson').read_text())['features'];lines=json.loads((source/'os/Topography_TopographicLine.geojson').read_text())['features']
+    def cells(g,boundary=False):
+        l,b,r,t=g.bounds;x0=max(0,int(np.floor(l-tf.c))-1);z0=max(0,int(np.floor(tf.f-t))-1);x1=min(w,int(np.ceil(r-tf.c))+1);z1=min(h,int(np.ceil(tf.f-b))+1)
+        if x1<=x0 or z1<=z0:return np.array([],int),np.array([],int)
+        mask=rasterize([(mapping(g),1)],out_shape=(z1-z0,x1-x0),transform=tf*Affine.translation(x0,z0),all_touched=boundary,dtype='uint8');z,x=np.where(mask);return z+z0,x+x0
+    # Provider polygons take precedence; no centreline widening or image materials.
+    for f in areas:
+        p=f['properties'];g=shape(f['geometry'])
+        if not g.is_valid or g.is_empty:continue
+        z,x=cells(g)
+        if not len(x):continue
+        group=str(p.get('DescriptiveGroup'));term=str(p.get('DescriptiveTerm'));made=p.get('Make');row={'TOID':p['TOID'],'cells':len(x),'class':group,'term':term,'status':'context_only'}
+        if 'Building' in group:buildings[z,x]=True;material[z,x]=ID['stone'];row['status']='building_footprint'
+        elif 'Inland Water' in group:
+            water[z,x]=True;material[z,x]=ID['water'];classes[z,x]=5;row['status']='water_DTM_surface_no_depth_inference'
+        elif 'Path' in group or 'Road Or Track' in group or ('General Surface' in group and made=='Manmade') or ('Roadside' in group and made=='Manmade'):
+            code=3 if 'Road Or Track' in group else 4;paths[z,x]=True;classes[z,x]=code;row['status']='OS_class_paving_recipe'
+        elif 'Natural Environment' in group:
+            woods[z,x]=any(k in term for k in ('Trees','Scrub','Heath'));row['status']='mapped_vegetation_context'
+        rows.append(row)
+    for code in (3,4):
+        total=0
+        for name,weight in RECIPES[code]:
+            use=(classes==code)&(rng>=total)&(rng<total+weight);material[use]=ID[name];total+=weight
+    material[woods & (rng<18)]=ID['dirt_with_roots'];material[woods & (rng>=18)&(rng<35)]=ID['coarse_dirt']
+    # Complete opaque roof/wall envelopes from OS BHA and observed DSM. All
+    # unsupported portions use explicitly recorded same-feature/eaves proxies.
+    building_rows=[]
+    for f in areas:
+        p=f['properties'];g=shape(f['geometry'])
+        if 'Building' not in str(p.get('DescriptiveGroup')) or not g.is_valid or g.is_empty:continue
+        z,x=cells(g)
+        if not len(x):continue
+        eaves=p.get('AbsH2');maximum=p.get('AbsHMax');base=p.get('AbsHMin');valid=np.isfinite(surface[z,x])&(surface[z,x]-terrain[z,x]>=2)&(surface[z,x]-terrain[z,x]<=50)
+        bha=all(isinstance(v,(int,float)) and np.isfinite(v) for v in (eaves,maximum,base)) and base<eaves<=maximum
+        if bha:valid&=(surface[z,x]>=eaves-1)&(surface[z,x]<=maximum+1)
+        levels=surface[z,x].astype(float);proxy=np.zeros(len(x),bool)
+        if valid.any():
+            distance,index=cKDTree(np.column_stack([x[valid],z[valid]])).query(np.column_stack([x,z]));levels[~valid]=levels[valid][index[~valid]];proxy[~valid]=True
+        elif bha:levels[:]=eaves;proxy[:]=True
+        else:
+            building_rows.append({'TOID':p['TOID'],'status':'no_supported_height','cells':len(x)});continue
+        bad=(levels-terrain[z,x]<2)|(levels-terrain[z,x]>65)
+        if bad.any():
+            relative=float(np.median(levels[~bad]-terrain[z[~bad],x[~bad]])) if (~bad).any() else float(eaves-base) if bha else np.nan
+            levels[bad]=terrain[z[bad],x[bad]]+relative;proxy[bad]=True
+        valid=np.isfinite(levels)&(levels-terrain[z,x]>=2)&(levels-terrain[z,x]<=65)
+        if not valid.all():building_rows.append({'TOID':p['TOID'],'status':'inconsistent_height_withheld','cells':len(x)});continue
+        ry,rhalf=quantized_roof(levels-offset);roof[z,x]=ry;half[z,x]=rhalf
+        wz,wx=cells(g.boundary,True);_,index=cKDTree(np.column_stack([x,z])).query(np.column_stack([wx,wz]));tops=ry[index];wall[wz,wx]=np.maximum(wall[wz,wx],tops)
+        # Seam geometry is per-feature, so a nearby unrelated roof cannot supply height.
+        lookup={(int(a),int(b)):int(y) for a,b,y in zip(x,z,ry)}
+        for (a,b),y in lookup.items():
+            low=min([lookup.get(n,y) for n in ((a-1,b),(a+1,b),(a,b-1),(a,b+1))]);seam[b,a]=max(int(ground[b,a])+1,low)
+        building_rows.append({'TOID':p['TOID'],'status':'complete_inferred_envelope','cells':len(x),'OS_height_attributes':{k:p.get(k) for k in ('AbsHMin','AbsH2','AbsHMax','BHAConf','BHAProcessDate')},'height_proxy_cells':int(proxy.sum()),'roof_half_slabs':int(rhalf.sum())})
+    for layer,f in [('line',f) for f in lines]+[('area',f) for f in areas]:
+        p=f['properties'];g=shape(f['geometry']);group=str(p.get('DescriptiveGroup'));term=str(p.get('DescriptiveTerm'))
+        if not g.is_valid or g.is_empty:continue
+        if 'Step' in term:
+            z,x=cells(g,True);steps[z,x]=True
+        if layer=='area':continue
+        if p.get('PhysicalPresence')!='Obstructing' or any(k in group for k in ('Building','Closing','Water')) or 'Division' in term:continue
+        z,x=cells(g,True);allowed=~(buildings[z,x]|paths[z,x]|water[z,x]);z,x=z[allowed],x[allowed];boundary[z,x]=ground[z,x]+1
+    # Join boundary height steps on mapped adjacent cells without blocking paths.
+    for dz,dx in [(1,0),(-1,0),(0,1),(0,-1)]:
+        other=np.roll(ground,(dz,dx),(0,1));present=np.roll(boundary!=-32768,(dz,dx),(0,1));use=(boundary!=-32768)&present;boundary[use]=np.maximum(boundary[use],np.minimum(other[use]+1,ground[use]+4))
+    # Walkable half-height transition previews on moderate path slopes.
+    rise=np.zeros((h,w),bool)
+    for dz,dx in [(1,0),(-1,0),(0,1),(0,-1)]:rise|=(np.roll(ground,(dz,dx),(0,1))-ground==1)&np.roll(paths,(dz,dx),(0,1))
+    step_slabs=paths&rise&~buildings&~water&(wall==-32768)&(boundary==-32768)
+    # DSM foliage shells follow observed canopy heights, with ground/structures
+    # created first. Trunk positions/species are procedural, not surveyed trees.
+    canopy=np.full((h,w),-32768,np.int16);canopy_mask=woods&~binary_dilation(buildings,iterations=1)&~water&(surface-terrain>=3)&np.isfinite(surface);canopy[canopy_mask]=height_indices(surface,offset)[canopy_mask]
+    trunks=np.full((h,w),-32768,np.int16);maxima=canopy_mask&(surface==maximum_filter(np.where(canopy_mask,surface,-1000),size=7))&~binary_dilation(paths,iterations=1)&(rng<70);trunks[maxima]=canopy[maxima]-2
+    lowcover=~paths&~buildings&~water&(boundary==-32768)&(rng<5);cover=np.where(lowcover,np.where(woods,ID['fern'],ID['short_grass']),0).astype(np.uint8)
+    # Spawn on a mapped path near the park centre, with clear headroom.
+    z,x=np.where(paths&~buildings&~water&(wall==-32768)&(canopy==-32768));i=np.argmin((x-850)**2+(z-750)**2);sx,sz=int(x[i]),int(z[i]);spawn=[sx,int(ground[sz,sx])+3,sz]
+    arrays={'ground_y':ground,'ground_material':material,'surface_classes':classes,'roof_y':roof,'roof_half':half,'wall_top':wall,'seam_low':seam,'boundary_top':boundary,'step_slabs':step_slabs,'canopy_y':canopy,'trunk_top':trunks,'lowcover':cover}
+    output.mkdir(parents=True,exist_ok=True);np.savez_compressed(output/'park.npz',**arrays)
+    metadata={'park':config['park'],'shape':[h,w],'crs':str(crs),'grid_transform':list(tf)[:6],'bounds_bng':config['bounds_bng'],'vertical_offset_m':offset,'native_palette':NAMES,'ground_base_y':int(ground.min())-12,'spawn_xyz':spawn,'payload_sha256':sha(output/'park.npz'),'source_hashes':{str(p):sha(p) for p in [source/'ea-dtm.tif',source/'ea-dsm.tif',source/'os/Topography_TopographicArea.geojson',source/'os/Topography_TopographicLine.geojson',source/'os/Topography_TopographicPoint.geojson']},'building_features':building_rows,'area_features':rows,'counts':{'terrain_cells':h*w,'path_and_paving_cells':int(paths.sum()),'water_cells':int(water.sum()),'roof_cells':int((roof!=-32768).sum()),'wall_columns':int((wall!=-32768).sum()),'boundary_columns':int((boundary!=-32768).sum()),'canopy_columns':int(canopy_mask.sum()),'procedural_trunks':int(maxima.sum()),'step_slab_cells':int(step_slabs.sum())},'model_inference':False,'geometry_inference':True,'limitations':['Reuses deterministic surveyed reconstruction rules and user palettes, not a newly trained model.','Roof/wall skins and OS class materials are inferred; OS polygons remain authoritative.','EA composite DSM/DTM have differing historical observation dates; recent attractions may be absent.','DSM vegetation shells and procedural trunks are not measured individual-tree reconstructions or raw point-cloud meshes.','OS generic obstructing boundaries are pattern height proxies, not verified fences.','Ponds retain DTM surface and no new depth; no engineered bridge decks or ride geometry fabricated.','Solid support beneath terrain is artificial backing, not measured geology.','Step slabs improve one-metre path rises; steeper jumps are not certified walkable.'],'minecraft_client_tested':False}
+    (output/'park.json').write_text(json.dumps(metadata,indent=2));print(metadata['counts'],Counter(b['status'] for b in building_rows),flush=True)
+    return metadata
+
+
+def chunk_volume(a,cx,cz,base):
+    """Compose ground, structures, then vegetation; roofs have final structural priority."""
+    from voxel_mapper.retaining_walls import wall_block
+    sl=(slice(cz*16,cz*16+16),slice(cx*16,cx*16+16));g=a['ground_y'][sl].T;roof=a['roof_y'][sl].T;wall=a['wall_top'][sl].T;bound=a['boundary_top'][sl].T;canopy=a['canopy_y'][sl].T;trunk=a['trunk_top'][sl].T
+    maximum=int(max(g.max()+2,roof.max(),wall.max(),bound.max(),canopy.max()));top=(maximum//16+1)*16;start=(base//16)*16;y=np.arange(start,top)[None,:,None];v=np.zeros((16,top-start,16),np.uint16)
+    v[(y>=base)&(y<=g[:,None,:])]=ID['stone']
+    x,z=np.indices((16,16));v[x,g-start,z]=a['ground_material'][sl].T
+    v[(y>g[:,None,:])&(y<wall[:,None,:])]=ID['gray_wool']
+    for lx,lz in zip(*np.where(bound!=-32768)):
+        for yy in range(int(g[lx,lz])+1,int(bound[lx,lz])+1):v[lx,yy-start,lz]=ID[wall_block(cx*16+lx,yy,cz*16+lz)]
+    steps=a['step_slabs'][sl].T;v[x[steps],g[steps]+1-start,z[steps]]=ID['normal_stone_slab']
+    cover=a['lowcover'][sl].T;use=(cover!=0)&(wall==-32768)&(bound==-32768);v[x[use],g[use]+1-start,z[use]]=cover[use]
+    for lx,lz in zip(*np.where(trunk!=-32768)):
+        lo=int(g[lx,lz])+1;hi=int(trunk[lx,lz]);v[lx,lo-start:hi-start+1,lz]=ID['oak_log']
+    for lx,lz in zip(*np.where(canopy!=-32768)):
+        hi=int(canopy[lx,lz]);lo=max(int(g[lx,lz])+3,hi-2)
+        # Never remove an existing structural/path voxel.
+        section=v[lx,lo-start:hi-start+1,lz];section[section==0]=ID['oak_leaves']
+    # Roofs and joints are last: vegetation cannot overwrite their geometry.
+    seam=a['seam_low'][sl].T
+    for lx,lz in zip(*np.where(roof!=-32768)):
+        yy=int(roof[lx,lz]);low=int(seam[lx,lz]);v[lx,low-start:yy-start,lz]=ID['white_wool'];v[lx,yy-start,lz]=ID['white_wool_slab'] if a['roof_half'][sl].T[lx,lz] else ID['white_wool']
+    return v,start
+
+
+def export(packed,output,work,template_native):
+    import amulet,leveldb
+    from amulet.level.formats.leveldb_world.format import LevelDBFormat
+    from amulet.level.formats.leveldb_world.interface.chunk.base_leveldb_interface import BaseLevelDBInterface
+    from amulet_nbt import NamedTag,CompoundTag,StringTag,IntTag,ByteTag
+    from voxel_mapper.bedrock_patch import snapshot,extract_archive
+    if work.exists() or output.exists():raise ValueError('Fresh output required')
+    meta=json.loads((packed/'park.json').read_text());assert sha(packed/'park.npz')==meta['payload_sha256'];a=dict(np.load(packed/'park.npz'));h,w=meta['shape'];codec=BaseLevelDBInterface()
+    reference=snapshot(template_native);sample=next(k for k in reference if len(k)==10 and k[8]==47);version=codec._load_palette_blocks(reference[sample][3:])[1][0].compound['version'].py_int;biomes=reference[sample[:8]+b'\x2b'][512:]
+    wrapper=LevelDBFormat(str(work));wrapper.create_and_open('bedrock',(1,21,120));wrapper.close();(work/'levelname.txt').write_text(meta['park']+' - Surveyed V3 - White Roofs');world=amulet.load_level(str(work))
+    try:
+        tag=world.level_wrapper.root_tag.compound;tag['LevelName']=StringTag(meta['park']+' - Surveyed V3 - White Roofs');tag['Generator']=IntTag(5);tag['GameType']=IntTag(1);tag['Difficulty']=IntTag(0);tag['domobspawning']=ByteTag(0);tag['randomtickspeed']=IntTag(0)
+        for axis,value in zip('XYZ',meta['spawn_xyz']):tag['Spawn'+axis]=IntTag(value)
+        tag['FlatWorldLayers']=StringTag(json.dumps({'biome_id':1,'block_layers':[],'encoding_version':6,'preset_id':None,'structure_options':None,'world_version':'version.post_1_18'}));world.save()
+    finally:world.close()
+    (work/'levelname.txt').write_text(meta['park']+' - Surveyed V3 - White Roofs')
+    palette=[]
+    for name in NAMES:
+        states={'minecraft:vertical_half':StringTag('bottom')} if name in ('white_wool_slab','normal_stone_slab') else {'persistent_bit':ByteTag(1),'update_bit':ByteTag(0)} if name=='oak_leaves' else {'pillar_axis':StringTag('y')} if name=='oak_log' else {'liquid_depth':IntTag(0)} if name=='water' else {'huge_mushroom_bits':IntTag(14)} if name=='brown_mushroom_block' else {}
+        palette.append(NamedTag(CompoundTag({'name':StringTag('minecraft:'+name),'states':CompoundTag(states),'version':IntTag(version)})))
+    db=leveldb.LevelDB(str(work/'db'),create_if_missing=False);written=0
+    try:
+        for cz in range(h//16):
+            for cx in range(w//16):
+                v,start=chunk_volume(a,cx,cz,meta['ground_base_y']);prefix=struct.pack('<ii',cx,cz)
+                for i in range(0,v.shape[1],16):
+                    section=v[:,i:i+16,:]
+                    if not section.any():continue
+                    unique,inverse=np.unique(section,return_inverse=True);cy=(start+i)//16;raw=b'\x09\x01'+struct.pack('b',cy)+codec._save_palette_subchunk(inverse.reshape(section.shape).astype(np.uint32),[palette[int(n)] for n in unique]);db.put(prefix+b'\x2f'+struct.pack('b',cy),raw)
+                top=np.max(np.where(v!=0,np.arange(v.shape[1])[None,:,None]+start,-65),axis=1);db.put(prefix+b'\x2b',(top.T+65).astype('<i2').tobytes()+biomes);db.put(prefix+b'\x2c',b'\x2a');db.put(prefix+b'\x36',struct.pack('<i',2));written+=1
+                if written%1024==0:print('Native chunks',written,flush=True)
+        db.compact()
+    finally:db.close()
+    output.parent.mkdir(parents=True,exist_ok=True)
+    with zipfile.ZipFile(output,'x',zipfile.ZIP_DEFLATED,compresslevel=6) as archive:
+        for f in sorted(work.rglob('*')):
+            if f.is_file() and not f.name.endswith('.lock'):archive.write(f,f.relative_to(work))
+    check=work.with_name(work.name+'-check');extract_archive(output,check);records=snapshot(check)
+    if records!=snapshot(work):raise ValueError('Native archive roundtrip differs')
+    checked=0;roof_count=0;wall_count=0
+    # Full-volume comparison catches missing walls, wrong slabs and palette/state
+    # corruption, including cells unchanged by any incremental repair recipe.
+    for cz in range(h//16):
+        for cx in range(w//16):
+            v,start=chunk_volume(a,cx,cz,meta['ground_base_y']);prefix=struct.pack('<ii',cx,cz)
+            for i in range(0,v.shape[1],16):
+                expected=v[:,i:i+16,:];key=prefix+b'\x2f'+struct.pack('b',(start+i)//16)
+                if key not in records:
+                    if expected.any():raise ValueError('Missing subchunk')
+                    continue
+                values,pal,tail=codec._load_palette_blocks(records[key][3:]);mapping_ids=[]
+                for entry in pal:
+                    name=entry.compound['name'].py_str.split(':')[1];mapping_ids.append(ID[name]);expected_tag=palette[ID[name]].compound
+                    if entry.compound!=expected_tag:raise ValueError('Native block states differ')
+                actual=np.asarray(mapping_ids)[values]
+                if not np.array_equal(actual,expected):raise ValueError('Full native voxel readback differs')
+                checked+=expected.size;roof_count+=int(np.count_nonzero(np.isin(expected,[ID['white_wool'],ID['white_wool_slab']])));wall_count+=int(np.count_nonzero(expected==ID['gray_wool']))
+            top=np.max(np.where(v!=0,np.arange(v.shape[1])[None,:,None]+start,-65),axis=1)
+            if not np.array_equal(np.frombuffer(records[prefix+b'\x2b'][:512],'<i2').reshape(16,16),top.T+65):raise ValueError('Native heightmap differs')
+    result={**meta,'output_sha256':sha(output),'output_bytes':output.stat().st_size,'chunks':written,'full_volume_voxels_checked':checked,'roof_blocks_checked':roof_count,'gray_wall_blocks_checked':wall_count,'native_heightmap_columns_checked':h*w,'archive_roundtrip_passed':True,'source_park_chunks_copied':0}
+    output.with_suffix('.json').write_text(json.dumps(result,indent=2));print({k:result[k] for k in ['output_bytes','chunks','full_volume_voxels_checked','roof_blocks_checked','gray_wall_blocks_checked']},flush=True)
+    return result
+
+if __name__=='__main__':
+    import argparse
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--source',type=Path,required=True)
+    parser.add_argument('--packed',type=Path,required=True)
+    parser.add_argument('--output',type=Path,required=True)
+    parser.add_argument('--work',type=Path,required=True)
+    parser.add_argument('--template-native',type=Path,required=True,help='Native palette version and biome format reference only; no source park chunks copied')
+    args=parser.parse_args()
+    if not (args.packed/'park.json').exists():prepare(args.source,args.packed)
+    export(args.packed,args.output,args.work,args.template_native)
