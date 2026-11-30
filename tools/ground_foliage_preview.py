@@ -64,7 +64,7 @@ def prepare(packed,osm,survey,vegetation,output,*,scrub_survey=None):
     if scrub_survey:report['source_hashes']['scrub_survey']=sha(scrub_survey)
     output.write_text(json.dumps(report,indent=2));print(report['counts'])
 
-def export(plan,baseline,output,work):
+def export(plan,baseline,output,work,*,display_name=None):
     import leveldb
     from amulet_nbt import NamedTag,CompoundTag,StringTag,IntTag,ByteTag
     from amulet.level.formats.leveldb_world.interface.chunk.base_leveldb_interface import BaseLevelDBInterface
@@ -132,12 +132,23 @@ def export(plan,baseline,output,work):
     finally:db.close()
     final=snapshot(work)
     if set(final)!=set(original)|set(changes)or any(final.get(k)!=changes.get(k,v)for k,v in original.items()):raise ValueError('Unrelated native record changed')
+    if display_name is not None:
+        from amulet_nbt import load
+        raw=(work/'level.dat').read_bytes()
+        if len(raw)<8 or struct.unpack('<I',raw[4:8])[0]!=len(raw)-8:raise ValueError('Invalid Bedrock metadata header')
+        tag=load(raw[8:],compressed=False,little_endian=True);tag.compound['LevelName']=StringTag(display_name)
+        body=tag.save_to(compressed=False,little_endian=True)
+        (work/'level.dat').write_bytes(raw[:4]+struct.pack('<I',len(body))+body)
+        (work/'levelname.txt').write_text(display_name)
     output.parent.mkdir(parents=True,exist_ok=True)
     with zipfile.ZipFile(output,'x',compression=zipfile.ZIP_DEFLATED,compresslevel=6)as z:
         for f in sorted(work.rglob('*')):
             if f.is_file()and not f.name.endswith('.lock'):z.write(f,f.relative_to(work))
     check=work.with_name(work.name+'-check');extract_archive(output,check)
     if snapshot(check)!=final:raise ValueError('Export roundtrip differs')
+    if display_name is not None:
+        assert (check/'levelname.txt').read_text()==display_name
+        assert load((check/'level.dat').read_bytes()[8:],compressed=False,little_endian=True).compound['LevelName'].py_str==display_name
     verification_cache={}
     for e in accepted:
         x,y,z=e['xyz'];key=keyof(x,y,z)
