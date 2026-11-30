@@ -97,7 +97,18 @@ def prepare(cache,packed,anchors,dtm,dsm,osm,output):
         filled&=np.isfinite(ground)&(roof-ground>=2)&(roof-ground<=35)
         extra&=~filled&np.isfinite(ground)&(extended-ground>=2)&(extended-ground<=35)
         roof[extra]=extended[extra];filled|=extra
-        row['locally_interpolated_roof_cells']=int(filled.sum());valid=valid|filled
+        valid=valid|filled
+        # Complete only enclosed holes of one consistent roof surface. This cannot
+        # close courtyard holes or extend a roof across an exterior boundary.
+        from voxel_mapper.feature_continuity import bounded_roof_holes
+        x0,x1=int(xx.min()),int(xx.max())+1;z0,z1=int(zz.min()),int(zz.max())+1
+        local_mask=mask[z0:z1,x0:x1];local_support=np.zeros(local_mask.shape,bool);local_heights=np.full(local_mask.shape,np.nan)
+        local_support[zz[valid]-z0,xx[valid]-x0]=True;local_heights[zz[valid]-z0,xx[valid]-x0]=roof[valid]
+        enclosed=bounded_roof_holes(local_mask,local_support,local_heights)
+        for i in np.flatnonzero(~valid):
+            level=enclosed.get((int(xx[i])-x0,int(zz[i])-z0))
+            if level is not None and np.isfinite(ground[i]) and 2<=level-ground[i]<=35:roof[i]=level;valid[i]=True;filled[i]=True
+        row['locally_interpolated_roof_cells']=int(filled.sum())
         boundary=mask&~binary_erosion(mask);placed=Counter()
         roof_levels={(int(x),int(z)):roof_piece(r)[0]for x,z,r,ok in zip(xx,zz,roof,valid)if ok}
         # Seal vertical seams beneath adjacent roof samples at different heights.

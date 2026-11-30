@@ -15,6 +15,8 @@ def prepare(cache,packed,shell_plan,vegetation_receipt,output):
     a=dict(np.load(packed/'sources.npz'));meta=json.loads((packed/'sources.json').read_text());tf=Affine(*meta['grid_transform']);h,w=meta['shape'];terrain=a['dtm_y'];areas=json.loads((cache/'Topography_TopographicArea.geojson').read_text())['features'];lines=json.loads((cache/'Topography_TopographicLine.geojson').read_text())['features'];points=json.loads((cache/'Topography_TopographicPoint.geojson').read_text())['features']
     def mask(geoms):return rasterize(geoms,out_shape=(h,w),transform=tf,dtype='uint8').astype(bool)if geoms else np.zeros((h,w),bool)
     structures=mask([(f['geometry'],1)for f in areas if 'Building'in str(f['properties'].get('DescriptiveGroup'))]);paths=mask([(f['geometry'],1)for f in areas if 'Path'in str(f['properties'].get('DescriptiveGroup'))or 'Road Or Track'in str(f['properties'].get('DescriptiveGroup'))]);water=mask([(f['geometry'],1)for f in areas if 'Inland Water'in str(f['properties'].get('DescriptiveGroup'))]);exclusion=binary_dilation(structures|paths|water,iterations=1)
+    from voxel_mapper.feature_continuity import boundary_column_levels
+    boundary_blocked=structures|paths|water
     inventory=[];edits={}
     ruin_layer=cache/'ruin-measured-restore-plan.json'
     if ruin_layer.exists():
@@ -80,10 +82,12 @@ def prepare(cache,packed,shell_plan,vegetation_receipt,output):
                     xyz=(int(x)+2304,int(terrain[z,x]),int(z));edits.setdefault(xyz,{'xyz':list(xyz),'before':'minecraft:grass_block','after':'minecraft:cobblestone'if 'Cliff'in term else'minecraft:coarse_dirt','states':{},'kind':'mapped_terrain_breakline_display_not_geology','TOID':p['TOID']})
                 continue
             if layer=='line'and p.get('PhysicalPresence')=='Obstructing':
-                row['status']='untyped_boundary_pattern_height_proxy'
-                for x,z in cells(f,True):
-                    if exclusion[z,x]:continue
-                    y=int(terrain[z,x])+1;xyz=(int(x)+2304,y,int(z));edits.setdefault(xyz,{'xyz':list(xyz),'before':'minecraft:air','after':'minecraft:'+wall_block(*xyz),'states':{},'kind':'one_block_boundary_height_proxy_not_verified_wall','TOID':p['TOID']})
+                row['status']='untyped_boundary_pattern_height_proxy_requires_native_coverage_audit'
+                boundary_cells=list(cells(f,True));boundary_set=set(boundary_cells);row['total_boundary_columns']=len(boundary_cells);row['protected_crossing_columns']=0
+                for x,z in boundary_cells:
+                    if structures[z,x]or paths[z,x]or water[z,x]:row['protected_crossing_columns']+=1;continue
+                    for y in boundary_column_levels(x,z,boundary_set,terrain,boundary_blocked):
+                        xyz=(int(x)+2304,y,int(z));edits.setdefault(xyz,{'xyz':list(xyz),'before':foliage.get(xyz,'minecraft:air'),'after':'minecraft:'+wall_block(*xyz),'states':{},'kind':'mapped_boundary_connected_height_proxy','TOID':p['TOID']})
     # Terrain-supported stair/slab candidates on explicitly mapped steps.
     from tools.repair_step_preview import step_shape
     stepmask=mask([(f['geometry'],1)for f in areas+lines if 'Step'in str(f['properties'].get('DescriptiveTerm'))]);stepmask&=~structures
