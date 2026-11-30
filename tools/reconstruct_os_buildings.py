@@ -62,14 +62,16 @@ def prepare(cache,packed,anchors,dtm,dsm,osm,output):
     from pyproj import Transformer
     meta=json.loads((packed/'sources.json').read_text());tf=Affine(*meta['grid_transform']);h,w=meta['shape'];offset=meta['vertical_offset_m'];a=np.load(anchors)['centroids'];tree=cKDTree(a[:,[0,2]])
     with rasterio.open(dtm)as f:terrain=f.read(1,masked=True).filled(np.nan)-offset
+    if (packed/'sources.npz').exists():ground_voxel_y=np.load(packed/'sources.npz')['dtm_y']
+    else:
+        from voxel_mapper.raw_preview import height_indices
+        ground_voxel_y=height_indices(terrain+offset,offset)
     with rasterio.open(dsm)as f:
         if f.transform!=tf or f.shape!=(h,w):raise ValueError('DSM grid differs')
         surface=f.read(1,masked=True).filled(np.nan)-offset
-    project=Transformer.from_crs(4326,27700,always_xy=True).transform;ruins=[]
-    for f in json.loads(osm.read_text())['features']:
-        tags=f['properties']
-        if tags.get('historic')=='ruins'or tags.get('ruins')=='yes'or tags.get('building')=='ruins':
-            ruins.append(transform(project,shape(f['geometry'])).buffer(8))
+    from voxel_mapper.heritage_scope import protected_building_shapes
+    project=Transformer.from_crs(4326,27700,always_xy=True).transform
+    ruins=[g for _,g in protected_building_shapes(json.loads(osm.read_text())['features'],project)]
     features=json.loads((cache/'Topography_TopographicArea.geojson').read_text())['features'];voxels={};rows=[]
     for f in features:
         p=f['properties']
@@ -122,7 +124,7 @@ def prepare(cache,packed,anchors,dtm,dsm,osm,output):
                 elif distance<=2.:target=roof_piece(valid_roof[index])[0];basis='nearby_supported_roof_facade_inference'
                 else:missing_wall_columns+=1;continue
             wall_columns+=1
-            for y in range(int(np.floor(ground_level))+1,target):
+            for y in range(int(ground_voxel_y[wz,wx])+1,target):
                 if (int(wx),y,int(wz))not in voxels:voxels[(int(wx),y,int(wz))]={'block':'gray_wool','TOID':p['TOID'],'basis':basis};placed['wall']+=1
         row.update(wall_columns=wall_columns,unresolved_wall_columns=missing_wall_columns,OS_eaves_wall_columns=wall_uses_eaves)
         row.update(status='supported_shell_candidate',counts=dict(placed));rows.append(row)

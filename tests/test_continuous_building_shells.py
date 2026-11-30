@@ -18,6 +18,6 @@ class ContinuousShellTests(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):prepare(root,root,root/'anchors.npz',root/'dtm.tif',root/'dsm.tif',root/'osm.json',root/'plan.json')
             p=json.loads((root/'plan.json').read_text());self.assertEqual(p['features'][0]['status'],'supported_shell_candidate')
             voxels={(e['x'],e['y'],e['z']):e for e in p['voxels']}
-            self.assertIn((2,3,2),voxels);self.assertEqual(voxels[(2,3,2)]['basis'],'OS_eaves_height_facade_inference')
+            self.assertIn((2,2,2),voxels);self.assertIn((2,3,2),voxels);self.assertEqual(voxels[(2,3,2)]['basis'],'OS_eaves_height_facade_inference')
             roofs=[e for e in p['voxels']if e['block'].startswith('white_wool')]
             self.assertFalse(any(6<=e['x']<8 and 6<=e['z']<8 for e in roofs))
