@@ -24,3 +24,13 @@ class RoofGapTests(unittest.TestCase):
         from tools.reconstruct_os_buildings import supported_roof_gaps
         _,filled=supported_roof_gaps([[0,0],[2,0],[0,2],[2,2],[1,1]],[10,10,10,14,np.nan],[1,1,1,1,0])
         self.assertFalse(filled[-1])
+
+class ContinuousRoofTests(unittest.TestCase):
+    def test_small_roof_edge_extends_only_from_original_planar_support(self):
+        import numpy as np
+        from tools.reconstruct_os_buildings import complete_local_roof
+        xy=np.array([[x,z]for z in range(3)for x in range(4)]+[[4,1],[10,1]],float)
+        levels=np.array([10+.2*x for x,z in xy]);valid=np.ones(len(xy),bool);valid[-2:]=False;levels[-2:]=np.nan
+        out,filled=complete_local_roof(xy,levels,valid)
+        self.assertTrue(filled[-2]);self.assertAlmostEqual(out[-2],10.8)
+        self.assertFalse(filled[-1]);np.testing.assert_array_equal(out[:-2],levels[:-2])

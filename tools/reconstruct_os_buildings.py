@@ -32,6 +32,25 @@ def supported_roof_gaps(xz,heights,valid):
     return values,filled
 
 
+def complete_local_roof(xz,heights,valid):
+    """Bounded same-roof fit with original support; limited edge extrapolation."""
+    from scipy.spatial import cKDTree
+    xy=np.asarray(xz,float);roof=np.asarray(heights,float).copy();known=np.asarray(valid,bool);filled=np.zeros(len(roof),bool)
+    if known.sum()<6:return roof,filled
+    support=xy[known];levels=roof[known];tree=cKDTree(support)
+    for i in np.flatnonzero(~known):
+        distance,index=tree.query(xy[i],k=min(32,len(support)),distance_upper_bound=5.)
+        ok=np.isfinite(distance);distance=np.atleast_1d(distance)[ok];index=np.atleast_1d(index)[ok]
+        if len(index)<6 or distance.min()>2.:continue
+        near=support[index]-xy[i];z=levels[index]
+        if np.linalg.matrix_rank(near-near.mean(0))<2 or np.ptp(z)>5:continue
+        design=np.column_stack([near,np.ones(len(near))]);fit=np.linalg.lstsq(design,z,rcond=None)[0];residual=np.abs(design@fit-z)
+        if np.linalg.norm(fit[:2])>1.25 or np.quantile(residual,.9)>.4 or residual.max()>.75:continue
+        # Edge extension stays inside the OS footprint, within2m of measured support.
+        roof[i]=fit[2];filled[i]=True
+    return roof,filled
+
+
 def prepare(cache,packed,anchors,dtm,dsm,osm,output):
     import rasterio
     from rasterio.features import rasterize
@@ -70,7 +89,12 @@ def prepare(cache,packed,anchors,dtm,dsm,osm,output):
         row['OS_height_constrained_roof_cells']=int(provider_supported.sum())
         row['cells']=len(xx);row['supported_cells']=int(valid.sum())
         if valid.mean()<.7:row['status']='insufficient_roof_support';rows.append(row);continue
+        original_valid=valid.copy()
         roof,filled=supported_roof_gaps(np.column_stack([xx,zz]),roof,valid)
+        extended,extra=complete_local_roof(np.column_stack([xx,zz]),surface[zz,xx],original_valid)
+        filled&=np.isfinite(ground)&(roof-ground>=2)&(roof-ground<=35)
+        extra&=~filled&np.isfinite(ground)&(extended-ground>=2)&(extended-ground<=35)
+        roof[extra]=extended[extra];filled|=extra
         row['locally_interpolated_roof_cells']=int(filled.sum());valid=valid|filled
         boundary=mask&~binary_erosion(mask);placed=Counter()
         roof_levels={(int(x),int(z)):roof_piece(r)[0]for x,z,r,ok in zip(xx,zz,roof,valid)if ok}
@@ -78,14 +102,29 @@ def prepare(cache,packed,anchors,dtm,dsm,osm,output):
         for (x,z),ry in roof_levels.items():
             if boundary[z,x]:continue
             lower=[roof_levels[n]for n in [(x-1,z),(x+1,z),(x,z-1),(x,z+1)]if n in roof_levels]
-            if lower and ry-min(lower)<=3:
+            if lower and ry-min(lower)<=12:
                 for y in range(min(lower),ry):voxels[(x,y,z)]={'block':'white_wool','TOID':p['TOID'],'basis':'vertical_connection_beneath_adjacent_measured_roof_cells'};placed['roof_seam']+=1
         for x,z,r,b,ok in zip(xx,zz,roof,ground,valid):
             if not ok:continue
             ry,name=roof_piece(r)
-            if boundary[z,x]:
-                for y in range(int(np.floor(b))+1,ry):voxels[(int(x),y,int(z))]={'block':'gray_wool','TOID':p['TOID'],'basis':'inferred_facade_beneath_supported_roof_edge'};placed['wall']+=1
             voxels[(int(x),ry,int(z))]={'block':name,'TOID':p['TOID'],'basis':'local_interpolated_roof_or_DSM_class6_consistent_roof'};placed['roof']+=1
+        wallmask=rasterize([(g.boundary,1)],out_shape=(h,w),transform=tf,all_touched=True,dtype='uint8').astype(bool)
+        roof_tree=cKDTree(np.column_stack([xx[valid],zz[valid]]));valid_roof=roof[valid]
+        missing_wall_columns=0;wall_columns=0;wall_uses_eaves=0
+        for wz,wx in zip(*np.where(wallmask)):
+            distance,index=roof_tree.query([wx,wz]);ground_level=terrain[wz,wx]
+            if not np.isfinite(ground_level):continue
+            target=roof_levels.get((int(wx),int(wz)))
+            basis='continuous_facade_under_supported_roof'
+            if target is None:
+                if isinstance(bha,(int,float))and np.isfinite(bha)and 2<=bha-offset-ground_level<=35:
+                    target=int(np.floor(bha-offset));basis='OS_eaves_height_facade_inference';wall_uses_eaves+=1
+                elif distance<=2.:target=roof_piece(valid_roof[index])[0];basis='nearby_supported_roof_facade_inference'
+                else:missing_wall_columns+=1;continue
+            wall_columns+=1
+            for y in range(int(np.floor(ground_level))+1,target):
+                if (int(wx),y,int(wz))not in voxels:voxels[(int(wx),y,int(wz))]={'block':'gray_wool','TOID':p['TOID'],'basis':basis};placed['wall']+=1
+        row.update(wall_columns=wall_columns,unresolved_wall_columns=missing_wall_columns,OS_eaves_wall_columns=wall_uses_eaves)
         row.update(status='supported_shell_candidate',counts=dict(placed));rows.append(row)
     output.write_text(json.dumps({'voxels':[dict(x=x,y=y,z=z,**e)for (x,y,z),e in sorted(voxels.items())],'features':rows,'source_hashes':{k:sha(v)for k,v in [('areas',cache/'Topography_TopographicArea.geojson'),('anchors',anchors),('dtm',dtm),('dsm',dsm),('osm',osm)]},'offset_m':offset,'target_game':'Bedrock 26.50','limitations':['Roof samples require class-6 proximity and DSM agreement; sources share LiDAR lineage.','Vertical facade shells are inferred, not surveyed architectural detail or interior geometry.','Courtyard polygon holes retained. Ruin proximity and archways withheld.','Unsupported roof cells remain unknown; no fabricated complete roof over missing evidence.','White wool slabs are native 26.50 blocks, patched after older codec export.']},indent=2));print(Counter(r['status']for r in rows),'voxels',len(voxels))
 

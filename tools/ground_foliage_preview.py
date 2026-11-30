@@ -145,5 +145,19 @@ def export(plan,baseline,output,work):
         values,palette=verification_cache[key];entry=palette[int(values[x%16,y%16,z%16])].compound
         assert entry['name'].py_str==e['after'];assert {k:(v.py_str if isinstance(v,StringTag)else v.py_int)for k,v in entry['states'].items()}==e['states']
     assert sha(baseline)==identity
-    report=dict(p,edits=accepted,placed_counts=dict(Counter(e['after']for e in accepted)),native_checks=len(accepted),withheld=dict(withheld),baseline_preserved=True,output_sha256=sha(output),output_bytes=output.stat().st_size,minecraft_client_tested=False)
+    continuity={}
+    for stage,records in [('before',original),('after',final)]:
+        if not p.get('continuity_audit_voxels'):break
+        audit_cache={};stats=Counter()
+        for voxel in p['continuity_audit_voxels']:
+            x,y,z=voxel['xyz'];key=keyof(x,y,z);category='wall'if 'facade'in voxel['kind']else'roof'
+            if key not in records:name='minecraft:air'
+            else:
+                if key not in audit_cache:audit_cache[key]=codec._load_palette_blocks(records[key][3:])[:2]
+                values,palette=audit_cache[key];name=palette[int(values[x%16,y%16,z%16])].compound['name'].py_str
+            stats[category+'_target_cells']+=1
+            if name=='minecraft:air':stats[category+'_empty_cells']+=1
+            if category=='wall'and name.endswith('_slab'):stats['wall_partial_slab_cells']+=1
+        continuity[stage]=dict(stats)
+    report=dict(p,continuity_audit=continuity,edits=accepted,placed_counts=dict(Counter(e['after']for e in accepted)),native_checks=len(accepted),withheld=dict(withheld),baseline_preserved=True,output_sha256=sha(output),output_bytes=output.stat().st_size,minecraft_client_tested=False)
     output.with_suffix('.json').write_text(json.dumps(report,indent=2));print(report['placed_counts'],'verified',len(accepted))
