@@ -1,0 +1,7 @@
+# Latest class2 screenshot revision
+
+Added six provisional interior patches from three new user-marked class2 screenshots. First view appears to overlap older Gardens examples labelled3. Conservatively excluded original base screenshots2/3 from active training rather than retain conflicting labels; latest class2 evidence is treated as the provisional correction. This is visual overlap assessment, not established georegistration. Original images/annotations preserved in historical manifests. Extra-annotation manifests now support explicit `exclude_base_image_ids`; exclusions occur before file loading and are recorded in receipts.
+
+Executed retraining:37 patches,15 active screenshots (17 supplied overall,2excluded),7,365 correlated pixel observations: class1=1600,class2=2600,class3=1800,class4=1365. Lightness augmentation yields22,095 rows, not independent evidence. Model hash8cef2b779f79775eca9b8d7df5d7f1121db3565888c51be1b298c49c80fa84f4. No independent accuracy estimate or promotion to production. Raw screenshot/patch uncertainty, foliage masking limitations, shared lineage and image shading remain relevant.
+
+Private artifacts: `/workspace/evidence/screenshot-palette-training-2026-11-30/class2-corrected/` and parent `class2-corrections.json`. Patch sheet inspected; dark pixels in crops indicate excluded annotations/vegetation. No world blocks or accepted georeferenced labels changed. Three screenshot regression tests pass, including an end-to-end exclusion/replacement test ensuring a superseded missing source is never loaded.
