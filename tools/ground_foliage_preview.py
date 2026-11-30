@@ -85,17 +85,32 @@ def export(plan,baseline,output,work):
         return cache[key]
     def block(x,y,z):
         values,palette,_=decode(keyof(x,y,z));return palette[int(values[x%16,y%16,z%16])].compound
+    blocked_bridges=set()
+    planned={tuple(e['xyz']):e for e in p['edits']if e.get('kind')!='connected_DSM_bridge_candidate'}
+    for route in p.get('bridge_routes',[]):
+        if route['status']!='connected_DSM_deck_candidate':continue
+        safe=True;y=route['deck_y']
+        for xx,zz in route['deck_cells']:
+            x,z=xx+2304,zz
+            for yy in [y+1,y+2]:
+                if block(x,yy,z)['name'].py_str!='minecraft:air'or(x,yy,z)in planned:safe=False;break
+            base=block(x,y,z)['name'].py_str
+            if base not in ('minecraft:air','minecraft:blue_wool','minecraft:stone','minecraft:stone_bricks','minecraft:gray_concrete','minecraft:gray_wool','minecraft:andesite','minecraft:polished_andesite','minecraft:cracked_stone_bricks','minecraft:cobblestone','minecraft:grass_block')or(x,y,z)in planned:safe=False
+            if not safe:break
+        if not safe:blocked_bridges.add(route['TOID']);route['native_status']='withheld_native_headroom_or_structure_conflict'
+        else:route['native_status']='preflight_clear'
     for e in p['edits']:
+        if e.get('kind')=='connected_DSM_bridge_candidate'and e.get('TOID')in blocked_bridges:withheld['bridge_native_preflight']+=1;continue
         x,y,z=e['xyz'];old=block(x,y,z)
         if old['name'].py_str!=e['before']:withheld['native_conflict']+=1;continue
-        if e['after']=='minecraft:tall_grass'and e['states']['upper_block_bit']==0:
+        if p.get('operation_family')!='structures'and e['after']=='minecraft:tall_grass'and e['states']['upper_block_bit']==0:
             if block(x,y+1,z)['name'].py_str!='minecraft:air':withheld['tall_plant_headroom']+=1;continue
-        if e['after']=='minecraft:tall_grass'and e['states']['upper_block_bit']==1:
+        if p.get('operation_family')!='structures'and e['after']=='minecraft:tall_grass'and e['states']['upper_block_bit']==1:
             below=block(x,y-1,z)
             if below['name'].py_str!='minecraft:tall_grass':withheld['missing_lower_half']+=1;continue
-        if e['before']=='minecraft:air'and e['states'].get('upper_block_bit',0)==0:
+        if p.get('operation_family')!='structures'and e['before']=='minecraft:air'and e['states'].get('upper_block_bit',0)==0:
             if block(x,y-1,z)['name'].py_str not in ('minecraft:grass_block','minecraft:dirt_with_roots'):withheld['unsupported_plant']+=1;continue
-        values,palette,_=decode(keyof(x,y,z));version=palette[0].compound['version'].py_int;state=CompoundTag({k:ByteTag(v)for k,v in e['states'].items()});tag=NamedTag(CompoundTag({'name':StringTag(e['after']),'states':state,'version':IntTag(version)}))
+        values,palette,_=decode(keyof(x,y,z));version=palette[0].compound['version'].py_int;state=CompoundTag({k:(StringTag(v)if isinstance(v,str)else ByteTag(v)if k.endswith('_bit')else IntTag(v))for k,v in e['states'].items()});tag=NamedTag(CompoundTag({'name':StringTag(e['after']),'states':state,'version':IntTag(version)}))
         try:index=palette.index(tag)
         except ValueError:index=len(palette);palette.append(tag)
         values[x%16,y%16,z%16]=index;accepted.append(e)
@@ -116,16 +131,19 @@ def export(plan,baseline,output,work):
         db.compact()
     finally:db.close()
     final=snapshot(work)
-    if any(final.get(k)!=changes.get(k,v)for k,v in original.items()):raise ValueError('Unrelated native record changed')
+    if set(final)!=set(original)|set(changes)or any(final.get(k)!=changes.get(k,v)for k,v in original.items()):raise ValueError('Unrelated native record changed')
     output.parent.mkdir(parents=True,exist_ok=True)
     with zipfile.ZipFile(output,'x',compression=zipfile.ZIP_DEFLATED,compresslevel=6)as z:
         for f in sorted(work.rglob('*')):
             if f.is_file()and not f.name.endswith('.lock'):z.write(f,f.relative_to(work))
     check=work.with_name(work.name+'-check');extract_archive(output,check)
     if snapshot(check)!=final:raise ValueError('Export roundtrip differs')
+    verification_cache={}
     for e in accepted:
-        x,y,z=e['xyz'];values,palette,_=codec._load_palette_blocks(final[keyof(x,y,z)][3:]);entry=palette[int(values[x%16,y%16,z%16])].compound
-        assert entry['name'].py_str==e['after'];assert {k:v.py_int for k,v in entry['states'].items()}==e['states']
+        x,y,z=e['xyz'];key=keyof(x,y,z)
+        if key not in verification_cache:verification_cache[key]=codec._load_palette_blocks(final[key][3:])[:2]
+        values,palette=verification_cache[key];entry=palette[int(values[x%16,y%16,z%16])].compound
+        assert entry['name'].py_str==e['after'];assert {k:(v.py_str if isinstance(v,StringTag)else v.py_int)for k,v in entry['states'].items()}==e['states']
     assert sha(baseline)==identity
     report=dict(p,edits=accepted,placed_counts=dict(Counter(e['after']for e in accepted)),native_checks=len(accepted),withheld=dict(withheld),baseline_preserved=True,output_sha256=sha(output),output_bytes=output.stat().st_size,minecraft_client_tested=False)
     output.with_suffix('.json').write_text(json.dumps(report,indent=2));print(report['placed_counts'],'verified',len(accepted))

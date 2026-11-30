@@ -5,12 +5,18 @@ from pathlib import Path
 import requests
 
 
-def acquire_gardens(output, *, key=None, max_pages=4):
+def acquire_gardens(output, *, key=None, max_pages=4, bounds=(407170,343130,407750,343405)):
     import xml.etree.ElementTree as ET
     key=key or os.environ.get('OS_DATA_HUB_API_KEY')
     if not key:raise ValueError('OS credential unavailable')
     if not 1<=max_pages<=30:raise ValueError('Bounded initial acquisition required')
     output=Path(output);output.mkdir(parents=True,exist_ok=True);output.chmod(0o700)
+    if len(bounds)!=4 or not(bounds[0]<bounds[2]and bounds[1]<bounds[3]):raise ValueError('Valid bounded envelope required')
+    identity_file=output/'query-bounds.json'
+    if identity_file.exists()and json.loads(identity_file.read_text())!=list(bounds):raise ValueError('Cache envelope differs')
+    legacy_report=output/'acquisition-report.json'
+    if not identity_file.exists()and legacy_report.exists()and json.loads(legacy_report.read_text()).get('bbox_bng')!=list(bounds):raise ValueError('Legacy cache envelope differs')
+    identity_file.write_text(json.dumps(list(bounds)));identity_file.chmod(0o600)
     endpoint='https://api.os.uk/features/v1/wfs';calls=0
     def get(params):
         nonlocal calls
@@ -23,7 +29,7 @@ def acquire_gardens(output, *, key=None, max_pages=4):
         return r
     def save(name,value):
         path=output/name;path.write_text(json.dumps(value,indent=2).replace(key,'[REDACTED]'));path.chmod(0o600)
-    report={'scope':'Initial Gardens bounding envelope, not final surveyed AOI','bbox_bng':[407170,343130,407750,343405],
+    report={'scope':'Initial Gardens bounding envelope, not final surveyed AOI','bbox_bng':list(bounds),
         'licence':'Premium OS account terms; redistribution rights unverified','maximum_requests':1+3*max_pages,'layers':[],
         'geometry_confidence':'provider geometry; accuracy unvalidated','elevation_confidence':'not assessed','material_confidence':'not assessed',
         'used_for_block_placement':False}
@@ -46,7 +52,7 @@ def acquire_gardens(output, *, key=None, max_pages=4):
                     else:
                         response=get({'service':'WFS','version':'2.0.0','request':'GetFeature','typeNames':typename,
                             'outputFormat':'GEOJSON','srsName':'EPSG:27700',
-                            'bbox':'407170,343130,407750,343405,EPSG:27700','count':100,'startIndex':page*100})
+                            'bbox':','.join(map(str,bounds))+',EPSG:27700','count':100,'startIndex':page*100})
                         data=response.json();save(filename,data)
                     if data.get('type')!='FeatureCollection':raise ValueError('Expected complete feature collection page')
                     batch=data['features'];features.extend(batch);matched=data.get('numberMatched',data.get('totalFeatures'))

@@ -61,6 +61,13 @@ def prepare(cache,packed,anchors,dtm,dsm,osm,output):
         if not len(xx):continue
         distance,index=tree.query(np.column_stack([xx+.5,zz+.5]));roof=surface[zz,xx];ground=terrain[zz,xx]
         valid=np.isfinite(roof)&np.isfinite(ground)&(roof-ground>=2)&(roof-ground<=35)&(distance<=2)&(np.abs(a[index,1]-roof)<=2)
+        bha=p.get('AbsH2');maximum=p.get('AbsHMax');base=p.get('AbsHMin')
+        row['OS_height_attributes']={k:p.get(k)for k in ('AbsHMin','AbsH2','AbsHMax','RelH2','RelHMax','BHAConf','BHAProcessDate')}
+        provider_supported=np.zeros(len(xx),bool)
+        if all(isinstance(v,(int,float))and np.isfinite(v)for v in (bha,maximum,base))and base<bha<=maximum and maximum-base<=40:
+            provider_supported=np.isfinite(roof)&np.isfinite(ground)&(roof>=bha-offset-1)&(roof<=maximum-offset+1)&(roof-ground>=2)&(roof-ground<=35)
+            valid|=provider_supported
+        row['OS_height_constrained_roof_cells']=int(provider_supported.sum())
         row['cells']=len(xx);row['supported_cells']=int(valid.sum())
         if valid.mean()<.7:row['status']='insufficient_roof_support';rows.append(row);continue
         roof,filled=supported_roof_gaps(np.column_stack([xx,zz]),roof,valid)

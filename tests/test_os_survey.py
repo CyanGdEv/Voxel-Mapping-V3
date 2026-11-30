@@ -92,3 +92,15 @@ class GardenResumeTests(unittest.TestCase):
             self.assertTrue(layer['complete']);self.assertEqual(layer['features'],400)
             self.assertEqual(get.call_count,1)
             self.assertEqual(get.call_args.kwargs['params']['startIndex'],400)
+
+class SurveyEnvelopeTests(unittest.TestCase):
+    def test_custom_envelope_is_sent_and_cache_cannot_be_reused_elsewhere(self):
+        class Response:
+            status_code=200
+            def json(self):return {'type':'FeatureCollection','features':[]}
+        with tempfile.TemporaryDirectory()as directory:
+            root=Path(directory);(root/'advertised-types.json').write_text(json.dumps(['Topography_TopographicPoint']))
+            with patch('voxel_mapper.os_survey.requests.get',return_value=Response())as get:
+                acquire_gardens(root,key='fake',max_pages=1,bounds=(100,200,300,400))
+            self.assertEqual(get.call_args.kwargs['params']['bbox'],'100,200,300,400,EPSG:27700')
+            with self.assertRaises(ValueError):acquire_gardens(root,key='fake',bounds=(101,200,300,400))
