@@ -1,0 +1,9 @@
+# OS-only class texture trial
+
+User requested material groups aligned only by OS classes. Audited actual MasterMap attributes: Path,Step,Road Or Track,General Surface and Make Manmade/Natural, with no precise brick/asphalt/stone material fields. Explicit display defaults: manmade roads=group3asphalt; paths/general manmade=group4stone. These are rendering assumptions, not OS-verified materials. No red/brown group inferred. Natural tracks remain unchanged; mapped steps and bridge corridor excluded.
+
+Executed within the Gardens acquisition envelope, retaining exact source polygons and holes. 33,062 candidates:4,641asphalt and28,421stone. Applied user recipe weights and contact-only procedural weathering using the existing coordinate texture function. Native preconditions/already-matching blocks leave27,306 actual substitutions. Counts of changed blocks alone do not represent full recipe proportions: existing stone blocks can already match.
+
+Export reused the native texture writer, preserving all other native records and exact untargeted block indices. Heights/heightmap bytes unchanged; full-block surfaces only. Current roof wool slabs, stairs, bridge and ground foliage preserved. All27,306 final materials/states read back from re-extracted archive. Four class/geometry texture tests pass. Original ground-foliage archive remains unchanged. No image model used or new training labels. No Minecraft-client or physical material accuracy validation.
+
+Deliverable `/workspace/shared/downloads/os-structures/Alton_Gardens_OS_Class_Textures.mcworld`; adjacent JSON includes every substitution and OS-default policy. Private input plan `/workspace/evidence/gardens-os-premium-2026-11-29/os-class-texture-plan.json`. Only Gardens subset retextured, not all park geometry or new OS acquisition.
