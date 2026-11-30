@@ -9,3 +9,18 @@ class RoofGeometryTests(unittest.TestCase):
         self.assertEqual(roof_piece(78.5),(78,'white_wool_slab'))
         self.assertEqual(roof_piece(79.),(78,'white_wool'))
         with self.assertRaises(ValueError):roof_piece(float('nan'))
+
+class RoofGapTests(unittest.TestCase):
+    def test_enclosed_planar_gap_fills_without_extrapolating_edges(self):
+        import numpy as np
+        from tools.reconstruct_os_buildings import supported_roof_gaps
+        xy=np.array([[0,0],[2,0],[0,2],[2,2],[1,1],[4,1]])
+        heights=np.array([10.,10.,10.,10.,np.nan,np.nan]);valid=np.array([1,1,1,1,0,0],bool)
+        out,filled=supported_roof_gaps(xy,heights,valid)
+        self.assertTrue(filled[4]);self.assertAlmostEqual(out[4],10)
+        self.assertFalse(filled[5]);np.testing.assert_array_equal(out[:4],heights[:4])
+    def test_conflicting_surface_does_not_fill(self):
+        import numpy as np
+        from tools.reconstruct_os_buildings import supported_roof_gaps
+        _,filled=supported_roof_gaps([[0,0],[2,0],[0,2],[2,2],[1,1]],[10,10,10,14,np.nan],[1,1,1,1,0])
+        self.assertFalse(filled[-1])

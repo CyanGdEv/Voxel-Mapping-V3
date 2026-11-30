@@ -12,6 +12,26 @@ def roof_piece(height):
     top=round(float(height)*2)/2
     return (int(np.floor(top)),'white_wool_slab')if top%1 else(int(top)-1,'white_wool')
 
+def supported_roof_gaps(xz,heights,valid):
+    """One-hop local plane interpolation; never use generated cells as anchors."""
+    from scipy.spatial import cKDTree
+    coords=np.asarray(xz,dtype=float);values=np.asarray(heights,dtype=float).copy();known=np.asarray(valid,dtype=bool);filled=np.zeros(len(values),bool)
+    if known.sum()<3:return values,filled
+    tree=cKDTree(coords[known]);points=coords[known];levels=values[known]
+    for i in np.flatnonzero(~known):
+        neighbours=tree.query_ball_point(coords[i],2.5)
+        if len(neighbours)<3:continue
+        near=points[neighbours]-coords[i];z=levels[neighbours]
+        if np.linalg.matrix_rank(near-near.mean(axis=0))<2 or np.ptp(z)>2:continue
+        design=np.column_stack([near,np.ones(len(near))]);fit=np.linalg.lstsq(design,z,rcond=None)[0]
+        if np.linalg.norm(fit[:2])>1 or np.max(np.abs(design@fit-z))>.35:continue
+        # Only interpolate inside the supporting triangle/hull, never extrapolate an edge.
+        from scipy.spatial import Delaunay
+        if Delaunay(near).find_simplex([[0,0]])[0]<0:continue
+        values[i]=fit[2];filled[i]=True
+    return values,filled
+
+
 def prepare(cache,packed,anchors,dtm,dsm,osm,output):
     import rasterio
     from rasterio.features import rasterize
@@ -43,13 +63,22 @@ def prepare(cache,packed,anchors,dtm,dsm,osm,output):
         valid=np.isfinite(roof)&np.isfinite(ground)&(roof-ground>=2)&(roof-ground<=35)&(distance<=2)&(np.abs(a[index,1]-roof)<=2)
         row['cells']=len(xx);row['supported_cells']=int(valid.sum())
         if valid.mean()<.7:row['status']='insufficient_roof_support';rows.append(row);continue
+        roof,filled=supported_roof_gaps(np.column_stack([xx,zz]),roof,valid)
+        row['locally_interpolated_roof_cells']=int(filled.sum());valid=valid|filled
         boundary=mask&~binary_erosion(mask);placed=Counter()
+        roof_levels={(int(x),int(z)):roof_piece(r)[0]for x,z,r,ok in zip(xx,zz,roof,valid)if ok}
+        # Seal vertical seams beneath adjacent roof samples at different heights.
+        for (x,z),ry in roof_levels.items():
+            if boundary[z,x]:continue
+            lower=[roof_levels[n]for n in [(x-1,z),(x+1,z),(x,z-1),(x,z+1)]if n in roof_levels]
+            if lower and ry-min(lower)<=3:
+                for y in range(min(lower),ry):voxels[(x,y,z)]={'block':'white_wool','TOID':p['TOID'],'basis':'vertical_connection_beneath_adjacent_measured_roof_cells'};placed['roof_seam']+=1
         for x,z,r,b,ok in zip(xx,zz,roof,ground,valid):
             if not ok:continue
             ry,name=roof_piece(r)
             if boundary[z,x]:
                 for y in range(int(np.floor(b))+1,ry):voxels[(int(x),y,int(z))]={'block':'gray_wool','TOID':p['TOID'],'basis':'inferred_facade_beneath_supported_roof_edge'};placed['wall']+=1
-            voxels[(int(x),ry,int(z))]={'block':name,'TOID':p['TOID'],'basis':'DSM_class6_consistent_roof'};placed['roof']+=1
+            voxels[(int(x),ry,int(z))]={'block':name,'TOID':p['TOID'],'basis':'local_interpolated_roof_or_DSM_class6_consistent_roof'};placed['roof']+=1
         row.update(status='supported_shell_candidate',counts=dict(placed));rows.append(row)
     output.write_text(json.dumps({'voxels':[dict(x=x,y=y,z=z,**e)for (x,y,z),e in sorted(voxels.items())],'features':rows,'source_hashes':{k:sha(v)for k,v in [('areas',cache/'Topography_TopographicArea.geojson'),('anchors',anchors),('dtm',dtm),('dsm',dsm),('osm',osm)]},'offset_m':offset,'target_game':'Bedrock 26.50','limitations':['Roof samples require class-6 proximity and DSM agreement; sources share LiDAR lineage.','Vertical facade shells are inferred, not surveyed architectural detail or interior geometry.','Courtyard polygon holes retained. Ruin proximity and archways withheld.','Unsupported roof cells remain unknown; no fabricated complete roof over missing evidence.','White wool slabs are native 26.50 blocks, patched after older codec export.']},indent=2));print(Counter(r['status']for r in rows),'voxels',len(voxels))
 
