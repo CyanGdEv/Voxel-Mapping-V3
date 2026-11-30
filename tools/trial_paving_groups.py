@@ -56,14 +56,17 @@ def export(plan,baseline,output,work):
     for key,edits in groups.items():
         raw=original.get(key)
         if raw is None or raw[:2]!=b'\x09\x01':raise ValueError('Unsupported native subchunk')
-        values,palette,tail=codec._load_palette_blocks(raw[3:]);before=values.copy();values=values.astype(np.uint32);palette=list(palette);version=palette[0].compound['version'].py_int;expected=set()
+        values,palette,tail=codec._load_palette_blocks(raw[3:]);before=values.copy();values=values.astype(np.uint32);palette=list(palette);version=palette[0].compound['version'].py_int;expected=set();target_indices={}
         if tail:raise ValueError('Native remainder')
         for e in edits:
             x,y,z=e['xyz'];pos=(x%16,y%16,z%16);old=palette[int(values[pos])].compound
             if old['name'].py_str!=e['before']or old['states'].py_dict:withheld['native_surface_or_shape_differs']+=1;continue
             tag=NamedTag(CompoundTag({'name':StringTag(e['after']),'states':CompoundTag({k:IntTag(v)for k,v in e['states'].items()}),'version':IntTag(version)}))
             if old==tag.compound:continue
-            palette.append(tag);values[pos]=len(palette)-1;expected.add(pos);accepted.append(e)
+            signature=(e['after'],tuple(sorted(e['states'].items())))
+            if signature not in target_indices:
+                target_indices[signature]=len(palette);palette.append(tag)
+            values[pos]=target_indices[signature];expected.add(pos);accepted.append(e)
         if not expected:continue
         encoded=raw[:3]+codec._save_palette_subchunk(values,palette);actual,pp,remainder=codec._load_palette_blocks(encoded[3:])
         if remainder or not np.array_equal(actual,values)or set(map(tuple,np.argwhere(actual!=before)))!=expected:raise ValueError('Unrequested native changes')
@@ -81,8 +84,11 @@ def export(plan,baseline,output,work):
             if f.is_file()and not f.name.endswith('.lock'):z.write(f,f.relative_to(work))
     check=work.with_name(work.name+'-check');extract_archive(output,check)
     if snapshot(check)!=final:raise ValueError('Archive roundtrip differs')
+    verified_cache={}
     for e in accepted:
-        x,y,z=e['xyz'];key=struct.pack('<ii',x//16,z//16)+b'\x2f'+struct.pack('b',y//16);values,palette,_=codec._load_palette_blocks(final[key][3:]);entry=palette[int(values[x%16,y%16,z%16])].compound
+        x,y,z=e['xyz'];key=struct.pack('<ii',x//16,z//16)+b'\x2f'+struct.pack('b',y//16);
+        if key not in verified_cache:verified_cache[key]=codec._load_palette_blocks(final[key][3:])[:2]
+        values,palette=verified_cache[key];entry=palette[int(values[x%16,y%16,z%16])].compound
         assert entry['name'].py_str==e['after']
         assert {k:v.py_int for k,v in entry['states'].items()}==e['states']
     assert sha(baseline)==identity
