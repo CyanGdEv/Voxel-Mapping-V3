@@ -1,0 +1,321 @@
+{
+  "new_numeric_channels": 12,
+  "total_auxiliary_channels": 59,
+  "new_source_display_views": 8,
+  "native_survey_metrics": {
+    "first_return_clip": {
+      "archive_sha256": "c9720b7bb44c96d4e63dc1587c7053760d31185cbb28eaac440ed862e2d1a2cc",
+      "sha256": "e5699539f4dbf4b8744bd2140fb4dd91455e365200cdadf1d35e31ab3f8c52b8",
+      "contributors": [
+        {
+          "member": "FZ_DSM_SK0540_P_10682_20220105_20220105.tif",
+          "valid_crop_cells": 2196960,
+          "identical_overlap_cells": 0
+        }
+      ],
+      "shape": [
+        1088,
+        2048
+      ],
+      "valid_native_cells": 2196960,
+      "native_resolution": [
+        1.0,
+        1.0
+      ],
+      "transform": [
+        1.0,
+        0.0,
+        406912.0,
+        0.0,
+        -1.0,
+        343984.0
+      ],
+      "crs": "EPSG:27700",
+      "interpolation": "none; native mosaic; gaps remain nodata"
+    },
+    "first_return_2022": {
+      "shape": [
+        1088,
+        2048
+      ],
+      "valid_cells": 2196960,
+      "coverage_fraction": 0.9859690946691176,
+      "minimum": 97.34300231933594,
+      "maximum": 217.91500854492188,
+      "median": 175.69100952148438
+    },
+    "first_return_hag_2022": {
+      "shape": [
+        1088,
+        2048
+      ],
+      "valid_cells": 1851533,
+      "coverage_fraction": 0.8309456320369945,
+      "minimum": 0.0,
+      "maximum": 40.79700469970703,
+      "median": 4.363006591796875
+    },
+    "return_surface_spread_2022": {
+      "shape": [
+        1088,
+        2048
+      ],
+      "valid_cells": 1782657,
+      "coverage_fraction": 0.8000349156996783,
+      "minimum": 0.0,
+      "maximum": 39.013999938964844,
+      "median": 1.5670013427734375
+    },
+    "vom_clip": {
+      "archive_sha256": "d6f01ec71baf523ad298f48a9b848f0fb4b39c0a1b0bc60fd76acf82b5a22a8d",
+      "sha256": "02312cc510b008108290d1316b33be543f66e6251fc226f69887c3a784d65bd0",
+      "contributors": [
+        {
+          "member": "VOM_SK0540_P_10682_20220105_20220105.tif",
+          "valid_crop_cells": 2228224,
+          "identical_overlap_cells": 0
+        }
+      ],
+      "shape": [
+        1088,
+        2048
+      ],
+      "valid_native_cells": 2228224,
+      "native_resolution": [
+        1.0,
+        1.0
+      ],
+      "transform": [
+        1.0,
+        0.0,
+        406912.0,
+        0.0,
+        -1.0,
+        343984.0
+      ],
+      "crs": "EPSG:27700",
+      "interpolation": "none; native mosaic; gaps remain nodata"
+    },
+    "vom_zero_background_cells": 1294582,
+    "vegetation_object_height_2022": {
+      "shape": [
+        1088,
+        2048
+      ],
+      "valid_cells": 933642,
+      "coverage_fraction": 0.4190072452320772,
+      "minimum": 2.5,
+      "maximum": 40.79700469970703,
+      "median": 12.796005249023438
+    },
+    "historic_clip": {
+      "archive_sha256": "ff40694f266f43325f6339e8d06ca452797cf8995f7df8c5d514a9cbd3c43fc3",
+      "sha256": "e19e8a8a34ab87f68d1fb35980b6ae03c2ba2f22737573bcf4c6a5c1c91bc1f1",
+      "contributors": [
+        {
+          "member": "DTM_F0012349_19991201_19991201.tif",
+          "valid_crop_cells": 295936,
+          "identical_overlap_cells": 0
+        },
+        {
+          "member": "DTM_F0012355_19991201_19991201.tif",
+          "valid_crop_cells": 247206,
+          "identical_overlap_cells": 0
+        }
+      ],
+      "shape": [
+        544,
+        1024
+      ],
+      "valid_native_cells": 543142,
+      "native_resolution": [
+        2.0,
+        2.0
+      ],
+      "transform": [
+        2.0,
+        0.0,
+        406912.0,
+        0.0,
+        -2.0,
+        343984.0
+      ],
+      "crs": "EPSG:27700",
+      "interpolation": "none; native mosaic; gaps remain nodata"
+    },
+    "terrain_1999": {
+      "shape": [
+        544,
+        1024
+      ],
+      "valid_cells": 543142,
+      "coverage_fraction": 0.9750222598805147,
+      "minimum": 96.62215423583984,
+      "maximum": 194.4376983642578,
+      "median": 171.1508026123047
+    },
+    "terrain_dataset_difference_2022_1999": {
+      "shape": [
+        544,
+        1024
+      ],
+      "valid_cells": 543142,
+      "coverage_fraction": 0.9750222598805147,
+      "minimum": -7.9911651611328125,
+      "maximum": 11.1416015625,
+      "median": 0.3546905517578125
+    }
+  },
+  "tow": {
+    "matched": 1023,
+    "clipped_features": 1004,
+    "invalid_rejected": [
+      "FR_TOW_V2_West_Midlands.1296759",
+      "FR_TOW_V2_West_Midlands.1296760",
+      "FR_TOW_V2_West_Midlands.1296765",
+      "FR_TOW_V2_West_Midlands.1296766",
+      "FR_TOW_V2_West_Midlands.1296768",
+      "FR_TOW_V2_West_Midlands.1296775",
+      "FR_TOW_V2_West_Midlands.1296777",
+      "FR_TOW_V2_West_Midlands.1296778",
+      "FR_TOW_V2_West_Midlands.1296894",
+      "FR_TOW_V2_West_Midlands.1296900",
+      "FR_TOW_V2_West_Midlands.1297057",
+      "FR_TOW_V2_West_Midlands.1297059",
+      "FR_TOW_V2_West_Midlands.1297088",
+      "FR_TOW_V2_West_Midlands.1297132",
+      "FR_TOW_V2_West_Midlands.1297133"
+    ],
+    "touch_only_or_outside": 4,
+    "classes": {
+      "NFI OHC": 305,
+      "Group of Trees": 237,
+      "Lone Tree": 439,
+      "Small Woodland": 23
+    },
+    "source_survey_ids": {
+      "P_10682": 1004
+    },
+    "source_lidar_years": {
+      "2022": 1004
+    },
+    "raster_valid_pixels": 247007,
+    "ambiguous_overlap_pixels_masked": 0,
+    "coordinate_handling": "native EPSG:27700 returned by service; no reprojection; reported coordinate precision is not survey accuracy",
+    "ground_truth_added": false,
+    "tree_trunks_or_individual_tree_positions_inferred": false
+  },
+  "native_verification": {
+    "schema": "complete-native-source-verification-v1",
+    "all_surface_cells_checked": 13369344,
+    "all_raw_return_voxels_checked": 0,
+    "surface_return_voxel_overlaps": 0,
+    "artificial_marker_platform_blocks": 6144,
+    "new_nonair_blocks": 13375488,
+    "expected_nonair_blocks": 13375488,
+    "source_chunks_checked": 52224,
+    "native_heightmap_columns_checked": 13375488,
+    "native_heightmaps_match_observed_tops": true,
+    "source_payload_sha256": "65fab9ea093ec6fd69d2e08e64302958dfa43a4e7b5fe57c3fd3480a2aa5efd8",
+    "world_archive_sha256": "e196e3df923c6963d51e8f6c9712a666bd2b00d5a00f5b207acff104af014706",
+    "native_block_count_matches": true,
+    "minecraft_client_tested": false
+  },
+  "tow_native_verification": {
+    "schema": "complete-native-source-verification-v1",
+    "all_surface_cells_checked": 4456448,
+    "all_raw_return_voxels_checked": 0,
+    "surface_return_voxel_overlaps": 0,
+    "artificial_marker_platform_blocks": 2048,
+    "new_nonair_blocks": 4458496,
+    "expected_nonair_blocks": 4458496,
+    "source_chunks_checked": 17408,
+    "native_heightmap_columns_checked": 4458496,
+    "native_heightmaps_match_observed_tops": true,
+    "source_payload_sha256": "485f171f67538aa95b54f01da3065250b8eb59890d0a38d2e297567441e9ee3d",
+    "world_archive_sha256": "bc7bc554d615d4f590a49ae846fc117e9b8f768ecbacb60189087417a427a1be",
+    "native_block_count_matches": true,
+    "minecraft_client_tested": false
+  },
+  "broad_training_verification": {
+    "samples": 47,
+    "auxiliary_channels": 59,
+    "all_original_members_byte_identical": true,
+    "all_original_sample_fields_preserved": true,
+    "validity_and_cell_ids_checked": true,
+    "model_trained": false
+  },
+  "downloads": [
+    {
+      "path": "/workspace/experiments/Alton_Training_Return_Surfaces.mcworld",
+      "bytes": 12753958,
+      "sha256": "160d28ee3c2a57b8da546132590c0858655ca008549942324a7f763ce60b9bfc"
+    },
+    {
+      "path": "/workspace/experiments/Alton_Training_Vegetation_Historic_Terrain.mcworld",
+      "bytes": 10756010,
+      "sha256": "2a61aa572dab911b68d7be3aeed4fa6fb81a93fb94786e96af1cb267c7e2b525"
+    },
+    {
+      "path": "/workspace/experiments/Alton_Training_Trees_Outside_Woodland_V2.mcworld",
+      "bytes": 10524246,
+      "sha256": "bc7bc554d615d4f590a49ae846fc117e9b8f768ecbacb60189087417a427a1be"
+    },
+    {
+      "path": "/workspace/data/Alton_Public_Context_59_Channel_Broad_Training.zip",
+      "bytes": 5536620,
+      "sha256": "7d36112e16aa7c0589176e480dcb83876ca9dfda0aed4c5b4f0c8f622685399e"
+    },
+    {
+      "path": "/workspace/data/Alton_Extra_LiDAR_History_327_Sidecar.zip",
+      "bytes": 12172143,
+      "sha256": "b0f30689c3e6f8c94bf62a554a2a7d11cb07c9392d2a90bc45994ad2ff9f6d59"
+    },
+    {
+      "path": "/workspace/data/Alton_TOW_V2_327_Sidecar.zip",
+      "bytes": 1377751,
+      "sha256": "dade552b302211c4ef686065330e7c8a3e37ccda6f2a2ecb67aeec786a18cca7"
+    },
+    {
+      "path": "/workspace/data/Alton_Extra_LiDAR_Returns_Evidence.zip",
+      "bytes": 11007616,
+      "sha256": "bcb88357d68891c85ffbdc783f926ddc692a7e8a0671d755c668ff20b8c971cf"
+    },
+    {
+      "path": "/workspace/data/Alton_Extra_LiDAR_Vegetation_Evidence.zip",
+      "bytes": 11275451,
+      "sha256": "fd388043d793f9d144a53b71065edbd62b22e59b493f0a697ff9781012c66fcb"
+    },
+    {
+      "path": "/workspace/data/Alton_Extra_Historic_Terrain_Evidence.zip",
+      "bytes": 2516339,
+      "sha256": "3ae333839eb886bc0b5fd1fe679058ac4a9a482918e1e28efdcea98d7b23a419"
+    }
+  ],
+  "planning_index_records": 17,
+  "planning_index_complete": false,
+  "acquisition_status": {
+    "historic_dtm": "Downloaded 30559073 bytes; cropped and validated",
+    "historic_dsm": "Advertised URL returns HTTP 404",
+    "trees_outside_woodland_v2": {
+      "metadata_url": "https://www.data.gov.uk/dataset/fe2894f3-3225-4b9f-a59d-9992a0fcc6b7/national-trees-outside-woodland-map-version-2",
+      "request_url": "https://environment.data.gov.uk/geoservices/datasets/bcf02d42-7467-44f2-aa23-43819c9a3526/ogc/features/v1/collections/FR_TOW_V2_West_Midlands/items",
+      "params": {
+        "f": "json",
+        "bbox": "-1.8984939328610342,52.98334992147189,-1.8679597329528905,52.99315992006088",
+        "limit": 1000
+      },
+      "http_status": 200,
+      "features_acquired": 1023,
+      "pages": 2,
+      "clipped_features": 1004,
+      "numeric_format": "f=json; f=application/geo+json request initially returned 503"
+    },
+    "worldcover_sentinel1_and_annual_composites": "Official source index/listing requests return HTTP 503; no numerical assets acquired",
+    "finer_than_1m_lidar": "No such product advertised for crop in the 14 returned catalogue entries",
+    "hedgerows": "Not acquired: NCEA report says not yet published under OGL; CEH commercial-use permission not established"
+  },
+  "model_trained": false,
+  "production_world_changed": false,
+  "minecraft_client_tested": false
+}

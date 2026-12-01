@@ -1,0 +1,13 @@
+# Completed Gardens OS intake and route audit
+
+Resumed the initial four-page cache with a bounded maximum of 30 pages per layer (91 requests including capabilities). Default initial acquisition remains four pages. Existing cached pages are reused and TOID pagination checked. Actual new requests: 12. Result: complete paging within BNG envelope 407170,343130,407750,343405: 427 areas, 1,450 lines, 23 points. This is not complete park coverage or a validated final Gardens boundary.
+
+Added 27 areas and 1,050 lines compared with the previous cache. Structure preparation now uses 45 contributing building features, 562 obstructing-boundary features, 309 step line/area features and three fountain outlines, plus the previously inspected bridge. Counts represent source features, not distinct buildings/staircases/walls. Generic obstructing boundaries remain boundary markers; no unsupported wall heights or complete building volumes are generated.
+
+Updated export now rebuilds affected chunk heightmaps, as well as reopening placed blocks. Previous ground materials remain baseline defaults; no material work or new labels. Connected bridge extensions are reapplied using the existing DSM-supported approach plan and native headroom/connectivity checks.
+
+`tools.plan_gardens_route.plan` audits mapped paving connectivity in the completed acquisition envelope using the unchanged DTM and connected bridge. Found 28,988 reachable grid cells and a 698m maximum graph-distance route; neighbouring ground levels differ by at most one block. Found 70 candidate stair orientations and four two-direction low landing conflicts. Route remains unaccepted and is not placed: terrain rise alone is insufficient to prove stair construction or automatic walking, and native obstacles need further checks. No terrain flattening is used to conceal these conflicts.
+
+Ten acquisition/structure/bridge regressions pass, including resuming a cached four-page layer to a completed fifth page with one request. Private source cache and per-feature placement/route plans remain outside Git. Minecraft client testing and independent positioning verification remain outstanding.
+
+Completed structure export: 12259 native block checks; placed counts {'orange_wool': 291, 'light_gray_wool': 9045, 'stone_stairs': 135, 'white_wool': 2754, 'blue_wool': 34}. Final deliverable: `/workspace/shared/downloads/os-structures/Alton_Gardens_OS_Connected.mcworld`. Bridge recheck preserves 97-cell traversal and clears one diagnostic light-grey boundary marker from headroom; no measured structure removed. Original baseline remains unchanged.

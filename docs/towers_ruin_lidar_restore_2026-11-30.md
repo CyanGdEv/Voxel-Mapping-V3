@@ -1,0 +1,11 @@
+# Towers ruins: restore the measured layer
+
+User observed that the Towers ruins were missing from the latest previews. The ground-only baseline had not carried forward measured building-point geometry, while the building-shell generator correctly withheld inferred roofs near mapped ruins. Protection against fabricating roofs must not suppress measured masonry observations.
+
+Reused the original EA2022point cloud and current BNG grid/98m vertical offset. Scanned all10,537,336source records; selected mapped ruin way70684272 with a2m boundary tolerance.12,902valid returns,6,668unique ROI voxels;1,392voxels have provider class6 building observations. Four voxels also have vegetation returns and remain withheld.1,388non-mixed class6voxels above terrain were absent from the current world and restored as grey wool at their measured metre-voxel positions. No roof draping/extrusion, surface-gap filling or complete façade inference was performed.
+
+Every1,388added block/state verified from exported/re-extracted native database. All other records/previous solids preserved except required affected heightmaps. Source archive unchanged. Output `/workspace/shared/downloads/os-structures/Alton_Towers_Ruins_LiDAR_Restored.mcworld`,3,381,566bytes. Adjacent JSON contains source cloud/hash, selected footprint, per-voxel building-return count and exclusions.
+
+The OS integration planner now automatically includes the saved measured-ruin layer before inferred geometry when the layer exists and its terrain-payload hash matches. Ruin inference protections remain. Selector is a configurable feature ID; reconstruction algorithm is not park-specific. Existing LiDAR files reused, no new survey acquisition.
+
+Six ruin/roof regressions pass, including a miniature real LAS fixture proving mixed building/vegetation voxels and unclassified-only voxels are withheld and no roof is fabricated. Class6 remains a provider classification, not independent reviewed material ground truth. Sparse source gaps and unclassified masonry can still be missing; this is measured-layer restoration, not a complete reconstruction of the ruins. Current Bedrock wool slab compatibility and prior unresolved features remain unchanged; client testing is pending.

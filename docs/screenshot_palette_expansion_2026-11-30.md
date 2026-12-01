@@ -1,0 +1,9 @@
+# Additional user screenshot training
+
+Added the four new numbered screenshots to the provisional appearance classifier through `--extra-annotations`. Nine new assistant-selected interior patches retained after visual review; three ambiguous/vegetated trial crops removed. All exact crop rectangles and source hashes are retained privately. The new class1 marker near the edge of the third screenshot was not cropped because its small visible region is ambiguous; existing class1 examples remain in training. Pixel crops are provisional interpretations of sparse user numbers, not user-reviewed polygon masks.
+
+Executed final training:34 patches across14 screenshots;6,765 correlated pixel observations: class1red1600, class2brown1400, class3asphalt2400, class4stone1365. Lightness augmentation produces20,295 rows, not independent evidence. Model SHA256 acb1f3556619e5e2d4706f9a4917b5d73a4a62cdfd4d26a1f13da65d4bfb1e0d. Reused the same Lab/texture random-forest model and annotation exclusion pipeline. No production model promotion or geographical accuracy claim.
+
+Private experiment: `/workspace/evidence/screenshot-palette-training-2026-11-30/expanded-reviewed/` contains model.joblib, training-report.json and training-patches.png. Additional annotation manifest: parent `extra-annotations.json`. No screenshots/model binaries committed to Git. Five screenshot/intake regressions pass. No new georeferenced labels, world texture edits or geometry changes.
+
+Validation remains pending genuinely independent reviewed geographical regions; nearby or overlapping screenshots may share the same ground and source imagery and must not become separate train/validation evidence. Class4 has more coverage but these screenshots alone do not establish generalisation. Source imagery rights/date and sparse label uncertainty remain unresolved.

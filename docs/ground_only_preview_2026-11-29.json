@@ -1,0 +1,216 @@
+{
+  "schema": "ground-only-preview-receipt-v1",
+  "source_metadata": {
+    "schema": "ground-only-natural-preview-v1",
+    "shape": [
+      1088,
+      2048
+    ],
+    "crs": "EPSG:27700",
+    "grid_transform": [
+      1.0,
+      0.0,
+      406912.0,
+      0.0,
+      -1.0,
+      343984.0
+    ],
+    "vertical_offset_m": 98,
+    "preview_kind": "ground_only_natural_materials",
+    "model_inference": false,
+    "geometry_inference": true,
+    "production_repair": false,
+    "block_palette": [
+      "air",
+      "grass_block",
+      "dirt",
+      "coarse_dirt",
+      "mud",
+      "gravel",
+      "stone",
+      "stone_bricks",
+      "brick_block",
+      "gray_concrete",
+      "light_gray_concrete",
+      "smooth_stone",
+      "sand",
+      "water",
+      "oak_planks",
+      "cobblestone"
+    ],
+    "ground_profile": {
+      "base_y": -6,
+      "support_block": "stone",
+      "support_policy": "Artificial solid preview backing only; no measured geology, soil depth or lake-bed depth."
+    },
+    "payload_sha256": "da37c8d35c274d881565e747569d431e3cc54a13a3b95a98d650fff5c8a58044",
+    "source_hashes": {
+      "raw": "37b7aa8bfcdc297f6b0d4d0e807938b3fd591fbcd447b29e6296de3d94e99dff",
+      "dtm": "b9ba91a89a77b4b2a70bd47fd60155d3316988160fce451c453cc2e9d1afe9ee",
+      "osm": "10b3f5a12792c112ca2ba495a83b88ec7d3d7626d6011bbef6989b0ceaff4339",
+      "os_polygons": "99b96e486bae1acac2dc9d5ea7f9e8f3486cfa6c4abfe9a3f620423d858048b9",
+      "landcover": "510598f36ee3487820a6c36cbc1ea9d54525753af1c328fddada65801f38bd2b"
+    },
+    "terrain_cells": 2228224,
+    "ground_material_cells": {
+      "grass_block": 807004,
+      "coarse_dirt": 1185959,
+      "gravel": 1054,
+      "stone_bricks": 6072,
+      "brick_block": 1986,
+      "gray_concrete": 71798,
+      "smooth_stone": 105636,
+      "water": 47907,
+      "oak_planks": 599,
+      "cobblestone": 209
+    },
+    "provenance_cells": {
+      "0": 219551,
+      "1": 946466,
+      "2": 826472,
+      "3": 176942,
+      "4": 299,
+      "5": 5052,
+      "6": 5535,
+      "7": 47907
+    },
+    "mapped_path_features_rendered": 583,
+    "nominal_width_path_features": 565,
+    "water_features_rendered": 22,
+    "historical_water_features_superseded": 10,
+    "reviewed_ground_label_cells": 5535,
+    "new_accepted_labels_added": 0,
+    "water_cells": 47907,
+    "soil_depth_inferred": false,
+    "water_depth_inferred": false,
+    "spawn_xyz": [
+      2904,
+      84,
+      420
+    ],
+    "limitations": [
+      "Source-based visual styles, not a calibrated ground model or fine material ground truth.",
+      "Most path widths are nominal preview corridors; mapped areas and published widths retained.",
+      "Water is one block over artificial support, with DTM/shore-based level proxies; no bathymetry.",
+      "Grass/woodland-floor/bare-ground styles are contextual placeholders; ground under removed structures/canopy can be unknown.",
+      "No trees, buildings, ride geometry, markers or original world chunks are copied."
+    ]
+  },
+  "world_export": {
+    "schema": "native-ground-only-preview-v1",
+    "baseline_sha256": "56b7b858e8e41785bc0f9b39c582c5f0ddcd20b1d62a886100c5f57394edc54d",
+    "source_payload_sha256": "da37c8d35c274d881565e747569d431e3cc54a13a3b95a98d650fff5c8a58044",
+    "output_sha256": "1738531a83fd9d28635809e9918546cbb15ccd17fea1f03926cfce44e4686702",
+    "output_bytes": 1892870,
+    "original_records_preserved": 0,
+    "original_records_changed": 0,
+    "added_native_records": 77619,
+    "added_chunks": 8704,
+    "independently_reopened_block_checks": 20,
+    "surface_cells_per_view": {
+      "GROUND TERRAIN AND PATHS": 2228224
+    },
+    "platform_chunks_added": [],
+    "direction_markers_added": false,
+    "views": [
+      {
+        "title": "GROUND TERRAIN AND PATHS",
+        "role": "ground",
+        "height_role": "dtm_y",
+        "points": false,
+        "x_offset": 2304,
+        "z_offset": 0,
+        "source_shape": [
+          1088,
+          2048
+        ]
+      }
+    ],
+    "spawn_xyz": [
+      2904,
+      84,
+      420
+    ],
+    "model_inference": false,
+    "geometry_inference": true,
+    "semantic_review": false,
+    "production_repair": false,
+    "minecraft_client_tested": false,
+    "limitations": [
+      "Source-based visual styles, not a calibrated ground model or fine material ground truth.",
+      "Most path widths are nominal preview corridors; mapped areas and published widths retained.",
+      "Water is one block over artificial support, with DTM/shore-based level proxies; no bathymetry.",
+      "Grass/woodland-floor/bare-ground styles are contextual placeholders; ground under removed structures/canopy can be unknown.",
+      "No trees, buildings, ride geometry, markers or original world chunks are copied."
+    ],
+    "standalone": true,
+    "source_template_preserved": true,
+    "source_records_intentionally_omitted": 152956,
+    "ground_profile": {
+      "base_y": -6,
+      "support_block": "stone",
+      "support_policy": "Artificial solid preview backing only; no measured geology, soil depth or lake-bed depth."
+    },
+    "block_palette": [
+      "air",
+      "grass_block",
+      "dirt",
+      "coarse_dirt",
+      "mud",
+      "gravel",
+      "stone",
+      "stone_bricks",
+      "brick_block",
+      "gray_concrete",
+      "light_gray_concrete",
+      "smooth_stone",
+      "sand",
+      "water",
+      "oak_planks",
+      "cobblestone"
+    ],
+    "trees_buildings_rides_included": false
+  },
+  "complete_native_verification": {
+    "schema": "complete-native-source-verification-v1",
+    "all_surface_cells_checked": 2228224,
+    "all_raw_return_voxels_checked": 0,
+    "all_display_point_voxels_checked": 0,
+    "model_inference_preview": false,
+    "inferred_geometry_preview": true,
+    "semantic_review_preview": false,
+    "surface_return_voxel_overlaps": 0,
+    "artificial_marker_platform_blocks": 0,
+    "new_nonair_blocks": 169009685,
+    "expected_nonair_blocks": 169009685,
+    "ground_support_blocks_checked": 166781461,
+    "standalone_ground_only": true,
+    "source_chunks_checked": 8704,
+    "native_heightmap_columns_checked": 2228224,
+    "native_heightmaps_match_observed_tops": true,
+    "native_minimum_y": -64,
+    "height_encoding": "top_y_plus_1_minus_min_y",
+    "source_payload_sha256": "da37c8d35c274d881565e747569d431e3cc54a13a3b95a98d650fff5c8a58044",
+    "world_archive_sha256": "1738531a83fd9d28635809e9918546cbb15ccd17fea1f03926cfce44e4686702",
+    "native_block_count_matches": true,
+    "minecraft_client_tested": false
+  },
+  "terrain_validation": {
+    "terrain_cells": 2228224,
+    "water_height_changed_cells": 5268,
+    "terrain_block_height_delta_range": [
+      -1,
+      0
+    ],
+    "all_nonwater_heights_unchanged": true,
+    "all_geometry_changes_water_only": true,
+    "accepted_label_cells": 5535
+  },
+  "tests": {
+    "main_total": 118,
+    "main_skipped": 9,
+    "native_total": 45,
+    "native_skipped": 20,
+    "all_executed_pass": true
+  }
+}
