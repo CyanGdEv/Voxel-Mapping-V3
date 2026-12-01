@@ -79,7 +79,7 @@ def path_audit(packed,source):
 
 def run(park,source,output,fetch_os=False):
     if output.exists():raise ValueError("Fresh output required")
-    config={**PARKS[park],"geometry_source":"OS","building_material_styles":True,"forest_generation":{"enabled":True,"seed":7310}}
+    config={**PARKS[park],"geometry_source":"OS","building_material_styles":True,"forest_generation":{"enabled":True,"seed":7310,"renderer":"hybrid"}}
     bounds=config["bounds_bng"];source.mkdir(parents=True,exist_ok=True)
     if fetch_os:acquire_os(source/"os",bounds)
     inventory=verify_os(source/"os",bounds)
@@ -100,6 +100,9 @@ def run(park,source,output,fetch_os=False):
     output.mkdir(parents=True);output.chmod(0o700)
     packed=output/"packed";metadata=prepare(source,packed)
     audit=path_audit(packed,source)
+    forest=metadata.get("forest_generation",{})
+    if forest.get("algorithm")!="hybrid_measured_v1" or forest.get("hybrid_trees",0)<=0 or forest.get("hybrid_trees")!=forest.get("generated_trees") or min(forest.get(k,0) for k in ("log_blocks","fence_blocks","slab_blocks"))<=0:
+        raise ValueError("Required hybrid forest generation failed")
     ref=make_reference(output/"native-reference")
     result=export(packed,output/(park+"-os.mcworld"),output/"native",ref)
     report={"os_inventory":inventory,"paving_audit":audit,"archive_roundtrip_passed":result["archive_roundtrip_passed"],

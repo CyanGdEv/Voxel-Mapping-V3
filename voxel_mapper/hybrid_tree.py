@@ -9,8 +9,8 @@ import numpy as np
 from voxel_mapper.metric_forest import connected_to_root
 from voxel_mapper.crown_quality import shape_quality
 
-def generate(family,height,width,seed,*,allowed=None):
-    if family not in ("broadleaf","conifer") or not 6<=height<=32 or not 5<=width<=24:
+def generate(family,height,width,seed,*,allowed=None,apex=None,measured=False):
+    if family not in ("broadleaf","conifer") or not 6<=height<=(64 if measured else 32) or not (3 if measured else 5)<=width<=(65 if measured else 24):
         raise ValueError("Unsupported tree family or dimensions")
     rng=np.random.default_rng(seed);con=family=="conifer";H=height;R=(width-1)/2
     phase=float(rng.uniform(0,2*math.pi));lean=float(rng.uniform(.08,.22))*R
@@ -85,7 +85,7 @@ def generate(family,height,width,seed,*,allowed=None):
                 angle=phase+i*1.7+k*2*math.pi/3+float(rng.uniform(-.25,.25))
                 branch(y,angle,max(.8,radius*.72*float(rng.uniform(.8,1.1))),float(rng.uniform(-.25,.8)),
                     max(1.2,radius*.56),max(1.25,H*.105),max(1.2,radius*.52))
-        lobe((last[0],H-1,last[2]),max(.85,R*.24),max(1.2,H*.10),max(.85,R*.24))
+        lobe(apex if apex is not None else (last[0],H-1,last[2]),max(.85,R*.24),max(1.2,H*.10),max(.85,R*.24))
     else:
         # Spread branches from multiple heights into large asymmetric clusters.
         count=6+H//4
@@ -96,7 +96,7 @@ def generate(family,height,width,seed,*,allowed=None):
             branch(y,angle,radius,H*float(rng.uniform(.13,.22)),max(1.45,R*float(rng.uniform(.37,.53))),
                    max(1.45,H*float(rng.uniform(.12,.19))),max(1.45,R*float(rng.uniform(.37,.53))))
         # A rounded top mass attached to the highest main leader.
-        lobe((last[0],H-2,last[2]),max(1.4,R*.43),max(1.7,H*.18),max(1.4,R*.42))
+        lobe(apex if apex is not None else (last[0],H-2,last[2]),max(1.4,R*.43),max(1.7,H*.18),max(1.4,R*.42))
     # Sample rounded cluster envelopes, not a heightmap shell. Coherent noise
     # roughens outer leaf surfaces; overlapping clusters merge naturally.
     result=dict(wood)
@@ -118,7 +118,7 @@ def generate(family,height,width,seed,*,allowed=None):
     height_actual=max(y for x,y,z in result)+1
     q=shape_quality(result,(0,0,0),height_actual)
     counts=Counter(result.values())
-    stats={"status":"generated" if q["plausible"] and height_actual==H else "withheld_shape_or_height",
+    stats={"status":"generated" if q["plausible"] and (height_actual==H or (measured and height_actual==H-1)) else "withheld_shape_or_height",
         "family":family,"height_requested":H,"width_requested":width,"height_actual":height_actual,
         "width_actual":max(max(p[0] for p in result)-min(p[0] for p in result)+1,max(p[2] for p in result)-min(p[2] for p in result)+1),
         "seed":seed,"branch_cluster_anchors":len(anchors),"log_blocks":sum(n for b,n in counts.items() if "_log" in b),

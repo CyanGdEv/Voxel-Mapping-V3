@@ -230,7 +230,7 @@ def fit_tree(target,zone,ground_y,surface_local,*,species='oak',seed=7310,blocke
         "branch_nodes":limbs,"species_archetype":archetype,"style":"canopy_first_v4","shape_quality":appearance,"footprint_quality":quality,"seed":seed,
         "stem_verified":False,"species_verified":False,"branches_measured":False}
 
-def integrate(a,terrain,surface,*,vertical_offset,block_ids,max_trees=None,seed=7310,protected_mask=None,observed_bottom=None):
+def integrate(a,terrain,surface,*,vertical_offset,block_ids,max_trees=None,seed=7310,protected_mask=None,observed_bottom=None,renderer="canopy_first_v4"):
     # Reconstruct the eligible observed mask even when replacing a previous
     # packed forest: persist it explicitly instead of using the consumed shell.
     observed=a.get("forest_observed_mask",a["canopy_y"]!=-32768).copy()
@@ -240,12 +240,17 @@ def integrate(a,terrain,surface,*,vertical_offset,block_ids,max_trees=None,seed=
     blocked=(a["roof_y"]!=-32768)|(a["wall_top"]!=-32768)|(a["boundary_top"]!=-32768)|(a["surface_classes"]==5)
     paths=np.isin(a["surface_classes"],[3,4])
     if protected_mask is not None:blocked|=protected_mask
+    if renderer=="hybrid":
+        from voxel_mapper.hybrid_measured import fit_measured
+        fitter=fit_measured
+    elif renderer=="canopy_first_v4":fitter=fit_tree
+    else:raise ValueError("Unknown forest renderer")
     blocks={};rows=[];selected=np.zeros(observed.shape,bool)
     for t in targets[:max_trees]:
         box=boxes[t["zone_id"]-1];oz,ox=box[0].start,box[1].start
         zone=zones[box]==t["zone_id"];local={**t,"x":t["x"]-ox,"z":t["z"]-oz}
         identity=f"{seed}:{t['x']}:{t['z']}";tree_seed=int.from_bytes(hashlib.blake2s(identity.encode(),digest_size=4).digest(),"little")
-        tree,report=fit_tree(local,zone,a["ground_y"][box],surface[box]-vertical_offset,seed=tree_seed,blocked=blocked[box],headroom=paths[box],observed_bottom=observed_bottom[box] if observed_bottom is not None else None)
+        tree,report=fitter(local,zone,a["ground_y"][box],surface[box]-vertical_offset,seed=tree_seed,blocked=blocked[box],headroom=paths[box],observed_bottom=observed_bottom[box] if observed_bottom is not None else None)
         if "origin_xyz" in report:
             report["origin_xyz"][0]+=ox;report["origin_xyz"][2]+=oz
         rows.append({**t,**report})
@@ -258,7 +263,7 @@ def integrate(a,terrain,surface,*,vertical_offset,block_ids,max_trees=None,seed=
     attempted=np.isin(zones,[t["zone_id"] for t in targets[:max_trees]]) & observed
     a["canopy_y"][attempted]=-32768;a["trunk_top"][attempted]=-32768
     from voxel_mapper.canopy_recovery import recover
-    recovery=recover(blocks,attempted,a["ground_y"],surface-vertical_offset,blocked,paths,seed=seed)
+    recovery=recover(blocks,attempted,a["ground_y"],surface-vertical_offset,blocked,paths,seed=seed,max_distance=3 if renderer=="hybrid" else 6,max_depth=3 if renderer=="hybrid" else 4)
     h,w=observed.shape;cw=w//16
     xyz=np.array(list(blocks),np.int32).reshape(-1,3)
     ids=np.array([block_ids[blocks[tuple(p)]] for p in xyz],np.uint16)
@@ -271,9 +276,10 @@ def integrate(a,terrain,surface,*,vertical_offset,block_ids,max_trees=None,seed=
     known=observed&np.isfinite(surface)
     top[known]=np.rint(surface[known]-vertical_offset).astype(np.int32)
     audit=coverage_audit(observed,a["ground_y"],top,a["forest_xyz"],a["forest_block"],[v for k,v in block_ids.items() if k.endswith("_leaves")],paths)
-    return {"algorithm":"canopy_first_lobed_quality_v4","units":"1 Minecraft block = 1 metre",
-            "canopy_coverage_audit":audit,"connected_crown_recovery":recovery,"tree_style":{"active_style":"canopy_first_v4"},"detected_canopy_targets":len(targets),"attempted_targets":len(rows),
-            "generated_trees":len(achieved),"forest_blocks":len(xyz),"tree_limit":max_trees,"targets":rows,
+    return {"algorithm":"hybrid_measured_v1" if renderer=="hybrid" else "canopy_first_lobed_quality_v4","units":"1 Minecraft block = 1 metre",
+            "canopy_coverage_audit":audit,"connected_crown_recovery":recovery,"tree_style":{"active_style":"hybrid_measured_v1" if renderer=="hybrid" else "canopy_first_v4"},"detected_canopy_targets":len(targets),"attempted_targets":len(rows),
+            "generated_trees":len(achieved),"hybrid_trees":sum(r.get("style")=="hybrid_measured_v1" for r in achieved),"forest_blocks":len(xyz),
+            "log_blocks":sum("_log" in b for b in blocks.values()),"fence_blocks":sum(b.endswith("_fence") for b in blocks.values()),"slab_blocks":sum(b.endswith("_slab") for b in blocks.values()),"tree_limit":max_trees,"targets":rows,
             "observed_canopy_columns":int(observed.sum()),"attempted_canopy_columns":int(attempted.sum()),
             "accepted_zone_columns":int(selected.sum()),"generated_leaf_columns":audit["rendered_observed_columns"],
             "withheld_attempted_zone_columns":int((attempted&~selected).sum()),
@@ -281,4 +287,4 @@ def integrate(a,terrain,surface,*,vertical_offset,block_ids,max_trees=None,seed=
             "leaf_blocks":sum(b.endswith("_leaves") for b in blocks.values()),"wood_blocks":sum(not b.endswith("_leaves") for b in blocks.values()),
             "mean_crown_coverage":float(np.mean([r["crown_coverage"] for r in achieved])) if achieved else 0.,
             "maximum_observed_top_difference_m":max([abs(r["observed_peak_top_difference_m"]) for r in achieved] or [0.]),
-            "limitations":["Crown segmentation and stems inferred from DSM/DTM and vegetation mask, not surveyed individual trees.","Foliage depth, wood and palette are procedural; no real species identification.","Missing columns may be recovered from connected rooted crowns within six metres; unconnected or conflicting returns remain withheld.","Protected structures/water/bridges and two blocks of path headroom enforced."]}
+            "limitations":["Crown segmentation and stems inferred from DSM/DTM and vegetation mask, not surveyed individual trees.","Foliage depth, wood and palette are procedural; no real species identification.","Missing columns may be recovered from connected rooted crowns within a bounded distance; unconnected or conflicting returns remain withheld.","Protected structures/water/bridges and two blocks of path headroom enforced."]}
