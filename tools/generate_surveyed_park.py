@@ -14,7 +14,24 @@ NAMES=['air','stone','grass_block','dirt','coarse_dirt','dirt_with_roots','water
 for recipe in RECIPES.values():
     for name,weight in recipe:
         if name not in NAMES:NAMES.append(name)
+for bark in ('oak','birch','spruce','dark_oak'):
+    for name in [bark+'_log',bark+'_log_x',bark+'_log_z',bark+'_leaves',bark+'_slab']:
+        if name not in NAMES:NAMES.append(name)
+for name in ('oak_fence','spruce_fence'):
+    if name not in NAMES:NAMES.append(name)
 ID={n:i for i,n in enumerate(NAMES)}
+
+
+def native_block_spec(name):
+    states={}
+    if '_log_' in name and name[-1] in 'xyz':states={'pillar_axis':name[-1]};name=name[:-2]
+    elif name.endswith('_log'):states={'pillar_axis':'y'}
+    if name.endswith('_slab'):states={'minecraft:vertical_half':'bottom'}
+    if name.endswith('_leaves'):states={'persistent_bit':1,'update_bit':0}
+    if name=='water':states={'liquid_depth':0}
+    if name=='brown_mushroom_block':states={'huge_mushroom_bits':14}
+    return 'minecraft:'+name,states
+
 
 def is_bridge_feature(properties):
     return 'bridge' in str(properties.get('DescriptiveTerm','')).lower()
@@ -127,8 +144,17 @@ def prepare(source,output):
     # Spawn on a mapped path near the park centre, with clear headroom.
     z,x=np.where(paths&~buildings&~water&(wall==-32768)&(canopy==-32768));i=np.argmin((x-850)**2+(z-750)**2);sx,sz=int(x[i]),int(z[i]);spawn=[sx,int(ground[sz,sx])+3,sz]
     arrays={'ground_y':ground,'ground_material':material,'surface_classes':classes,'roof_y':roof,'roof_half':half,'wall_top':wall,'seam_low':seam,'boundary_top':boundary,'step_slabs':step_slabs,'canopy_y':canopy,'trunk_top':trunks,'lowcover':cover}
+    forest_settings=config.get('forest_generation',{'enabled':True});forest_report=None
+    if forest_settings.get('enabled',True):
+        from voxel_mapper.metric_forest import integrate
+        protected=np.zeros((h,w),bool)
+        for f in areas:
+            if is_bridge_feature(f['properties']):
+                bz,bx=cells(shape(f['geometry']),True);protected[bz,bx]=True
+        forest_report=integrate(arrays,terrain,surface,vertical_offset=offset,block_ids=ID,max_trees=forest_settings.get('max_trees'),seed=forest_settings.get('seed',7310),protected_mask=protected)
     output.mkdir(parents=True,exist_ok=True);np.savez_compressed(output/'park.npz',**arrays)
-    metadata={'park':config['park'],'shape':[h,w],'crs':str(crs),'grid_transform':list(tf)[:6],'bounds_bng':config['bounds_bng'],'vertical_offset_m':offset,'native_palette':NAMES,'ground_base_y':int(ground.min())-12,'spawn_xyz':spawn,'payload_sha256':sha(output/'park.npz'),'source_hashes':{str(p):sha(p) for p in [source/'ea-dtm.tif',source/'ea-dsm.tif',*paths_by_role.values()]},'building_features':building_rows,'area_features':rows,'counts':{'terrain_cells':h*w,'path_and_paving_cells':int(paths.sum()),'water_cells':int(water.sum()),'roof_cells':int((roof!=-32768).sum()),'wall_columns':int((wall!=-32768).sum()),'boundary_columns':int((boundary!=-32768).sum()),'canopy_columns':int(canopy_mask.sum()),'procedural_trunks':int(maxima.sum()),'step_slab_cells':int(step_slabs.sum())},'model_inference':False,'geometry_inference':True,'limitations':['Reuses deterministic surveyed reconstruction rules and user palettes, not a newly trained model.','Roof/wall skins and OS class materials are inferred; OS polygons remain authoritative.','EA composite DSM/DTM have differing historical observation dates; recent attractions may be absent.','DSM vegetation shells and procedural trunks are not measured individual-tree reconstructions or raw point-cloud meshes.','OS generic obstructing boundaries are pattern height proxies, not verified fences.','Ponds retain DTM surface and no new depth; no engineered bridge decks or ride geometry fabricated.','Solid support beneath terrain is artificial backing, not measured geology.','Step slabs improve one-metre path rises; steeper jumps are not certified walkable.'],'minecraft_client_tested':False}
+    metadata={'park':config['park'],'shape':[h,w],'crs':str(crs),'grid_transform':list(tf)[:6],'bounds_bng':config['bounds_bng'],'vertical_offset_m':offset,'native_palette':NAMES,'ground_base_y':int(ground.min())-12,'spawn_xyz':spawn,'payload_sha256':sha(output/'park.npz'),'source_hashes':{str(p):sha(p) for p in [source/'ea-dtm.tif',source/'ea-dsm.tif',*paths_by_role.values()]},'building_features':building_rows,'area_features':rows,'counts':{'terrain_cells':h*w,'path_and_paving_cells':int(paths.sum()),'water_cells':int(water.sum()),'roof_cells':int((roof!=-32768).sum()),'wall_columns':int((wall!=-32768).sum()),'boundary_columns':int((boundary!=-32768).sum()),'canopy_columns':int((arrays['canopy_y']!=-32768).sum()),'procedural_trunks':int((arrays['trunk_top']!=-32768).sum()),'step_slab_cells':int(step_slabs.sum())},'model_inference':False,'geometry_inference':True,'limitations':['Reuses deterministic surveyed reconstruction rules and user palettes, not a newly trained model.','Roof/wall skins and OS class materials are inferred; OS polygons remain authoritative.','EA composite DSM/DTM have differing historical observation dates; recent attractions may be absent.','DSM vegetation shells and procedural trunks are not measured individual-tree reconstructions or raw point-cloud meshes.','OS generic obstructing boundaries are pattern height proxies, not verified fences.','Ponds retain DTM surface and no new depth; no engineered bridge decks or ride geometry fabricated.','Solid support beneath terrain is artificial backing, not measured geology.','Step slabs improve one-metre path rises; steeper jumps are not certified walkable.'],'minecraft_client_tested':False}
+    if forest_report is not None:metadata['forest_generation']=forest_report
     metadata['geometry_source']='OpenStreetMap'if public_mapping else'OS MasterMap Topography'
     if public_mapping:
         metadata['mapping_acquisition']=report
@@ -141,7 +167,11 @@ def chunk_volume(a,cx,cz,base):
     """Compose ground, structures, then vegetation; roofs have final structural priority."""
     from voxel_mapper.retaining_walls import wall_block
     sl=(slice(cz*16,cz*16+16),slice(cx*16,cx*16+16));g=a['ground_y'][sl].T;roof=a['roof_y'][sl].T;wall=a['wall_top'][sl].T;bound=a['boundary_top'][sl].T;canopy=a['canopy_y'][sl].T;trunk=a['trunk_top'][sl].T
-    maximum=int(max(g.max()+2,roof.max(),wall.max(),bound.max(),canopy.max()));top=(maximum//16+1)*16;start=(base//16)*16;y=np.arange(start,top)[None,:,None];v=np.zeros((16,top-start,16),np.uint16)
+    maximum=int(max(g.max()+2,roof.max(),wall.max(),bound.max(),canopy.max()));
+    if 'forest_chunk_offsets'in a:
+        index=cz*(a['ground_y'].shape[1]//16)+cx;lo,hi=a['forest_chunk_offsets'][index:index+2]
+        if hi>lo:maximum=max(maximum,int(a['forest_xyz'][lo:hi,1].max()))
+    top=(maximum//16+1)*16;start=(base//16)*16;y=np.arange(start,top)[None,:,None];v=np.zeros((16,top-start,16),np.uint16)
     v[(y>=base)&(y<=g[:,None,:])]=ID['stone']
     x,z=np.indices((16,16));v[x,g-start,z]=a['ground_material'][sl].T
     v[(y>g[:,None,:])&(y<wall[:,None,:])]=ID['gray_wool']
@@ -155,6 +185,12 @@ def chunk_volume(a,cx,cz,base):
         hi=int(canopy[lx,lz]);lo=max(int(g[lx,lz])+3,hi-2)
         # Never remove an existing structural/path voxel.
         section=v[lx,lo-start:hi-start+1,lz];section[section==0]=ID['oak_leaves']
+    # Metric trees only replace empty/legacy vegetation voxels; roofs remain last.
+    if 'forest_chunk_offsets'in a:
+        index=cz*(a['ground_y'].shape[1]//16)+cx;lo,hi=a['forest_chunk_offsets'][index:index+2]
+        for (x,yy,z),code in zip(a['forest_xyz'][lo:hi],a['forest_block'][lo:hi]):
+            local=(int(x)%16,int(yy)-start,int(z)%16)
+            if 0<=local[1]<v.shape[1] and v[local] in (0,ID['oak_log'],ID['oak_leaves'],ID['short_grass'],ID['fern']):v[local]=code
     # Roofs and joints are last: vegetation cannot overwrite their geometry.
     seam=a['seam_low'][sl].T
     for lx,lz in zip(*np.where(roof!=-32768)):
@@ -180,8 +216,8 @@ def export(packed,output,work,template_native):
     (work/'levelname.txt').write_text(meta['park']+' - Surveyed V3 - White Roofs')
     palette=[]
     for name in NAMES:
-        states={'minecraft:vertical_half':StringTag('bottom')} if name in ('white_wool_slab','normal_stone_slab') else {'persistent_bit':ByteTag(1),'update_bit':ByteTag(0)} if name=='oak_leaves' else {'pillar_axis':StringTag('y')} if name=='oak_log' else {'liquid_depth':IntTag(0)} if name=='water' else {'huge_mushroom_bits':IntTag(14)} if name=='brown_mushroom_block' else {}
-        palette.append(NamedTag(CompoundTag({'name':StringTag('minecraft:'+name),'states':CompoundTag(states),'version':IntTag(version)})))
+        native_name,raw_states=native_block_spec(name);states={k:StringTag(v)if isinstance(v,str)else ByteTag(v)if k.endswith('_bit')else IntTag(v)for k,v in raw_states.items()}
+        palette.append(NamedTag(CompoundTag({'name':StringTag(native_name),'states':CompoundTag(states),'version':IntTag(version)})))
     db=leveldb.LevelDB(str(work/'db'),create_if_missing=False);written=0
     try:
         for cz in range(h//16):
@@ -214,8 +250,9 @@ def export(packed,output,work,template_native):
                     continue
                 values,pal,tail=codec._load_palette_blocks(records[key][3:]);mapping_ids=[]
                 for entry in pal:
-                    name=entry.compound['name'].py_str.split(':')[1];mapping_ids.append(ID[name]);expected_tag=palette[ID[name]].compound
-                    if entry.compound!=expected_tag:raise ValueError('Native block states differ')
+                    matches=[i for i,p in enumerate(palette)if entry.compound==p.compound]
+                    if len(matches)!=1:raise ValueError('Native block name/states differ or ambiguous alias')
+                    mapping_ids.append(matches[0])
                 actual=np.asarray(mapping_ids)[values]
                 if not np.array_equal(actual,expected):raise ValueError('Full native voxel readback differs')
                 checked+=expected.size;roof_count+=int(np.count_nonzero(np.isin(expected,[ID['white_wool'],ID['white_wool_slab']])));wall_count+=int(np.count_nonzero(expected==ID['gray_wool']))
