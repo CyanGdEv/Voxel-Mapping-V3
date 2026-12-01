@@ -11,6 +11,7 @@ def select_scene(cloud,dtm,receipt,bounds,*,max_points=250000,max_scan=15000000)
     cloud_hash=sha(cloud)
     if cloud_hash!=receipt["classified_cloud"]["sha256"] or receipt["horizontal_crs"]!="EPSG:27700" or receipt["vertical_datum"]!="ODN":
         raise ValueError("Original cropped survey identity required")
+    if receipt.get("dtm_sha256") and sha(dtm)!=receipt["dtm_sha256"]:raise ValueError("DTM identity mismatch")
     if not receipt.get("survey",{}).get("survey_start"):raise ValueError("Dated survey required")
     x0,y0,x1,y1=bounds
     if not x0<x1 or not y0<y1 or (x1-x0)*(y1-y0)>100000:raise ValueError("Bounded review crop required")
