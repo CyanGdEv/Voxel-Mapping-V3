@@ -16,6 +16,9 @@ for recipe in RECIPES.values():
         if name not in NAMES:NAMES.append(name)
 ID={n:i for i,n in enumerate(NAMES)}
 
+def is_bridge_feature(properties):
+    return 'bridge' in str(properties.get('DescriptiveTerm','')).lower()
+
 def quantized_roof(levels):
     rounded=np.rint(np.asarray(levels)*2)/2
     half=rounded%1!=0
@@ -52,6 +55,8 @@ def prepare(source,output):
         z,x=cells(g)
         if not len(x):continue
         group=str(p.get('DescriptiveGroup'));term=str(p.get('DescriptiveTerm'));made=p.get('Make');row={'TOID':p['TOID'],'cells':len(x),'class':group,'term':term,'status':'context_only'}
+        if is_bridge_feature(p):
+            row['status']='bridge_requires_layered_deck_and_approach_solution';rows.append(row);continue
         if 'Building' in group:buildings[z,x]=True;material[z,x]=ID['stone'];row['status']='building_footprint'
         elif 'Inland Water' in group:
             water[z,x]=True;material[z,x]=ID['water'];classes[z,x]=5;row['status']='water_DTM_surface_no_depth_inference'
@@ -70,7 +75,7 @@ def prepare(source,output):
     building_rows=[]
     for f in areas:
         p=f['properties'];g=shape(f['geometry'])
-        if 'Building' not in str(p.get('DescriptiveGroup')) or not g.is_valid or g.is_empty:continue
+        if is_bridge_feature(p) or 'Building' not in str(p.get('DescriptiveGroup')) or not g.is_valid or g.is_empty:continue
         z,x=cells(g)
         if not len(x):continue
         eaves=p.get('AbsH2');maximum=p.get('AbsHMax');base=p.get('AbsHMin');valid=np.isfinite(surface[z,x])&(surface[z,x]-terrain[z,x]>=2)&(surface[z,x]-terrain[z,x]<=50)
