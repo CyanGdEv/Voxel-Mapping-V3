@@ -396,5 +396,7 @@
   "current_training_sample_sha256": "291e4c82dbc339ddb94f1cb06e2b1f1a225964eab69cac42f87d91a7bf413dab",
   "base_material_model_sha256": "15008f6219bb99aaeeeae48a3e34c86f5be5060a489fa380d62b647ceb81de89",
   "active_reviewed_brick_points": 8,
-  "active_reviewed_sample_manifest_sha256": "103868953afbaef2890a273b8721953459a4d69dc043a51a3a1c2f03316afe4b"
+  "active_reviewed_sample_manifest_sha256": "103868953afbaef2890a273b8721953459a4d69dc043a51a3a1c2f03316afe4b",
+  "painting_trial_review_manifest_sha256": "95551dae475683b35f5616dc7b86bd00a4f35b92ea6b1c8bcf6a6ff7eec37818",
+  "painting_trial_confirmed_brick_points": 16
 }
