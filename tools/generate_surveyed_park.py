@@ -19,6 +19,7 @@ for bark in ('oak','birch','spruce','dark_oak'):
         if name not in NAMES:NAMES.append(name)
 for name in ('oak_fence','spruce_fence'):
     if name not in NAMES:NAMES.append(name)
+if 'glowstone' not in NAMES:NAMES.append('glowstone')
 ID={n:i for i,n in enumerate(NAMES)}
 
 
@@ -171,6 +172,9 @@ def chunk_volume(a,cx,cz,base):
     if 'forest_chunk_offsets'in a:
         index=cz*(a['ground_y'].shape[1]//16)+cx;lo,hi=a['forest_chunk_offsets'][index:index+2]
         if hi>lo:maximum=max(maximum,int(a['forest_xyz'][lo:hi,1].max()))
+    if 'detail_chunk_offsets' in a:
+        index=cz*(a['ground_y'].shape[1]//16)+cx;dlo,dhi=a['detail_chunk_offsets'][index:index+2]
+        if dhi>dlo:maximum=max(maximum,int(a['detail_xyz'][dlo:dhi,1].max()))
     top=(maximum//16+1)*16;start=(base//16)*16;y=np.arange(start,top)[None,:,None];v=np.zeros((16,top-start,16),np.uint16)
     v[(y>=base)&(y<=g[:,None,:])]=ID['stone']
     x,z=np.indices((16,16));v[x,g-start,z]=a['ground_material'][sl].T
@@ -195,6 +199,11 @@ def chunk_volume(a,cx,cz,base):
     seam=a['seam_low'][sl].T
     for lx,lz in zip(*np.where(roof!=-32768)):
         yy=int(roof[lx,lz]);low=int(seam[lx,lz]);v[lx,low-start:yy-start,lz]=ID['white_wool'];v[lx,yy-start,lz]=ID['white_wool_slab'] if a['roof_half'][sl].T[lx,lz] else ID['white_wool']
+    if 'detail_chunk_offsets' in a:
+        for (xx,yy,zz),code in zip(a['detail_xyz'][dlo:dhi],a['detail_block'][dlo:dhi]):
+            local=(int(xx)%16,int(yy)-start,int(zz)%16)
+            if not 0<=local[1]<v.shape[1] or v[local]!=0:raise ValueError('Environment detail collides with composed baseline')
+            v[local]=code
     return v,start
 
 
