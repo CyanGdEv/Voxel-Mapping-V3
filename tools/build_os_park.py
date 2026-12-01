@@ -114,5 +114,13 @@ if __name__=="__main__":
     p.add_argument("--authorised-private-use",action="store_true",help="Confirm OS data use and derived export are authorised under account terms")
     a=p.parse_args()
     if not a.authorised_private_use:p.error("Authorised private OS use must be confirmed")
-    if os.environ.get("GITHUB_ACTIONS")=="true":p.error("Premium geometry must not be exported through the public repository")
+    if os.environ.get("GITHUB_ACTIONS")=="true":
+        # The workflow independently gates private repositories and explicit
+        # licence/quota confirmation. Do not enable export on public runners.
+        try:
+            event=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+            private=event["repository"]["private"] is True
+        except (OSError,KeyError,TypeError,ValueError):
+            private=False
+        if not private:p.error("Premium export requires an authorised private repository")
     print(json.dumps(run(a.park,a.source,a.output,a.fetch_os),indent=2))
