@@ -34,6 +34,7 @@ def prepare(reviews,os_areas,packed,native,output,*,navigation=()):
     from scipy.spatial import cKDTree
     from voxel_mapper.material_training_policy import active_policy
     review=json.loads(reviews.read_text());policy=active_policy()
+    if policy.get('brick_polygon_trial_superseded'):raise ValueError('Broad brick polygon trial superseded by explicit Gardens/lakeside weathered-asphalt area corrections')
     if sha(reviews)!=policy.get('painting_trial_review_manifest_sha256',policy.get('active_reviewed_sample_manifest_sha256')):raise ValueError('Latest explicit user review required')
     if any(r.get('reviewer')!='user' or r.get('accepted_training_label') is not True or r['reviewed_appearance']!='brick' for r in review['reviews']):raise ValueError('Only confirmed brick samples may seed this trial')
     meta=json.loads((packed/'sources.json').read_text());a=np.load(packed/'sources.npz');ground=a['dtm_y'];tf=Affine(*meta['grid_transform']);h,w=meta['shape'];reader=NativeBlocks(native);byid={}

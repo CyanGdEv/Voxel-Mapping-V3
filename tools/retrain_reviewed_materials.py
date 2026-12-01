@@ -14,7 +14,16 @@ def verified_reviews(manifest,payload,policy):
     if arrays['features'].shape!=(n,5) or not np.isfinite(arrays['features']).all():raise ValueError('Finite five-feature review vectors required')
     if len(arrays['features'])!=n or len(arrays['labels'])!=n or n!=entry['accepted_sample_points']:raise ValueError('Review sample counts differ')
     if {r['card_id'] for r in rows}!=set(entry['card_ids']):raise ValueError('Review card IDs differ')
+    overrides=policy.get('explicit_material_area_overrides')
+    correction=None
+    if overrides:
+        correction_path=Path(overrides['config'])
+        if sha(correction_path)!=overrides['sha256']:raise ValueError('Area correction provenance mismatch')
+        correction=json.loads(correction_path.read_text())
     for i,r in enumerate(rows):
+        if correction:
+            west,south,east,north=correction['gardens_envelope_bng'];e=float(r.get('easting_sample',r['easting_cell']));n=float(r.get('northing_sample',r['northing_cell']))
+            if r.get('TOID')in correction['weathered_route_toids'] or west<=e<=east and south<=n<=north:raise ValueError('Brick point superseded by explicit weathered-asphalt area correction; reconcile reviews before retraining')
         if r.get('reviewer')!='user' or r.get('accepted_training_label') is not True or r['reviewed_appearance']!='brick':raise ValueError('Only explicitly accepted brick point reviews supported')
         if arrays['labels'][i]!=1 or arrays['easting'][i]!=r['easting_cell'] or arrays['northing'][i]!=r['northing_cell']:raise ValueError('Review point identity differs')
     return review,arrays
