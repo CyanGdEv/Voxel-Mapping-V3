@@ -150,7 +150,17 @@ def prepare(source,output):
     step_slabs=paths&rise&~buildings&~water&(wall==-32768)&(boundary==-32768)
     # DSM foliage shells follow observed canopy heights, with ground/structures
     # created first. Trunk positions/species are procedural, not surveyed trees.
-    canopy=np.full((h,w),-32768,np.int16);canopy_mask=woods&~binary_dilation(buildings,iterations=1)&~water&(surface-terrain>=3)&np.isfinite(surface);canopy[canopy_mask]=height_indices(surface,offset)[canopy_mask]
+    from voxel_mapper.canopy_evidence import canopy_extent
+    # Do not erode crowns just because a path crosses the mapped woodland.
+    # Bridge footprints are excluded before attempting contextual extension.
+    canopy_protected=buildings|water|(boundary!=-32768)|(wall!=-32768)
+    for f in areas:
+        if is_bridge_feature(f['properties']):
+            g=shape(f['geometry'])
+            if g.is_valid and not g.is_empty:
+                bz,bx=cells(g,True);canopy_protected[bz,bx]=True
+    canopy_mask,overhang_candidates=canopy_extent(woods,terrain,surface,paths,canopy_protected,max_overhang=4)
+    canopy=np.full((h,w),-32768,np.int16);canopy[canopy_mask]=height_indices(surface,offset)[canopy_mask]
     trunks=np.full((h,w),-32768,np.int16);maxima=canopy_mask&(surface==maximum_filter(np.where(canopy_mask,surface,-1000),size=7))&~binary_dilation(paths,iterations=1)&(rng<70);trunks[maxima]=canopy[maxima]-2
     lowcover=~paths&~buildings&~water&(boundary==-32768)&(rng<5);cover=np.where(lowcover,np.where(woods,ID['fern'],ID['short_grass']),0).astype(np.uint8)
     # Spawn on a mapped path near the park centre, with clear headroom.
@@ -171,7 +181,9 @@ def prepare(source,output):
         forest_report=integrate(arrays,terrain,surface,vertical_offset=offset,block_ids=ID,max_trees=forest_settings.get('max_trees'),seed=forest_settings.get('seed',7310),protected_mask=protected)
     output.mkdir(parents=True,exist_ok=True);np.savez_compressed(output/'park.npz',**arrays)
     metadata={'park':config['park'],'shape':[h,w],'crs':str(crs),'grid_transform':list(tf)[:6],'bounds_bng':config['bounds_bng'],'vertical_offset_m':offset,'native_palette':NAMES,'ground_base_y':int(ground.min())-12,'spawn_xyz':spawn,'payload_sha256':sha(output/'park.npz'),'source_hashes':{str(p):sha(p) for p in [source/'ea-dtm.tif',source/'ea-dsm.tif',*paths_by_role.values()]},'building_features':building_rows,'area_features':rows,'counts':{'terrain_cells':h*w,'path_and_paving_cells':int(paths.sum()),'water_cells':int(water.sum()),'roof_cells':int((roof!=-32768).sum()),'wall_columns':int((wall!=-32768).sum()),'boundary_columns':int((boundary!=-32768).sum()),'canopy_columns':int((arrays['canopy_y']!=-32768).sum()),'procedural_trunks':int((arrays['trunk_top']!=-32768).sum()),'step_slab_cells':int(step_slabs.sum())},'model_inference':False,'geometry_inference':True,'limitations':['Reuses deterministic surveyed reconstruction rules and user palettes, not a newly trained model.','Roof/wall skins and OS class materials are inferred; OS polygons remain authoritative.','EA composite DSM/DTM have differing historical observation dates; recent attractions may be absent.','DSM vegetation shells and procedural trunks are not measured individual-tree reconstructions or raw point-cloud meshes.','OS generic obstructing boundaries are pattern height proxies, not verified fences.','Ponds retain DTM surface and no new depth; no engineered bridge decks or ride geometry fabricated.','Solid support beneath terrain is artificial backing, not measured geology.','Step slabs improve one-metre path rises; steeper jumps are not certified walkable.'],'minecraft_client_tested':False}
-    if forest_report is not None:metadata['forest_generation']=forest_report
+    if forest_report is not None:
+        metadata['forest_generation']=forest_report
+        metadata['canopy_context']={'mapped_woodland_columns':int((canopy_mask&~overhang_candidates).sum()),'contextual_DSM_path_overhang_columns':int(overhang_candidates.sum()),'overhang_semantic_identity_verified':False,'maximum_context_distance_m':4}
     if style_report is not None:metadata['building_material_styles']=style_report
     metadata['geometry_source']='OpenStreetMap'if public_mapping else'OS MasterMap Topography'
     if public_mapping:

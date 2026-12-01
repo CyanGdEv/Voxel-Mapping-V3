@@ -224,8 +224,13 @@ def integrate(a,terrain,surface,*,vertical_offset,block_ids,max_trees=None,seed=
     order=np.argsort(chunk,kind="stable");counts=np.bincount(chunk,minlength=(h//16)*cw)
     a["forest_xyz"]=xyz[order];a["forest_block"]=ids[order];a["forest_chunk_offsets"]=np.r_[0,np.cumsum(counts)].astype(np.int64)
     achieved=[r for r in rows if r["status"]=="procedural_tree_in_observed_envelope"]
+    from voxel_mapper.canopy_evidence import coverage_audit
+    top=np.full(observed.shape,-32768,np.int32)
+    known=observed&np.isfinite(surface)
+    top[known]=np.rint(surface[known]-vertical_offset).astype(np.int32)
+    audit=coverage_audit(observed,a["ground_y"],top,a["forest_xyz"],a["forest_block"],[v for k,v in block_ids.items() if k.endswith("_leaves")],paths)
     return {"algorithm":"canopy_first_distance_partition_v2","units":"1 Minecraft block = 1 metre",
-            "tree_style":{"active_style":"canopy_first_v2"},"detected_canopy_targets":len(targets),"attempted_targets":len(rows),
+            "canopy_coverage_audit":audit,"tree_style":{"active_style":"canopy_first_v2"},"detected_canopy_targets":len(targets),"attempted_targets":len(rows),
             "generated_trees":len(achieved),"forest_blocks":len(xyz),"tree_limit":max_trees,"targets":rows,
             "observed_canopy_columns":int(observed.sum()),"attempted_canopy_columns":int(attempted.sum()),
             "accepted_zone_columns":int(selected.sum()),"generated_leaf_columns":sum(r["generated_leaf_columns"] for r in achieved),
