@@ -13,3 +13,10 @@ def recipe_config():
         'block_states':NATIVE_STATES,'weights_source':'user_2026-11-30',
         'labels':{'1':'Red Brick Paving','2':'Brown Brick Paving','3':'Asphalt','4':'Stone Paving'},
         'geometry_changed':False,'procedural_weathering_separate_from_base_recipe':True}
+
+# Render-only transition recipe: the approved asphalt/stone mixes at70:30.
+# It does not create a fifth training/material-evidence class.
+WEATHERED_ASPHALT=[('gray_concrete',49),('gray_wool',21),('stone_bricks',10.5),('stone',6),('andesite',4.5),('polished_andesite',4.5),('cracked_stone_bricks',3),('cobblestone',1.5)]
+
+def rendering_palettes():
+    return {**RECIPES,5:WEATHERED_ASPHALT}

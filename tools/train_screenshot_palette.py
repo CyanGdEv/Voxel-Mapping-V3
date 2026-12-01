@@ -69,10 +69,14 @@ def train(source,output,*,extra_annotations=None):
     sheet.save(output/'training-patches.png')
     print(json.dumps({k:v for k,v in report.items()if k not in ('patches','limitations')},indent=2));return report
 
-def predict_palette(model_bundle,rgb,path_mask,*,minimum_probability=.6):
+def predict_palette(model_bundle,rgb,path_mask,*,minimum_probability=.6,semantic_exclusion=None):
     mask=np.asarray(path_mask,dtype=bool)
     if mask.shape!=np.asarray(rgb).shape[:2]:raise ValueError('Aligned mapped-path mask required')
     if not .5<=minimum_probability<=1:raise ValueError('Bounded abstention threshold required')
+    if semantic_exclusion is not None:
+        excluded=np.asarray(semantic_exclusion,dtype=bool)
+        if excluded.shape!=mask.shape:raise ValueError('Aligned semantic exclusion required')
+        mask=mask&~excluded
     valid=mask&clean_pixels(rgb);out=np.full(mask.shape,255,np.uint8);scores=np.full(mask.shape,np.nan,np.float32)
     if valid.any():
         model=model_bundle['model'];prob=model.predict_proba(features(rgb,valid));best=prob.argmax(axis=1);strength=prob.max(axis=1);prediction=model.classes_[best];prediction[strength<minimum_probability]=255
