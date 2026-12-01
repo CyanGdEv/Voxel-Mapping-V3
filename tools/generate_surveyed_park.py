@@ -185,6 +185,9 @@ def chunk_volume(a,cx,cz,base):
     if 'detail_chunk_offsets' in a:
         index=cz*(a['ground_y'].shape[1]//16)+cx;dlo,dhi=a['detail_chunk_offsets'][index:index+2]
         if dhi>dlo:maximum=max(maximum,int(a['detail_xyz'][dlo:dhi,1].max()))
+    if 'measured_chunk_offsets' in a:
+        index=cz*(a['ground_y'].shape[1]//16)+cx;plo,phi=a['measured_chunk_offsets'][index:index+2]
+        if phi>plo:maximum=max(maximum,int(a['measured_xyz'][plo:phi,1].max()))
     top=(maximum//16+1)*16;start=(base//16)*16;y=np.arange(start,top)[None,:,None];v=np.zeros((16,top-start,16),np.uint16)
     v[(y>=base)&(y<=g[:,None,:])]=ID['stone']
     x,z=np.indices((16,16));v[x,g-start,z]=a['ground_material'][sl].T
@@ -229,6 +232,13 @@ def chunk_volume(a,cx,cz,base):
             local=(int(xx)%16,int(yy)-start,int(zz)%16)
             if not 0<=local[1]<v.shape[1] or v[local]!=before or after==0:raise ValueError('Facade material baseline mismatch')
             v[local]=after
+    if 'measured_chunk_offsets' in a:
+        for (xx,yy,zz),code in zip(a['measured_xyz'][plo:phi],a['measured_block'][plo:phi]):
+            if int(xx)//16!=cx or int(zz)//16!=cz:raise ValueError('Measured placement chunk mismatch')
+            local=(int(xx)%16,int(yy)-start,int(zz)%16)
+            if not 0<=local[1]<v.shape[1] or v[local]!=0 or not 0<int(code)<len(NAMES):
+                raise ValueError('Measured placement must add approved blocks to air only')
+            v[local]=code
     return v,start
 
 
