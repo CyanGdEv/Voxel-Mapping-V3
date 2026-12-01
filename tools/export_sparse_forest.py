@@ -8,7 +8,7 @@ from voxel_mapper.bedrock_patch import snapshot,extract_archive
 from tools.generate_surveyed_park import native_block_spec
 
 
-def export(payload,forest_report,baseline,output,work,*,display_name):
+def export(payload,forest_report,baseline,output,work,*,display_name,spawn_focus=None):
     import leveldb
     from amulet_nbt import NamedTag,CompoundTag,StringTag,ByteTag,IntTag,load
     from amulet.level.formats.leveldb_world.interface.chunk.base_leveldb_interface import BaseLevelDBInterface
@@ -56,7 +56,7 @@ def export(payload,forest_report,baseline,output,work,*,display_name):
     if any(final.get(k)!=changes.get(k,v)for k,v in original.items())or set(final)!=set(original)|set(changes):raise ValueError('Unrelated native record changed')
     for key,(wanted,palette)in expected.items():
         actual,ap,tail=codec._load_palette_blocks(final[key][3:]);assert not tail and np.array_equal(actual,wanted)and ap==palette
-    raw=(work/'level.dat').read_bytes();level=load(raw[8:],compressed=False,little_endian=True);level.compound['LevelName']=StringTag(display_name);rendered=[r for r in report['trees']if r['status']=='procedural_tree_in_observed_envelope'];focus_x=level.compound.get('SpawnX',IntTag(rendered[0]['origin_xyz'][0])).py_int;focus_z=level.compound.get('SpawnZ',IntTag(rendered[0]['origin_xyz'][2])).py_int;first=min(rendered,key=lambda r:(r['origin_xyz'][0]-focus_x)**2+(r['origin_xyz'][2]-focus_z)**2);spawn=[first['origin_xyz'][0],first['origin_xyz'][1]+first['achieved_height_blocks']+5,first['origin_xyz'][2]]
+    raw=(work/'level.dat').read_bytes();level=load(raw[8:],compressed=False,little_endian=True);level.compound['LevelName']=StringTag(display_name);rendered=[r for r in report['trees']if r['status']=='procedural_tree_in_observed_envelope'];focus_x=level.compound.get('SpawnX',IntTag(rendered[0]['origin_xyz'][0])).py_int;focus_z=level.compound.get('SpawnZ',IntTag(rendered[0]['origin_xyz'][2])).py_int;focus_x,focus_z=spawn_focus if spawn_focus is not None else(focus_x,focus_z);first=min(rendered,key=lambda r:(r['origin_xyz'][0]-focus_x)**2+(r['origin_xyz'][2]-focus_z)**2);spawn=[first['origin_xyz'][0],first['origin_xyz'][1]+first['achieved_height_blocks']+5,first['origin_xyz'][2]]
     for axis,value in zip('XYZ',spawn):level.compound['Spawn'+axis]=IntTag(value)
     body=level.save_to(compressed=False,little_endian=True);(work/'level.dat').write_bytes(raw[:4]+struct.pack('<I',len(body))+body);(work/'levelname.txt').write_text(display_name)
     with zipfile.ZipFile(output,'x',zipfile.ZIP_DEFLATED,compresslevel=6)as z:

@@ -1,11 +1,14 @@
 {
-  "active_style": "slim_layered_fence",
-  "allowed_styles": ["slim_layered_fence"],
-  "reference": "User tree-style image, 2026-12-01",
-  "trunk_block": "oak_fence",
-  "foliage_block": "spruce_leaves",
-  "maximum_crown_width_m": 7,
-  "crown_width_height_ratio": 0.30,
-  "broadleaf_variation_enabled": false,
-  "species_is_visual_archetype_not_ground_truth": true
+  "active_style": "reference_world_catalog",
+  "allowed_styles": [
+    "reference_world_catalog"
+  ],
+  "reference": "User supplied 20-tree native world, 2026-12-01",
+  "maximum_crown_width_m": 24,
+  "broadleaf_variation_enabled": true,
+  "species_is_visual_archetype_not_ground_truth": true,
+  "foliage_density": "calibrated_per_approved_reference_example",
+  "reference_catalog": "configs/tree_reference_catalog.json",
+  "reference_catalog_sha256": "ee7219c89cdc4a9fb4249c25d388097b6cfd2a26e559a0411ddb4c40a3994fc7",
+  "selection_method": "nearest approved native exemplar by observed height and crown width"
 }

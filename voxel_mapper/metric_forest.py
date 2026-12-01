@@ -55,7 +55,11 @@ def fit_tree(target,zone,ground_y,surface_local,*,species='oak',seed=7310,blocke
     if not result:return {},{'status':'withheld_no_connected_root','target_height_blocks':height}
     xyz=np.array(list(result));actual_height=int(xyz[:,1].max()-base+1);actual_width=int(max(np.ptp(xyz[:,0])+1,np.ptp(xyz[:,2])+1))
     if abs(base+actual_height-peak)>1.:return {},{'status':'withheld_observed_height_fit_exceeds_one_metre','observed_peak_top_difference_m':float(base+actual_height-peak),'target_height_blocks':height}
-    return result,{'status':'procedural_tree_in_observed_envelope','origin_xyz':list(root),'target_height_blocks':height,'achieved_height_blocks':actual_height,'height_target_difference_m':actual_height-height,'observed_peak_top_difference_m':float(base+actual_height-peak),'target_crown_width_m':width,'achieved_width_m':actual_width,'blocks':len(result),'disconnected_blocks_removed':before-len(result),'branch_nodes':nodes,'species_archetype':'reference_conifer_like_shape','style':'slim_layered_fence','style_limited_width_m':style_width,'seed':seed,'stem_verified':False,'species_verified':False,'branches_measured':False}
+    style=active_style();reference_id=None;archetype='reference_conifer_like_shape'
+    if style['active_style']=='reference_world_catalog':
+        from voxel_mapper.tree_reference_catalog import choose_reference
+        selected=choose_reference(height,width,style);reference_id=selected['id'];archetype=selected['generator_archetype']
+    return result,{'status':'procedural_tree_in_observed_envelope','origin_xyz':list(root),'target_height_blocks':height,'achieved_height_blocks':actual_height,'height_target_difference_m':actual_height-height,'observed_peak_top_difference_m':float(base+actual_height-peak),'target_crown_width_m':width,'achieved_width_m':actual_width,'blocks':len(result),'disconnected_blocks_removed':before-len(result),'branch_nodes':nodes,'species_archetype':archetype,'style':style['active_style'],'reference_example_id':reference_id,'style_limited_width_m':style_width,'seed':seed,'stem_verified':False,'species_verified':False,'branches_measured':False}
 
 
 def integrate(a,terrain,surface,*,vertical_offset,block_ids,max_trees=None,seed=7310,protected_mask=None):
