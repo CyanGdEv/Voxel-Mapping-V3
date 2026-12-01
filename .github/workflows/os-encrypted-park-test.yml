@@ -39,10 +39,11 @@ jobs:
         run: |
           python -m unittest discover -s tests -p test_canopy_recovery.py -v
           python -m unittest discover -s tests -p test_crown_quality.py -v
-      - name: Verify measured hybrid tree integration
+      - name: Verify branch-local foliage noise and measured hybrid tree integration
         run: |
           python -m unittest discover -s tests -p test_hybrid_tree.py -v
           python -m unittest discover -s tests -p test_hybrid_measured.py -v
+          python -m unittest discover -s tests -p test_branch_leaf_noise.py -v
       - name: Require verified park vegetation acquisition
         env:
           GH_TOKEN: ${{ github.token }}

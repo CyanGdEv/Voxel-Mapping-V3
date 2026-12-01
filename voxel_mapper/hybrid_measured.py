@@ -99,7 +99,7 @@ def fit_measured(target,zone,ground,surface,*,seed=7310,blocked=None,headroom=No
             "blocks":len(b),"leaf_blocks":leaves,"wood_blocks":len(b)-leaves,"leaf_to_wood_ratio":leaves/max(1,len(b)-leaves),
             "crown_coverage":coverage,"generated_leaf_columns":len(leafcols),"observed_eligible_crown_columns":int(valid.sum()),
             "log_blocks":logs,"fence_blocks":fences,"slab_blocks":slabs,"branch_cluster_anchors":stats.get("branch_cluster_anchors",0),
-            "shape_quality":quality,"seed":seed,"stem_verified":False,"species_verified":False,"branches_measured":False}
+            "shape_quality":quality,"branch_local_leaf_noise":stats.get("branch_local_leaf_noise",0.0),"seed":seed,"stem_verified":False,"species_verified":False,"branches_measured":False}
         if best is None or coverage>best[1]["crown_coverage"]:best=(b,row)
         if coverage>=.65:break
     return best if best is not None else ({},{"status":reason,"style":"hybrid_measured_v1"})
