@@ -22,6 +22,8 @@ for name in ('oak_fence','spruce_fence'):
 if 'glowstone' not in NAMES:NAMES.append('glowstone')
 for name in ('brick_block','brick_slab','oak_planks','light_gray_concrete','glass'):
     if name not in NAMES:NAMES.append(name)
+for name in ('sandstone','white_concrete'):
+    if name not in NAMES:NAMES.append(name)
 ID={n:i for i,n in enumerate(NAMES)}
 
 
@@ -220,6 +222,12 @@ def chunk_volume(a,cx,cz,base):
         for (xx,yy,zz),before,after in zip(a['opening_xyz'][olo:ohi],a['opening_before'][olo:ohi],a['opening_after'][olo:ohi]):
             local=(int(xx)%16,int(yy)-start,int(zz)%16)
             if not 0<=local[1]<v.shape[1] or v[local]!=before:raise ValueError('Opening baseline mismatch')
+            v[local]=after
+    if 'material_chunk_offsets' in a:
+        index=cz*(a['ground_y'].shape[1]//16)+cx;mlo,mhi=a['material_chunk_offsets'][index:index+2]
+        for (xx,yy,zz),before,after in zip(a['material_xyz'][mlo:mhi],a['material_before'][mlo:mhi],a['material_after'][mlo:mhi]):
+            local=(int(xx)%16,int(yy)-start,int(zz)%16)
+            if not 0<=local[1]<v.shape[1] or v[local]!=before or after==0:raise ValueError('Facade material baseline mismatch')
             v[local]=after
     return v,start
 
