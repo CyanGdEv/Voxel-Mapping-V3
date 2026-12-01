@@ -1,0 +1,9 @@
+# Documentary cross-section registration and measured geometry comparison
+
+Register only a true cross-section with a reviewed straight cut line from a registered plan, explicit cut direction, metric scale and ODN levels. PDF controls map to chainage and elevation rather than geographic XY; the original plan cut maps chainage to BNG. Drawing linework outside the control hull or cut extent remains withheld. Ordinary elevation projections lack depth and are deliberately rejected for 3D conversion. Do not extrude or intersect arbitrary silhouettes to invent a volume.
+
+Run python -m tools.register_planning_section --inventory inventory.json --plan registered-lines.geojson --review section-review.json --output section.json [--scene measured-scene-dir].
+
+Review keys: inventory_sha256, source_sha256, plan_sha256, page, view_type=cross_section, vertical_datum=ODN, cut_verified=true, cut_vector_id, reverse_cut, cut_review_reference, application_reference, drawing_number, revision, drawing_date, control_source_sha256, region_pt, scale_denominator, fit_controls/check_controls (PDF x,y,chainage m,ODN m), reviewed_vectors (vector_id, feature_id, role). The plan cut is an explicitly reviewed original line, not an inferred section plane. The actual review and source controls must be verified externally.
+
+Optional measured-scene comparison uses original XYZ/ordinal and true finite-segment 3D distance <=0.5m. Multiple feature/role matches remain ambiguous; no return automatically changes label and no unobserved segment becomes geometry. Spatial agreement does not prove current as-built identity. No real planning document or actual cross-section pilot yet; tests use synthetic fixtures. Future work: acquire genuine drawings, independently validate cut/control registration and compare epochs before review/native placement.
