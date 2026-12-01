@@ -11,7 +11,7 @@ from scipy.ndimage import maximum_filter,label,find_objects,gaussian_filter,dist
 NEIGHBOURS=((1,0),(-1,0),(0,1),(0,-1),(1,1),(1,-1),(-1,1),(-1,-1))
 SIX=((1,0,0),(-1,0,0),(0,1,0),(0,-1,0),(0,0,1),(0,0,-1))
 
-def canopy_targets(ground,surface,mask,*,minimum_height=3.,spacing_m=5):
+def canopy_targets(ground,surface,mask,*,minimum_height=3.,spacing_m=7):
     chm=surface-ground
     valid=mask&np.isfinite(chm)&(chm>=minimum_height)
     # Normalized smoothing avoids pulling edge peaks toward surrounding ground.
@@ -144,7 +144,7 @@ def fit_tree(target,zone,ground_y,surface_local,*,species='oak',seed=7310,blocke
             foliage[(px,py,pz)]=alternate if bark=="oak" and _noise(px//2,py//2,pz//2,seed+17)<.19 else leaf
     if not foliage:return {},{"status":"withheld_empty_crown"}
     wood={}
-    stem_top=min(int(tops[z,x]),max(base,int(bottoms[z,x])+1 if bottoms[z,x]<32767 else base+height//2))
+    stem_top=min(int(tops[z,x])-1,max(base,int(bottoms[z,x])+1 if bottoms[z,x]<32767 else base+height//2))
     for y in range(base,stem_top+1):
         p=(x,y,z)
         if allowed(p):wood[p]=bark+"_log" if y-base<max(2,int(height*.28)) else ("spruce_fence" if narrow else "oak_fence")
@@ -173,6 +173,7 @@ def fit_tree(target,zone,ground_y,surface_local,*,species='oak',seed=7310,blocke
         if len(wood)+len(route)>max(height,int(len(foliage)*.23)):continue
         for p,q in zip(route,route[1:]):
             axis=next(j for j in range(3) if p[j]!=q[j])
+            if q[1]==int(tops[q[2],q[0]]):continue
             wood.setdefault(q,bark+"_log_"+("x" if axis==0 else "z") if axis!=1 and len(route)>5 and q[1]<py-1 else ("spruce_fence" if narrow else "oak_fence"))
         limbs+=1
     result=dict(foliage);result.update(wood)
@@ -221,6 +222,8 @@ def integrate(a,terrain,surface,*,vertical_offset,block_ids,max_trees=None,seed=
     # withheld. Record this explicitly; preserve unattempted zones in previews.
     attempted=np.isin(zones,[t["zone_id"] for t in targets[:max_trees]]) & observed
     a["canopy_y"][attempted]=-32768;a["trunk_top"][attempted]=-32768
+    from voxel_mapper.canopy_recovery import recover
+    recovery=recover(blocks,attempted,a["ground_y"],surface-vertical_offset,blocked,paths,seed=seed)
     h,w=observed.shape;cw=w//16
     xyz=np.array(list(blocks),np.int32).reshape(-1,3)
     ids=np.array([block_ids[blocks[tuple(p)]] for p in xyz],np.uint16)
@@ -233,13 +236,13 @@ def integrate(a,terrain,surface,*,vertical_offset,block_ids,max_trees=None,seed=
     known=observed&np.isfinite(surface)
     top[known]=np.rint(surface[known]-vertical_offset).astype(np.int32)
     audit=coverage_audit(observed,a["ground_y"],top,a["forest_xyz"],a["forest_block"],[v for k,v in block_ids.items() if k.endswith("_leaves")],paths)
-    return {"algorithm":"canopy_first_distance_partition_v2","units":"1 Minecraft block = 1 metre",
-            "canopy_coverage_audit":audit,"tree_style":{"active_style":"canopy_first_v2"},"detected_canopy_targets":len(targets),"attempted_targets":len(rows),
+    return {"algorithm":"canopy_first_connected_recovery_v3","units":"1 Minecraft block = 1 metre",
+            "canopy_coverage_audit":audit,"connected_crown_recovery":recovery,"tree_style":{"active_style":"canopy_first_v3"},"detected_canopy_targets":len(targets),"attempted_targets":len(rows),
             "generated_trees":len(achieved),"forest_blocks":len(xyz),"tree_limit":max_trees,"targets":rows,
             "observed_canopy_columns":int(observed.sum()),"attempted_canopy_columns":int(attempted.sum()),
-            "accepted_zone_columns":int(selected.sum()),"generated_leaf_columns":sum(r["generated_leaf_columns"] for r in achieved),
+            "accepted_zone_columns":int(selected.sum()),"generated_leaf_columns":audit["rendered_observed_columns"],
             "withheld_attempted_zone_columns":int((attempted&~selected).sum()),
-            "leaf_blocks":sum(r["leaf_blocks"] for r in achieved),"wood_blocks":sum(r["wood_blocks"] for r in achieved),
+            "leaf_blocks":sum(b.endswith("_leaves") for b in blocks.values()),"wood_blocks":sum(not b.endswith("_leaves") for b in blocks.values()),
             "mean_crown_coverage":float(np.mean([r["crown_coverage"] for r in achieved])) if achieved else 0.,
             "maximum_observed_top_difference_m":max([abs(r["observed_peak_top_difference_m"]) for r in achieved] or [0.]),
-            "limitations":["Crown segmentation and stems inferred from DSM/DTM and vegetation mask, not surveyed individual trees.","Foliage depth, wood and palette are procedural; no real species identification.","No flat legacy shell in attempted zones; poor fits withheld and reported.","Protected structures/water/bridges and two blocks of path headroom enforced."]}
+            "limitations":["Crown segmentation and stems inferred from DSM/DTM and vegetation mask, not surveyed individual trees.","Foliage depth, wood and palette are procedural; no real species identification.","Missing columns may be recovered from connected rooted crowns within six metres; unconnected or conflicting returns remain withheld.","Protected structures/water/bridges and two blocks of path headroom enforced."]}

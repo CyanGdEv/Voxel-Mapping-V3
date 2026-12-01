@@ -35,6 +35,8 @@ jobs:
           python -m unittest discover -s tests -p test_public_park_native.py -v
           python -m unittest discover -s tests -p test_os_full_export.py -v
           python -m unittest discover -s tests -p test_os_export_crypto.py -v
+      - name: Verify connected crown recovery
+        run: python -m unittest discover -s tests -p test_canopy_recovery.py -v
       - name: Require verified park vegetation acquisition
         env:
           GH_TOKEN: ${{ github.token }}
