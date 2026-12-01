@@ -1,0 +1,36 @@
+name: Vegetation volume and sightline pilot
+on:
+  push:
+    branches: ['codex/evidence-aware-environment-detail']
+    paths: ['.github/workflows/vegetation-volume-pilot.yml', 'voxel_mapper/vegetation_volume.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        artifact: [ride-survey-wicker-man-circuit-crop, ride-survey-central-park-context]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install '.[gis,structure-train]'
+      - run: python -m unittest discover -s tests -p test_vegetation_volume.py -v
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          run-id: 46747414412
+          github-token: ${{ github.token }}
+          path: input
+      - run: python -m tools.compare_vegetation_volume --source input/survey --output output
+      - uses: actions/upload-artifact@v4
+        with:
+          name: volume-${{ matrix.artifact }}
+          path: output/
+          retention-days: 7
