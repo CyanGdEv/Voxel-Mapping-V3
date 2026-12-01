@@ -22,7 +22,9 @@ def mapped_nodes(path, crs):
         elif node.tag in ("way","relation"):
             node.clear()
 
-def prepare_details(baseline, osm_xml, packed):
+def prepare_details(baseline, osm_xml, packed, *, allow_inferred_preview=False):
+    if not allow_inferred_preview:
+        raise ValueError('Generic furniture is inferred preview geometry; explicit preview opt-in required')
     if packed.exists():
         raise ValueError("Fresh derivative directory required")
     meta = json.loads((baseline/"park.json").read_text())
@@ -48,7 +50,7 @@ def prepare_details(baseline, osm_xml, packed):
     np.savez_compressed(packed/"park.npz",**arrays,**payload)
     meta["native_palette"]=NAMES
     meta["environment_details"]={**report,"source_sha256":sha(osm_xml),
-        "baseline_payload_sha256":meta["payload_sha256"],
+        "baseline_payload_sha256":meta["payload_sha256"],"preview_only":True,
         "source":"OpenStreetMap contributors (ODbL); https://www.openstreetmap.org/copyright"}
     meta["payload_sha256"]=sha(packed/"park.npz")
     (packed/"park.json").write_text(json.dumps(meta,indent=2))
@@ -60,10 +62,11 @@ def main():
         parser.add_argument("--"+name,type=Path,required=True)
     for name in ("output","work","template-native"):
         parser.add_argument("--"+name,type=Path)
+    parser.add_argument('--allow-inferred-preview',action='store_true',help='Explicit opt-in to non-surveyed furniture models')
     args=parser.parse_args()
     if any((args.output,args.work,args.template_native)) and not all((args.output,args.work,args.template_native)):
         parser.error("Provide all three native export arguments or none")
-    report=prepare_details(args.baseline,args.osm_xml,args.packed)
+    report=prepare_details(args.baseline,args.osm_xml,args.packed,allow_inferred_preview=args.allow_inferred_preview)
     print(report["counts"],"voxels:",report["placed_voxels"])
     if args.output:
         export(args.packed,args.output,args.work,args.template_native)

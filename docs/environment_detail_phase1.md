@@ -4,9 +4,11 @@ Opt-in derivative of the surveyed park generator. Uses tagged OSM point features
 
 Run from repository root:
 ```
-python -m tools.add_environment_details --baseline packed --osm-xml park.osm --packed packed-details
-python -m tools.add_environment_details --baseline packed --osm-xml park.osm --packed packed-details-native --output detailed.mcworld --work native-work --template-native native-template
+python -m tools.add_environment_details --allow-inferred-preview --baseline packed --osm-xml park.osm --packed packed-details
+python -m tools.add_environment_details --allow-inferred-preview --baseline packed --osm-xml park.osm --packed packed-details-native --output detailed.mcworld --work native-work --template-native native-template
 python -m unittest discover -s tests -p test_environment_details.py -v
 ```
 
 The native export uses the existing full-volume and heightmap readback. This phase is not an AI retraining, not a complete Arnis replacement and not a validated field-accuracy claim. Client rendering, furniture shape fidelity, actual coverage and real park throughput remain to be checked. Future work: mapped fountains, regional and thematic facades, explicit off-path hardstanding placement with navigation clearance, detailed structures, measured geometry first and seeded procedural fallbacks only in designated layers.
+
+Accuracy policy update: generic furniture is preview-only and requires explicit --allow-inferred-preview. See geometry_accuracy_policy.md.
