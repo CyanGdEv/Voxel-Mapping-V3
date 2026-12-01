@@ -1,0 +1,118 @@
+"""Full OS MasterMap park export. Run in a private authorised environment only."""
+import argparse,json,os,time
+from pathlib import Path
+import numpy as np
+from voxel_mapper.public_evidence import sha
+from voxel_mapper.os_survey import acquire_gardens
+from tools.merge_os_topography import merge
+from tools.build_public_park import PARKS,elevation,make_reference
+from tools.generate_surveyed_park import prepare,export,ID
+from voxel_mapper.path_palette_recipes import RECIPES
+
+LAYERS=("Topography_TopographicArea","Topography_TopographicLine","Topography_TopographicPoint")
+def verify_os(root,bounds):
+    report=json.loads((root/"acquisition-report.json").read_text())
+    if report.get("bbox_bng")!=list(bounds):raise ValueError("OS extent differs from park grid")
+    rows=report["layers"]
+    if len(rows)!=3 or {r["type"] for r in rows}!=set(LAYERS) or not all(r["complete"] is True for r in rows):
+        raise ValueError("Complete OS area, line and point layers required; OSM fallback forbidden")
+    counts={}
+    for row in rows:
+        data=json.loads((root/(row["type"]+".geojson")).read_text())
+        if data.get("crs",{}).get("properties",{}).get("name")!="EPSG:27700" or data.get("type")!="FeatureCollection":
+            raise ValueError("Native OS BNG geometry required")
+        ids=[f["properties"]["TOID"] for f in data["features"]]
+        if len(ids)!=len(set(ids)) or len(ids)!=row["features"]:raise ValueError("OS feature inventory mismatch")
+        counts[row["type"]]=len(ids)
+    if min(counts.values())<=0:raise ValueError("Empty OS layer")
+    return counts
+
+def acquire_os(root,bounds):
+    if not os.environ.get("OS_DATA_HUB_API_KEY"):raise ValueError("OS_DATA_HUB_API_KEY missing; no public substitution")
+    x0,y0,x1,y1=bounds;mx=(x0+x1)//2;my=(y0+y1)//2
+    root.mkdir(parents=True,exist_ok=False);root.chmod(0o700)
+    reports=[]
+    for i,tile in enumerate([(x0,y0,mx,my),(mx,y0,x1,my),(x0,my,mx,y1),(mx,my,x1,y1)]):
+        r=acquire_gardens(root/("tile-"+str(i)),bounds=tile,max_pages=30)
+        if len(r["layers"])!=3 or not all(v["complete"] for v in r["layers"]):
+            raise ValueError("OS tile incomplete; preserve cache for review, no partial export")
+        reports.append(r)
+    (root/"tile-reports.json").write_text(json.dumps(reports,indent=2))
+    summary=merge(root)
+    if not summary["complete"]:raise ValueError("Incomplete merged OS inventory")
+    report={"bbox_bng":list(bounds),"layers":[{"type":k,"complete":True,"features":summary["layers"][k]["unique_features"]} for k in LAYERS],
+            "requests_made":summary["new_requests"],"maximum_requests":364,"licence":"OS Premium; check derived-world redistribution permissions"}
+    (root/"acquisition-report.json").write_text(json.dumps(report,indent=2))
+    return verify_os(root,bounds)
+
+def path_audit(packed,source):
+    """Measure OS polygon path coverage directly, not merely file presence."""
+    import rasterio.features
+    from affine import Affine
+    from shapely.geometry import shape,mapping
+    from tools.generate_surveyed_park import is_bridge_feature
+    meta=json.loads((packed/"park.json").read_text())
+    if meta["geometry_source"]!="OS MasterMap Topography":raise ValueError("OS source required")
+    with np.load(packed/"park.npz",allow_pickle=False) as data:a=dict(data)
+    rows=json.loads((source/"os/Topography_TopographicArea.geojson").read_text())["features"]
+    h,w=meta["shape"];tf=Affine(*meta["grid_transform"])
+    path=[];protected=[]
+    for f in rows:
+        p=f["properties"];g=shape(f["geometry"]);group=str(p.get("DescriptiveGroup"))
+        if not g.is_valid or g.is_empty or is_bridge_feature(p):continue
+        if "Building" in group or "Inland Water" in group:protected.append((mapping(g),1))
+        elif "Path" in group or "Road Or Track" in group or ("General Surface" in group and p.get("Make")=="Manmade") or ("Roadside" in group and p.get("Make")=="Manmade"):path.append((mapping(g),1))
+    if not path:raise ValueError("No OS paving polygons")
+    expected=rasterio.features.rasterize(path,out_shape=(h,w),transform=tf,dtype="uint8")>0
+    if protected:expected &= rasterio.features.rasterize(protected,out_shape=(h,w),transform=tf,dtype="uint8")==0
+    actual=np.isin(a["surface_classes"],[3,4])
+    if not expected.any() or not np.array_equal(actual,expected):
+        raise ValueError("OS paving polygon coverage mismatch")
+    for code in (3,4):
+        mask=a["surface_classes"]==code
+        if not np.isin(a["ground_material"][mask],[ID[name] for name,_ in RECIPES[code]]).all():raise ValueError("OS path material overwritten")
+    if meta.get("strict_public_inspection") or "wall_columns" not in meta["counts"] or meta["counts"]["wall_columns"]<=0:
+        raise ValueError("Unexpected diagnostic-only geometry")
+    return {"expected_os_paving_cells":int(expected.sum()),"actual_paving_cells":int(actual.sum()),"missing_os_paving_cells":0,"extra_paving_cells":0,
+            "wall_columns":meta["counts"]["wall_columns"],"roof_cells":meta["counts"]["roof_cells"],"forest_generation":meta.get("forest_generation"),
+            "material_accuracy_verified":False,"geometry_accuracy_verified":False}
+
+def run(park,source,output,fetch_os=False):
+    if output.exists():raise ValueError("Fresh output required")
+    config={**PARKS[park],"geometry_source":"OS","building_material_styles":True,"forest_generation":{"enabled":True,"seed":7310}}
+    bounds=config["bounds_bng"];source.mkdir(parents=True,exist_ok=True)
+    if fetch_os:acquire_os(source/"os",bounds)
+    inventory=verify_os(source/"os",bounds)
+    for surface in (False,True):
+        path=source/("ea-dsm.tif" if surface else "ea-dtm.tif")
+        if not path.exists():elevation(bounds,source,surface)
+    import rasterio
+    from rasterio.transform import from_bounds
+    x0,y0,x1,y1=bounds
+    for name in ("ea-dtm.tif","ea-dsm.tif"):
+        with rasterio.open(source/name) as f:
+            if f.crs is None or f.crs.to_epsg()!=27700 or f.shape!=(y1-y0,x1-x0) or f.transform!=from_bounds(*bounds,x1-x0,y1-y0):
+                raise ValueError("OS and LiDAR grids differ")
+    if (source/"config.json").exists():
+        existing=json.loads((source/"config.json").read_text())
+        if existing.get("bounds_bng")!=bounds or existing.get("park")!=config["park"]:raise ValueError("Source configuration differs")
+    (source/"config.json").write_text(json.dumps(config,indent=2))
+    output.mkdir(parents=True);output.chmod(0o700)
+    packed=output/"packed";prepare(source,packed)
+    audit=path_audit(packed,source)
+    ref=make_reference(output/"native-reference")
+    result=export(packed,output/(park+"-os.mcworld"),output/"native",ref)
+    report={"os_inventory":inventory,"paving_audit":audit,"archive_roundtrip_passed":result["archive_roundtrip_passed"],
+            "chunks":result["chunks"],"output_sha256":result["output_sha256"],"limitations":result["limitations"]}
+    (output/"private-export-report.json").write_text(json.dumps(report,indent=2))
+    return report
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--park",choices=PARKS,required=True);p.add_argument("--source",type=Path,required=True);p.add_argument("--output",type=Path,required=True)
+    p.add_argument("--fetch-os",action="store_true",help="Use configured premium key, up to 364 bounded requests per park")
+    p.add_argument("--authorised-private-use",action="store_true",help="Confirm OS data use and derived export are authorised under account terms")
+    a=p.parse_args()
+    if not a.authorised_private_use:p.error("Authorised private OS use must be confirmed")
+    if os.environ.get("GITHUB_ACTIONS")=="true":p.error("Premium geometry must not be exported through the public repository")
+    print(json.dumps(run(a.park,a.source,a.output,a.fetch_os),indent=2))

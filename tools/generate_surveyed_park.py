@@ -91,11 +91,18 @@ def prepare(source,output):
         elif 'Natural Environment' in group:
             woods[z,x]=any(k in term for k in ('Trees','Scrub','Heath'));row['status']='mapped_vegetation_context'
         rows.append(row)
+    # Polygon precedence is independent of feature order. Natural woodland
+    # context must never recolour a mapped hard surface or building/water.
+    paths &= ~(buildings | water)
+    classes[buildings & ~water]=0
+    classes[water]=5
+    material[buildings & ~water]=ID['stone'];material[water]=ID['water']
     for code in (3,4):
         total=0
         for name,weight in RECIPES[code]:
             use=(classes==code)&(rng>=total)&(rng<total+weight);material[use]=ID[name];total+=weight
-    material[woods & (rng<18)]=ID['dirt_with_roots'];material[woods & (rng>=18)&(rng<35)]=ID['coarse_dirt']
+    natural_ground=woods & ~paths & ~buildings & ~water
+    material[natural_ground & (rng<18)]=ID['dirt_with_roots'];material[natural_ground & (rng>=18)&(rng<35)]=ID['coarse_dirt']
     # Complete opaque roof/wall envelopes from OS BHA and observed DSM. All
     # unsupported portions use explicitly recorded same-feature/eaves proxies.
     building_rows=[]

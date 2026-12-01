@@ -1,16 +1,11 @@
-name: Full park public world export
+name: Diagnostic-only public park export
 on:
-  push:
-    branches: ['codex/evidence-aware-environment-detail']
-    paths:
-      - 'tools/build_public_park.py'
-      - '.github/workflows/full-park-export.yml'
   workflow_dispatch:
     inputs:
       resume_run:
-        description: 'Prior packed export run ID; blank acquires fresh sources'
+        description: 'Diagnostic only: prior packed run ID; blank acquires fresh public sources'
         required: false
-        default: '46752262089'
+        default: ''
 permissions:
   contents: read
   actions: read
@@ -31,7 +26,7 @@ jobs:
       - name: Check native reference and small full export
         run: python -m unittest discover -s tests -p test_public_park_native.py -v
       - uses: actions/download-artifact@v4
-        if: github.event_name == 'push' || inputs.resume_run != ''
+        if: inputs.resume_run != ''
         with:
           name: public-park-${{ matrix.park }}
           run-id: ${{ inputs.resume_run || '46752262089' }}
@@ -49,7 +44,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: public-park-${{ matrix.park }}
+          name: diagnostic-public-park-${{ matrix.park }}
           path: |
             output/*.mcworld
             output/*.json
