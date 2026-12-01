@@ -1,0 +1,11 @@
+{
+  "active_style": "slim_layered_fence",
+  "allowed_styles": ["slim_layered_fence"],
+  "reference": "User tree-style image, 2026-12-01",
+  "trunk_block": "oak_fence",
+  "foliage_block": "spruce_leaves",
+  "maximum_crown_width_m": 7,
+  "crown_width_height_ratio": 0.30,
+  "broadleaf_variation_enabled": false,
+  "species_is_visual_archetype_not_ground_truth": true
+}

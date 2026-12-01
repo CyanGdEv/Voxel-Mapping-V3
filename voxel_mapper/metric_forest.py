@@ -3,7 +3,7 @@ import hashlib,heapq
 from collections import deque
 import numpy as np
 from scipy.ndimage import maximum_filter,label
-from voxel_mapper.forest_algorithm import generate
+from voxel_mapper.tree_style import reference_tree,active_style
 
 
 def canopy_targets(ground,surface,mask,*,minimum_height=4.,spacing_m=7):
@@ -20,7 +20,7 @@ def canopy_targets(ground,surface,mask,*,minimum_height=4.,spacing_m=7):
     for i,(z,x)in enumerate(seeds,1):
         zz,xx=np.where(zones==i)
         if len(xx)<9:continue
-        width=max(int(xx.max()-xx.min()+1),int(zz.max()-zz.min()+1));targets.append({'zone_id':i,'x':x,'z':z,'height_m':float(chm[z,x]),'width_m':width,'canopy_cells':len(xx),'position_basis':'inferred canopy maximum; not surveyed stem','species_basis':'unspecified generic broadleaf shape'})
+        width=max(int(xx.max()-xx.min()+1),int(zz.max()-zz.min()+1));targets.append({'zone_id':i,'x':x,'z':z,'height_m':float(chm[z,x]),'width_m':width,'canopy_cells':len(xx),'position_basis':'inferred canopy maximum; not surveyed stem','species_basis':'reference visual style; species unverified'})
     return targets,zones
 
 
@@ -40,7 +40,7 @@ def fit_tree(target,zone,ground_y,surface_local,*,species='oak',seed=7310,blocke
     """One block = one metre; clip morphology to observed crown/height envelope."""
     x,z=target['x'],target['z'];base=int(ground_y[z,x])+1;peak=float(surface_local[z,x]);height=int(round(peak-base));width=int(target['width_m'])
     if not 4<=height<=40 or not 3<=width<=36:return {},{'status':'withheld_size_outside_algorithm_range','target_height_blocks':height}
-    raw,nodes=generate((species,height,width),seed);result={};h,w=zone.shape
+    raw,nodes,style_width=reference_tree(height,width,seed);result={};h,w=zone.shape
     for(dx,dy,dz),name in raw.items():
         xx,yy,zz=x+dx,base+dy,z+dz
         if not(0<=xx<w and 0<=zz<h)or not zone[zz,xx]:continue
@@ -53,7 +53,7 @@ def fit_tree(target,zone,ground_y,surface_local,*,species='oak',seed=7310,blocke
     if not result:return {},{'status':'withheld_no_connected_root','target_height_blocks':height}
     xyz=np.array(list(result));actual_height=int(xyz[:,1].max()-base+1);actual_width=int(max(np.ptp(xyz[:,0])+1,np.ptp(xyz[:,2])+1))
     if abs(base+actual_height-peak)>1.:return {},{'status':'withheld_observed_height_fit_exceeds_one_metre','observed_peak_top_difference_m':float(base+actual_height-peak),'target_height_blocks':height}
-    return result,{'status':'procedural_tree_in_observed_envelope','origin_xyz':list(root),'target_height_blocks':height,'achieved_height_blocks':actual_height,'height_target_difference_m':actual_height-height,'observed_peak_top_difference_m':float(base+actual_height-peak),'target_crown_width_m':width,'achieved_width_m':actual_width,'blocks':len(result),'disconnected_blocks_removed':before-len(result),'branch_nodes':nodes,'species_archetype':species,'seed':seed,'stem_verified':False,'species_verified':False,'branches_measured':False}
+    return result,{'status':'procedural_tree_in_observed_envelope','origin_xyz':list(root),'target_height_blocks':height,'achieved_height_blocks':actual_height,'height_target_difference_m':actual_height-height,'observed_peak_top_difference_m':float(base+actual_height-peak),'target_crown_width_m':width,'achieved_width_m':actual_width,'blocks':len(result),'disconnected_blocks_removed':before-len(result),'branch_nodes':nodes,'species_archetype':'reference_conifer_like_shape','style':'slim_layered_fence','style_limited_width_m':style_width,'seed':seed,'stem_verified':False,'species_verified':False,'branches_measured':False}
 
 
 def integrate(a,terrain,surface,*,vertical_offset,block_ids,max_trees=None,seed=7310,protected_mask=None):
@@ -68,4 +68,4 @@ def integrate(a,terrain,surface,*,vertical_offset,block_ids,max_trees=None,seed=
     a['canopy_y'][selected]=-32768;a['trunk_top'][selected]=-32768
     h,w=observed.shape;chunk_width=w//16;xyz=np.array(list(blocks),np.int32).reshape(-1,3);ids=np.array([block_ids[blocks[tuple(p)]]for p in xyz],np.uint16);chunk=xyz[:,2]//16*chunk_width+xyz[:,0]//16 if len(xyz)else np.array([],int);order=np.argsort(chunk,kind='stable');counts=np.bincount(chunk,minlength=(h//16)*chunk_width);a['forest_xyz']=xyz[order];a['forest_block']=ids[order];a['forest_chunk_offsets']=np.r_[0,np.cumsum(counts)].astype(np.int64)
     achieved=[r for r in rows if r['status']=='procedural_tree_in_observed_envelope']
-    return {'maximum_observed_top_difference_m':max([abs(r['observed_peak_top_difference_m'])for r in achieved]or[0]),'algorithm':'user_lobes_space_colonisation_metric_envelope_v1','units':'1 Minecraft block = 1 metre','detected_canopy_targets':len(targets),'attempted_targets':len(rows),'generated_trees':sum(r['status']=='procedural_tree_in_observed_envelope'for r in rows),'forest_blocks':len(xyz),'tree_limit':max_trees,'targets':rows,'limitations':['DSM/DTM and mapped canopy constrain scale/envelope; they do not establish individual tree identities.','Canopy maxima/stem positions, watershed crown partition, species, roots and branches are inferred.','Target/top heights have 1m voxel quantization; achieved dimensions are reported per tree.','Unprocessed crowns keep the legacy canopy renderer.','Paths retain two blocks of headroom; structures and water are protected.']}
+    return {'maximum_observed_top_difference_m':max([abs(r['observed_peak_top_difference_m'])for r in achieved]or[0]),'tree_style':active_style(),'algorithm':'user_lobes_space_colonisation_metric_envelope_v1','units':'1 Minecraft block = 1 metre','detected_canopy_targets':len(targets),'attempted_targets':len(rows),'generated_trees':sum(r['status']=='procedural_tree_in_observed_envelope'for r in rows),'forest_blocks':len(xyz),'tree_limit':max_trees,'targets':rows,'limitations':['DSM/DTM and mapped canopy constrain scale/envelope; they do not establish individual tree identities.','Canopy maxima/stem positions, watershed crown partition, species, roots and branches are inferred.','Target/top heights have 1m voxel quantization; achieved dimensions are reported per tree.','Unprocessed crowns keep the legacy canopy renderer.','Paths retain two blocks of headroom; structures and water are protected.']}
