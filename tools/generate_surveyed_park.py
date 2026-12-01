@@ -20,6 +20,8 @@ for bark in ('oak','birch','spruce','dark_oak'):
 for name in ('oak_fence','spruce_fence'):
     if name not in NAMES:NAMES.append(name)
 if 'glowstone' not in NAMES:NAMES.append('glowstone')
+for name in ('brick_block','brick_slab','oak_planks','light_gray_concrete','glass'):
+    if name not in NAMES:NAMES.append(name)
 ID={n:i for i,n in enumerate(NAMES)}
 
 
@@ -145,6 +147,11 @@ def prepare(source,output):
     # Spawn on a mapped path near the park centre, with clear headroom.
     z,x=np.where(paths&~buildings&~water&(wall==-32768)&(canopy==-32768));i=np.argmin((x-850)**2+(z-750)**2);sx,sz=int(x[i]),int(z[i]);spawn=[sx,int(ground[sz,sx])+3,sz]
     arrays={'ground_y':ground,'ground_material':material,'surface_classes':classes,'roof_y':roof,'roof_half':half,'wall_top':wall,'seam_low':seam,'boundary_top':boundary,'step_slabs':step_slabs,'canopy_y':canopy,'trunk_top':trunks,'lowcover':cover}
+    style_report=None
+    if config.get('building_material_styles',True):
+        from voxel_mapper.building_styles import build_styles
+        styles,style_report=build_styles(areas,building_rows,arrays,cells,ID)
+        arrays.update(styles)
     forest_settings=config.get('forest_generation',{'enabled':True});forest_report=None
     if forest_settings.get('enabled',True):
         from voxel_mapper.metric_forest import integrate
@@ -156,6 +163,7 @@ def prepare(source,output):
     output.mkdir(parents=True,exist_ok=True);np.savez_compressed(output/'park.npz',**arrays)
     metadata={'park':config['park'],'shape':[h,w],'crs':str(crs),'grid_transform':list(tf)[:6],'bounds_bng':config['bounds_bng'],'vertical_offset_m':offset,'native_palette':NAMES,'ground_base_y':int(ground.min())-12,'spawn_xyz':spawn,'payload_sha256':sha(output/'park.npz'),'source_hashes':{str(p):sha(p) for p in [source/'ea-dtm.tif',source/'ea-dsm.tif',*paths_by_role.values()]},'building_features':building_rows,'area_features':rows,'counts':{'terrain_cells':h*w,'path_and_paving_cells':int(paths.sum()),'water_cells':int(water.sum()),'roof_cells':int((roof!=-32768).sum()),'wall_columns':int((wall!=-32768).sum()),'boundary_columns':int((boundary!=-32768).sum()),'canopy_columns':int((arrays['canopy_y']!=-32768).sum()),'procedural_trunks':int((arrays['trunk_top']!=-32768).sum()),'step_slab_cells':int(step_slabs.sum())},'model_inference':False,'geometry_inference':True,'limitations':['Reuses deterministic surveyed reconstruction rules and user palettes, not a newly trained model.','Roof/wall skins and OS class materials are inferred; OS polygons remain authoritative.','EA composite DSM/DTM have differing historical observation dates; recent attractions may be absent.','DSM vegetation shells and procedural trunks are not measured individual-tree reconstructions or raw point-cloud meshes.','OS generic obstructing boundaries are pattern height proxies, not verified fences.','Ponds retain DTM surface and no new depth; no engineered bridge decks or ride geometry fabricated.','Solid support beneath terrain is artificial backing, not measured geology.','Step slabs improve one-metre path rises; steeper jumps are not certified walkable.'],'minecraft_client_tested':False}
     if forest_report is not None:metadata['forest_generation']=forest_report
+    if style_report is not None:metadata['building_material_styles']=style_report
     metadata['geometry_source']='OpenStreetMap'if public_mapping else'OS MasterMap Topography'
     if public_mapping:
         metadata['mapping_acquisition']=report
@@ -199,6 +207,9 @@ def chunk_volume(a,cx,cz,base):
     seam=a['seam_low'][sl].T
     for lx,lz in zip(*np.where(roof!=-32768)):
         yy=int(roof[lx,lz]);low=int(seam[lx,lz]);v[lx,low-start:yy-start,lz]=ID['white_wool'];v[lx,yy-start,lz]=ID['white_wool_slab'] if a['roof_half'][sl].T[lx,lz] else ID['white_wool']
+    if 'style_wall' in a:
+        from voxel_mapper.building_styles import apply_styles
+        apply_styles(v,a,sl,start,ID)
     if 'detail_chunk_offsets' in a:
         for (xx,yy,zz),code in zip(a['detail_xyz'][dlo:dhi],a['detail_block'][dlo:dhi]):
             local=(int(xx)%16,int(yy)-start,int(zz)%16)
