@@ -1,0 +1,29 @@
+name: Park-wide dated vegetation acquisition
+on:
+  push:
+    branches: ['codex/evidence-aware-environment-detail']
+    paths: ['.github/workflows/park-vegetation.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  scan:
+    strategy:
+      fail-fast: false
+      matrix:
+        park: [alton-towers, chessington]
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install '.[gis,structure-train]'
+      - run: python -m unittest discover -s tests -p test_park_vegetation.py -v
+      - run: python -m tools.acquire_park_vegetation --park "${{ matrix.park }}" --output output
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vegetation-profiles-${{ matrix.park }}
+          path: output/
+          retention-days: 7

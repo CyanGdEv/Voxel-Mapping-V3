@@ -85,7 +85,7 @@ def _route(start,end,allowed):
         p=max(choices)[2];out.append(p)
     return out
 
-def fit_tree(target,zone,ground_y,surface_local,*,species='oak',seed=7310,blocked=None,headroom=None):
+def fit_tree(target,zone,ground_y,surface_local,*,species='oak',seed=7310,blocked=None,headroom=None,observed_bottom=None):
     zone=np.asarray(zone,bool);h,w=zone.shape
     blocked=np.zeros(zone.shape,bool) if blocked is None else np.asarray(blocked,bool)
     headroom=np.zeros(zone.shape,bool) if headroom is None else np.asarray(headroom,bool)
@@ -129,6 +129,10 @@ def fit_tree(target,zone,ground_y,surface_local,*,species='oak',seed=7310,blocke
         # Thin fringe, denser internal masses. Local high returns are retained.
         depth=min(depth,max(2,int(round(1.3+1.7*dist_edge[pz,px]))))
         bottom=max(local+2,base+max(1,int(height*(.16 if narrow else .28))),top-depth+1)
+        if observed_bottom is not None and observed_bottom[pz,px]!=32767:
+            # A corroborated low return can deepen an existing crown. Do not
+            # claim every voxel between the low and high returns is measured.
+            bottom=min(bottom,max(local+1,int(observed_bottom[pz,px])))
         if headroom[pz,px]:bottom=max(bottom,local+3)
         if bottom>top:continue
         bottoms[pz,px]=bottom
@@ -190,7 +194,7 @@ def fit_tree(target,zone,ground_y,surface_local,*,species='oak',seed=7310,blocke
         "branch_nodes":limbs,"species_archetype":archetype,"style":"canopy_first_v2","seed":seed,
         "stem_verified":False,"species_verified":False,"branches_measured":False}
 
-def integrate(a,terrain,surface,*,vertical_offset,block_ids,max_trees=None,seed=7310,protected_mask=None):
+def integrate(a,terrain,surface,*,vertical_offset,block_ids,max_trees=None,seed=7310,protected_mask=None,observed_bottom=None):
     # Reconstruct the eligible observed mask even when replacing a previous
     # packed forest: persist it explicitly instead of using the consumed shell.
     observed=a.get("forest_observed_mask",a["canopy_y"]!=-32768).copy()
@@ -205,7 +209,7 @@ def integrate(a,terrain,surface,*,vertical_offset,block_ids,max_trees=None,seed=
         box=boxes[t["zone_id"]-1];oz,ox=box[0].start,box[1].start
         zone=zones[box]==t["zone_id"];local={**t,"x":t["x"]-ox,"z":t["z"]-oz}
         identity=f"{seed}:{t['x']}:{t['z']}";tree_seed=int.from_bytes(hashlib.blake2s(identity.encode(),digest_size=4).digest(),"little")
-        tree,report=fit_tree(local,zone,a["ground_y"][box],surface[box]-vertical_offset,seed=tree_seed,blocked=blocked[box],headroom=paths[box])
+        tree,report=fit_tree(local,zone,a["ground_y"][box],surface[box]-vertical_offset,seed=tree_seed,blocked=blocked[box],headroom=paths[box],observed_bottom=observed_bottom[box] if observed_bottom is not None else None)
         if "origin_xyz" in report:
             report["origin_xyz"][0]+=ox;report["origin_xyz"][2]+=oz
         rows.append({**t,**report})
