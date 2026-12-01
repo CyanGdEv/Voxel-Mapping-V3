@@ -8,6 +8,9 @@ from voxel_mapper.path_textures import apply_palette_textures
 
 def resolve(rgb,polygon_ids,ground,height,barriers,material_model,*,semantic_model=None,occluded=None,connections=(),pixel_size_m=1.,minimum_probability=.65):
     """Inputs must already share a verified geospatial grid; this does not register images."""
+    from voxel_mapper.material_training_policy import validate_material_bundle
+    validate_material_bundle(material_model)
+    if semantic_model is not None:validate_material_bundle(semantic_model)
     ids=np.asarray(polygon_ids);mask=(ids>0)&~np.asarray(barriers,bool);hidden=np.zeros(ids.shape,bool) if occluded is None else np.asarray(occluded,bool)
     if semantic_model is not None:
         if semantic_model.get('namespace')!='aerial_semantic_context':raise ValueError('Semantic context namespace required')

@@ -40,6 +40,7 @@ def train(source,output,*,extra_annotations=None):
     from sklearn.ensemble import RandomForestClassifier
     import joblib
     if output.exists():raise ValueError('Fresh experiment required')
+    from voxel_mapper.material_training_policy import validate_training_images
     output.mkdir(parents=True);output.chmod(0o700);x=[];y=[];rows=[];thumbs=[]
     jobs=[(str(number),source/f'{number}-Photo-{number}.jpg',patches)for number,patches in PATCHES.items()]
     if extra_annotations:
@@ -47,6 +48,7 @@ def train(source,output,*,extra_annotations=None):
         excluded={str(v)for v in manifest.get('exclude_base_image_ids',[])}
         jobs=[job for job in jobs if job[0]not in excluded]
         jobs.extend((entry['id'],extra_annotations.parent/entry['image'],entry['patches'])for entry in manifest['images'])
+    validate_training_images([sha(path) for _,path,_ in jobs])
     for number,path,patches in jobs:
         rgb=np.asarray(Image.open(path).convert('RGB'));valid=clean_pixels(rgb);f=features(rgb)
         for label,rect in patches:
@@ -59,7 +61,10 @@ def train(source,output,*,extra_annotations=None):
     for delta in (-8,0,8):
         modified=x.copy();modified[:,0]=np.clip(modified[:,0]+delta,0,100);augmented.append(modified)
     training_x=np.concatenate(augmented);training_y=np.tile(y,3);model=RandomForestClassifier(n_estimators=200,max_depth=8,min_samples_leaf=12,class_weight='balanced',random_state=41,n_jobs=2);model.fit(training_x,training_y)
-    joblib.dump({'model':model,'feature_names':['L','a','b','local_L_std_7px','L_gradient'],'labels':{1:'red_brick',2:'brown_brick',3:'asphalt',4:'stone'},'provisional':True},output/'model.joblib')
+    from voxel_mapper.material_training_policy import active_policy
+    policy=active_policy()
+    provenance={'batch_id':policy['batch_id'] if policy else 'unconfigured','source_image_sha256s':[sha(path) for _,path,_ in jobs],'overlays_excluded':True}
+    joblib.dump({'training_provenance':provenance,'model':model,'feature_names':['L','a','b','local_L_std_7px','L_gradient'],'labels':{1:'red_brick',2:'brown_brick',3:'asphalt',4:'stone'},'provisional':True},output/'model.joblib')
     # No train accuracy claim; validation needs genuinely independent reviewed geography.
     report={'schema':'provisional-screenshot-palette-classifier-v1','classes':model.classes_.tolist(),'training_pixel_observations':len(y),'augmented_training_rows':len(training_y),'augmentation':'Lab L +/-8; appearance augmentation only, not independent observations','class_pixel_counts':{str(k):v for k,v in Counter(map(int,y)).items()},'patch_count':len(rows),'source_screenshots':len({r['image']for r in rows}),'model_sha256':sha(output/'model.joblib'),'excluded_base_image_ids':sorted(excluded)if extra_annotations else[],'validation_metrics':None,'world_blocks_changed':0,'georeferenced_labels_created':0,'patches':rows,'limitations':['Sparse weak patch labels; assistant-selected crops require user review.','All screenshots may share imagery lineage; overlapping views are not independent validation.','No claimed park accuracy or calibrated confidence; probabilities are uncalibrated.','Class4 is sparsely represented.','Image colour, compression, shadows and oblique views can confound the model.','Training is for user palette appearance, not proof of physical materials.','Inference must be restricted to OS paving and never modify geometry.','Source imagery licence and capture date unresolved; raw screenshots/model remain private.']}
     (output/'training-report.json').write_text(json.dumps(report,indent=2))
@@ -70,6 +75,8 @@ def train(source,output,*,extra_annotations=None):
     print(json.dumps({k:v for k,v in report.items()if k not in ('patches','limitations')},indent=2));return report
 
 def predict_palette(model_bundle,rgb,path_mask,*,minimum_probability=.6,semantic_exclusion=None):
+    from voxel_mapper.material_training_policy import validate_material_bundle
+    validate_material_bundle(model_bundle)
     mask=np.asarray(path_mask,dtype=bool)
     if mask.shape!=np.asarray(rgb).shape[:2]:raise ValueError('Aligned mapped-path mask required')
     if not .5<=minimum_probability<=1:raise ValueError('Bounded abstention threshold required')
