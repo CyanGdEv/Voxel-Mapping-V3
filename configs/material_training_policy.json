@@ -10,7 +10,7 @@
   },
   "previous_material_training_sets_excluded": true,
   "previous_models_active": false,
-  "mode": "latest_clean_multiview_experiment_not_world_deployed",
+  "mode": "user_corrected_experiment_review_only",
   "rgb_training_source_sha256s": [
     "1a209c06613897680d21d7462a307da594303ccc15ece03b9b9b1a9769ce3bf1",
     "29ef165ef2366f458f19c76831ca9f5467dcc07c7daff59d384621834b4e33ab",
@@ -344,7 +344,7 @@
       "status": "partial_pair_pilot_only"
     }
   ],
-  "current_experimental_model_sha256": "15008f6219bb99aaeeeae48a3e34c86f5be5060a489fa380d62b647ceb81de89",
+  "current_experimental_model_sha256": "196c2fba88f2597cafa88da3ac138134e30a952b8bba63a8248f9d8f8ee0710d",
   "experimental_material_classes": [
     1,
     2,
@@ -368,7 +368,33 @@
       "reviewed_appearance": "brick",
       "accepted_sample_points": 5,
       "scope": "Source sample points only; explicit user correction",
-      "model_retrained": false
+      "model_retrained": false,
+      "superseded_by_review_manifest_sha256": "103868953afbaef2890a273b8721953459a4d69dc043a51a3a1c2f03316afe4b"
+    },
+    {
+      "review_manifest_sha256": "103868953afbaef2890a273b8721953459a4d69dc043a51a3a1c2f03316afe4b",
+      "feature_payload_sha256": "f5bf2ed0751d58698f0ce6ead45866c84509332629bd5051c5ecb67b2aec5c79",
+      "card_ids": [
+        2,
+        3,
+        4,
+        10,
+        11,
+        12,
+        15,
+        16
+      ],
+      "reviewed_appearance": "brick",
+      "accepted_sample_points": 8,
+      "scope": "Source sample points only; explicit user correction",
+      "supersedes_card_review_count": 5,
+      "model_retrained": true,
+      "included_model_sha256": "196c2fba88f2597cafa88da3ac138134e30a952b8bba63a8248f9d8f8ee0710d"
     }
-  ]
+  ],
+  "previous_experimental_model_sha256": "dc0572dd61b5fae616c5f6b3caebe4dc75f42160971c43d491369d76f6abf456",
+  "current_training_sample_sha256": "291e4c82dbc339ddb94f1cb06e2b1f1a225964eab69cac42f87d91a7bf413dab",
+  "base_material_model_sha256": "15008f6219bb99aaeeeae48a3e34c86f5be5060a489fa380d62b647ceb81de89",
+  "active_reviewed_brick_points": 8,
+  "active_reviewed_sample_manifest_sha256": "103868953afbaef2890a273b8721953459a4d69dc043a51a3a1c2f03316afe4b"
 }

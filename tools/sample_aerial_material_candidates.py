@@ -73,13 +73,15 @@ def sample(model_path,training_samples,archive,os_areas,output,*,minimum_score=.
             # of correlated high-resolution pixels at the same ground location.
             order=np.lexsort((error,nc,ec));keys=np.column_stack([ec[order],nc[order]]);first=np.r_[True,np.any(keys[1:]!=keys[:-1],axis=1)];choose=order[first];yy,xx,e,n,ec,nc=yy[choose],xx[choose],e[choose],n[choose],ec[choose],nc[choose];f=features(rgb)[yy,xx];prob=model.predict_proba(f);best=prob.argmax(1);score=prob.max(1);second=np.partition(prob,-2,axis=1)[:,-2];distance,_=support.query((f-centre)/scale);candidate=model.classes_[best]
             for i,(y,x) in enumerate(zip(yy,xx)):
-                accepted=score[i]>=minimum_score and score[i]-second[i]>=.15 and distance[i]<=max_support_distance;row={'easting_cell':int(ec[i]),'northing_cell':int(nc[i]),'easting_sample':float(e[i]),'northing_sample':float(n[i]),'TOID':toids[int(ids[y,x])-1],'candidate_class':int(candidate[i]) if accepted else 255,'top_model_class':int(candidate[i]),'model_score_uncalibrated':float(score[i]),'support_distance':float(distance[i]),'proposal_status':'material_candidate' if accepted else 'uncertain_review','source_view':item['sample_id'],'source_image':item['image'],'pixel_x':int(x),'pixel_y':int(y),'registration_method':method,'untrained_stone_alternative':True,'accepted_training_label':False};observations.append(row)
+                accepted=score[i]>=minimum_score and score[i]-second[i]>=.15 and distance[i]<=max_support_distance;row={'easting_cell':int(ec[i]),'northing_cell':int(nc[i]),'easting_sample':float(e[i]),'northing_sample':float(n[i]),'TOID':toids[int(ids[y,x])-1],'candidate_class':int(candidate[i]) if accepted else 255,'top_model_class':int(candidate[i]),'model_score_uncalibrated':float(score[i]),'support_distance':float(distance[i]),'proposal_status':'material_candidate' if accepted else 'uncertain_review','source_view':item['sample_id'],'source_image':item['image'],'pixel_x':int(x),'pixel_y':int(y),'registration_method':method,'untrained_stone_alternative':True,'accepted_training_label':False};row.update({name:float(value) for name,value in zip(['feature_L','feature_a','feature_b','feature_contrast','feature_gradient'],f[i])});observations.append(row)
                 key=(item['sample_id'],int(x),int(y))
                 # Keep bounded review patches only; never save a new training mask.
                 if len(patches)<1500 and i%max(1,len(xx)//30)==0:
                     patches[key]=Image.fromarray(rgb[max(0,y-24):min(h,y+25),max(0,x-24):min(w,x+25)]).resize((100,100))
             view.update(status='sampled_review_only',sampled_metre_cells=len(xx),paving_pixel_count=int(eligible.sum()),registration_provenance=registration)
     resolved,conflicts=merge_votes(observations)
+    with (output/'all-material-candidates.csv').open('w',newline='') as file:
+        writer=csv.DictWriter(file,fieldnames=list(resolved[0]));writer.writeheader();writer.writerows(resolved)
     # Include uncertain/novel samples so a reviewer can add missing stone examples.
     groups=defaultdict(list)
     for row in resolved:groups[str(row['candidate_class'])].append(row)
@@ -90,7 +92,7 @@ def sample(model_path,training_samples,archive,os_areas,output,*,minimum_score=.
     with (output/'material-review-queue.csv').open('w',newline='') as file:
         writer=csv.DictWriter(file,fieldnames=list(selected[0]));writer.writeheader();writer.writerows(selected)
     # Deduplicated candidate coverage is an audit derivative, not training labels.
-    np.savez_compressed(output/'candidate-observations.npz',easting=np.array([r['easting_cell'] for r in resolved]),northing=np.array([r['northing_cell'] for r in resolved]),candidate=np.array([r['candidate_class'] for r in resolved],np.uint8),model_score=np.array([r['model_score_uncalibrated'] for r in resolved],np.float32))
+    np.savez_compressed(output/'candidate-observations.npz',easting=np.array([r['easting_cell'] for r in resolved]),northing=np.array([r['northing_cell'] for r in resolved]),candidate=np.array([r['candidate_class'] for r in resolved],np.uint8),model_score=np.array([r['model_score_uncalibrated'] for r in resolved],np.float32),features=np.array([[r[k] for k in ['feature_L','feature_a','feature_b','feature_contrast','feature_gradient']] for r in resolved],np.float32))
     from PIL import ImageDraw
     cards=[]
     for code in sorted(groups):

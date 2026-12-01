@@ -31,3 +31,10 @@ def validate_material_bundle(bundle,policy=None,*,purpose="world"):
         allowed_annotations={r['sha256'] for r in policy['annotation_references']}
         annotations=set(provenance.get('annotation_source_sha256s',[]))
         if not annotations or not annotations<=allowed_annotations:raise ValueError('Only latest-batch annotation labels may supervise material inference')
+
+    reviewed=set(provenance.get('review_manifest_sha256s',[]))
+    if reviewed:
+        approved={r['review_manifest_sha256']:r for r in policy.get('reviewed_material_sample_manifests',[])}
+        payloads=set(provenance.get('review_payload_sha256s',[]))
+        if not reviewed<=set(approved) or payloads!={approved[k]['feature_payload_sha256'] for k in reviewed}:
+            raise ValueError('Only explicitly approved user review manifests/payloads may augment training')
