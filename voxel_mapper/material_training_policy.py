@@ -13,7 +13,8 @@ def validate_training_images(hashes,policy=None):
     allowed=set(policy['rgb_training_source_sha256s'])
     if not hashes or not set(hashes)<=allowed:raise ValueError('Material colour training requires approved clean-image hashes from the active user batch; earlier sets and tinted annotations are excluded')
 
-def validate_material_bundle(bundle,policy=None):
+def validate_material_bundle(bundle,policy=None,*,purpose="world"):
+    if purpose not in ("world","review"):raise ValueError("Explicit world or review purpose required")
     policy=active_policy() if policy is None else policy
     if policy is None:return
     provenance=bundle.get('training_provenance',{})
@@ -21,9 +22,9 @@ def validate_material_bundle(bundle,policy=None):
     validate_training_images(provenance.get('source_image_sha256s',[]),policy)
     if provenance.get('overlays_excluded') is not True:raise ValueError('Annotation overlays must be excluded from colour features')
 
-    if policy.get('require_full_class_coverage_for_world_inference') and not {1,2,3,4}<=set(provenance.get('supported_material_classes',[])):
+    if purpose=='world' and policy.get('require_full_class_coverage_for_world_inference') and not {1,2,3,4}<=set(provenance.get('supported_material_classes',[])):
         raise ValueError('Partial material-class pilot cannot classify the full world')
-    if policy.get('require_full_class_coverage_for_world_inference'):
+    if purpose=='world' and policy.get('require_full_class_coverage_for_world_inference'):
         model_classes=set(map(int,getattr(bundle.get('model'),'classes_',[])))
         if not {1,2,3,4}<=model_classes:raise ValueError('Model class coverage does not support full-world material inference')
     if policy.get('require_latest_annotation_provenance'):
