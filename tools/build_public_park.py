@@ -108,7 +108,9 @@ def make_reference(path):
     from amulet.level.formats.leveldb_world.format import LevelDBFormat
     from amulet.api.block import Block
     from voxel_mapper.bedrock_patch import snapshot
-    wrapper=LevelDBFormat(str(path));wrapper.create_and_open("bedrock",(1,21,120));wrapper.close()
+    wrapper=LevelDBFormat(str(path));wrapper.create_and_open("bedrock",(1,21,120));wrapper.save();wrapper.close()
+    (path/"levelname.txt").write_text("Voxel Mapper native reference",encoding="utf-8")
+    if not LevelDBFormat.is_valid(str(path)):raise ValueError("Native reference metadata not recognised")
     world=amulet.load_level(str(path));dim="minecraft:overworld"
     try:
         chunk=world.create_chunk(0,0,dim)
@@ -125,10 +127,19 @@ def run(park,root):
     root.mkdir(parents=True);source=root/"source"
     times={};start=time.monotonic();acquire(park,source);times["acquisition_s"]=time.monotonic()-start
     start=time.monotonic();prepare(source,root/"staging");strict_derivative(root/"staging",source,root/"packed");times["prepare_s"]=time.monotonic()-start
+    return resume(park,root,times)
+
+def resume(park,root,times=None):
+    times=dict(times or {});packed=root/"packed";meta=json.loads((packed/"park.json").read_text())
+    config=PARKS[park];x0,y0,x1,y1=config["bounds_bng"]
+    if meta["park"]!=config["park"] or meta["bounds_bng"]!=config["bounds_bng"] or meta["shape"]!=[y1-y0,x1-x0] or meta["crs"]!="EPSG:27700" or meta["grid_transform"]!=[1,0,x0,0,-1,y1] or meta["payload_sha256"]!=sha(packed/"park.npz") or not meta.get("strict_public_inspection"):
+        raise ValueError("Recovered packed park identity or grid mismatch")
+    if sha(root/"source/source-receipt.json")!=meta["strict_public_inspection"]["source_receipt_sha256"]:raise ValueError("Recovered source receipt differs")
     start=time.monotonic();ref=make_reference(root/"native-reference")
     result=export(root/"packed",root/(park+".mcworld"),root/"native",ref);times["export_and_readback_s"]=time.monotonic()-start
     summary={"park":park,"timings":times,"output_sha256":result["output_sha256"],"chunks":result["chunks"],"full_volume_voxels_checked":result["full_volume_voxels_checked"],"archive_roundtrip_passed":result["archive_roundtrip_passed"],"limitations":result["limitations"]}
     (root/"summary.json").write_text(json.dumps(summary,indent=2));return summary
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__);p.add_argument("--park",choices=PARKS,required=True);p.add_argument("--output",type=Path,required=True)
-    a=p.parse_args();print(json.dumps(run(a.park,a.output),indent=2))
+    p.add_argument("--resume-packed",action="store_true",help="Reuse hash-checked prior packed geometry and source receipt")
+    a=p.parse_args();print(json.dumps(resume(a.park,a.output) if a.resume_packed else run(a.park,a.output),indent=2))
