@@ -36,6 +36,7 @@ def generate(spec,seed):
         a=k*2.399963+phase+rng.uniform(-.45,.45)
         if con:
             y0=H*(.21+.70*k/max(n-1,1))+rng.uniform(-.45,.45)
+            y0=float(np.clip(y0,.5,H-.5))  # Guard short conifer targets against fractional powers of negative radii.
             spread=rad*(1-y0/H)**(.72 if species=='spruce' else .43)*rng.uniform(.72,1.25)
             yend=y0+rng.uniform(-.35,.8)
             if species=='pine' and k<n*.35: spread*=.6

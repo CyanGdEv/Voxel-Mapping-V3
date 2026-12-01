@@ -2,14 +2,15 @@
 import hashlib,heapq
 from collections import deque
 import numpy as np
-from scipy.ndimage import maximum_filter,label
+from scipy.ndimage import maximum_filter,label,find_objects
 from voxel_mapper.tree_style import reference_tree,active_style
 
 
 def canopy_targets(ground,surface,mask,*,minimum_height=4.,spacing_m=7):
     chm=surface-ground;valid=mask&np.isfinite(chm)&(chm>=minimum_height);peaks=valid&(chm==maximum_filter(np.where(valid,chm,-np.inf),size=spacing_m));components,n=label(peaks,np.ones((3,3)));seeds=[]
+    peak_boxes=find_objects(components)
     for i in range(1,n+1):
-        z,x=np.where(components==i);order=np.lexsort((x,z,(x-x.mean())**2+(z-z.mean())**2,-chm[z,x]));seeds.append((int(z[order[0]]),int(x[order[0]])))
+        box=peak_boxes[i-1];z,x=np.where(components[box]==i);z=z+box[0].start;x=x+box[1].start;order=np.lexsort((x,z,(x-x.mean())**2+(z-z.mean())**2,-chm[z,x]));seeds.append((int(z[order[0]]),int(x[order[0]])))
     zones=np.zeros(mask.shape,np.int32);queue=[]
     for i,(z,x)in enumerate(seeds,1):zones[z,x]=i;heapq.heappush(queue,(-float(chm[z,x]),i,z,x))
     while queue:
@@ -17,8 +18,9 @@ def canopy_targets(ground,surface,mask,*,minimum_height=4.,spacing_m=7):
         for nz,nx in [(z-1,x),(z+1,x),(z,x-1),(z,x+1)]:
             if 0<=nz<mask.shape[0]and 0<=nx<mask.shape[1]and valid[nz,nx]and zones[nz,nx]==0:zones[nz,nx]=i;heapq.heappush(queue,(-float(chm[nz,nx]),i,nz,nx))
     targets=[]
+    crown_boxes=find_objects(zones)
     for i,(z,x)in enumerate(seeds,1):
-        zz,xx=np.where(zones==i)
+        box=crown_boxes[i-1];zz,xx=np.where(zones[box]==i);zz=zz+box[0].start;xx=xx+box[1].start
         if len(xx)<9:continue
         width=max(int(xx.max()-xx.min()+1),int(zz.max()-zz.min()+1));targets.append({'zone_id':i,'x':x,'z':z,'height_m':float(chm[z,x]),'width_m':width,'canopy_cells':len(xx),'position_basis':'inferred canopy maximum; not surveyed stem','species_basis':'reference visual style; species unverified'})
     return targets,zones
@@ -39,7 +41,7 @@ def connected_to_root(blocks,root):
 def fit_tree(target,zone,ground_y,surface_local,*,species='oak',seed=7310,blocked=None,headroom=None):
     """One block = one metre; clip morphology to observed crown/height envelope."""
     x,z=target['x'],target['z'];base=int(ground_y[z,x])+1;peak=float(surface_local[z,x]);height=int(round(peak-base));width=int(target['width_m'])
-    if not 4<=height<=40 or not 3<=width<=36:return {},{'status':'withheld_size_outside_algorithm_range','target_height_blocks':height}
+    if not 4<=height<=64 or not 3<=width:return {},{'status':'withheld_size_outside_algorithm_range','target_height_blocks':height}
     raw,nodes,style_width=reference_tree(height,width,seed);result={};h,w=zone.shape
     for(dx,dy,dz),name in raw.items():
         xx,yy,zz=x+dx,base+dy,z+dz
