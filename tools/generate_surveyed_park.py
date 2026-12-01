@@ -32,8 +32,12 @@ def prepare(source,output):
     from scipy.spatial import cKDTree
     from scipy.ndimage import binary_dilation,maximum_filter
     from voxel_mapper.raw_preview import height_indices
-    config=json.loads((source/'config.json').read_text());report=json.loads((source/'os/acquisition-report.json').read_text())
-    if not all(r['complete'] for r in report['layers']):raise ValueError('Incomplete OS acquisition')
+    config=json.loads((source/'config.json').read_text());public_mapping=config.get('geometry_source')=='OSM'
+    paths_by_role={role:source/'mapping'/(role+'.geojson') if public_mapping else source/'os'/('Topography_Topographic'+suffix+'.geojson')for role,suffix in [('areas','Area'),('lines','Line'),('points','Point')]}
+    report=json.loads((source/('mapping'if public_mapping else'os')/'acquisition-report.json').read_text())
+    if public_mapping:
+        if not report.get('complete_for_returned_API_extract'):raise ValueError('Incomplete public mapping intake')
+    elif not all(r['complete'] for r in report['layers']):raise ValueError('Incomplete OS acquisition')
     with rasterio.open(source/'ea-dtm.tif') as f:
         terrain=f.read(1,masked=True).filled(np.nan);tf=f.transform;h,w=f.shape;crs=f.crs
     with rasterio.open(source/'ea-dsm.tif') as f:
@@ -43,7 +47,7 @@ def prepare(source,output):
     offset=-32;ground=height_indices(terrain,offset);zz,xx=np.indices((h,w));rng=((xx.astype(np.int64)*73856093)^(zz.astype(np.int64)*19349663)^171)%100
     material=np.full((h,w),ID['grass_block'],np.uint8);classes=np.zeros((h,w),np.uint8);woods=np.zeros((h,w),bool);water=woods.copy();paths=woods.copy();buildings=woods.copy()
     roof=np.full((h,w),-32768,np.int16);half=woods.copy();wall=np.full((h,w),-32768,np.int16);seam=wall.copy();boundary=wall.copy();steps=woods.copy();rows=[]
-    areas=json.loads((source/'os/Topography_TopographicArea.geojson').read_text())['features'];lines=json.loads((source/'os/Topography_TopographicLine.geojson').read_text())['features']
+    areas=json.loads(paths_by_role['areas'].read_text())['features'];lines=json.loads(paths_by_role['lines'].read_text())['features']
     def cells(g,boundary=False):
         l,b,r,t=g.bounds;x0=max(0,int(np.floor(l-tf.c))-1);z0=max(0,int(np.floor(tf.f-t))-1);x1=min(w,int(np.ceil(r-tf.c))+1);z1=min(h,int(np.ceil(tf.f-b))+1)
         if x1<=x0 or z1<=z0:return np.array([],int),np.array([],int)
@@ -124,7 +128,11 @@ def prepare(source,output):
     z,x=np.where(paths&~buildings&~water&(wall==-32768)&(canopy==-32768));i=np.argmin((x-850)**2+(z-750)**2);sx,sz=int(x[i]),int(z[i]);spawn=[sx,int(ground[sz,sx])+3,sz]
     arrays={'ground_y':ground,'ground_material':material,'surface_classes':classes,'roof_y':roof,'roof_half':half,'wall_top':wall,'seam_low':seam,'boundary_top':boundary,'step_slabs':step_slabs,'canopy_y':canopy,'trunk_top':trunks,'lowcover':cover}
     output.mkdir(parents=True,exist_ok=True);np.savez_compressed(output/'park.npz',**arrays)
-    metadata={'park':config['park'],'shape':[h,w],'crs':str(crs),'grid_transform':list(tf)[:6],'bounds_bng':config['bounds_bng'],'vertical_offset_m':offset,'native_palette':NAMES,'ground_base_y':int(ground.min())-12,'spawn_xyz':spawn,'payload_sha256':sha(output/'park.npz'),'source_hashes':{str(p):sha(p) for p in [source/'ea-dtm.tif',source/'ea-dsm.tif',source/'os/Topography_TopographicArea.geojson',source/'os/Topography_TopographicLine.geojson',source/'os/Topography_TopographicPoint.geojson']},'building_features':building_rows,'area_features':rows,'counts':{'terrain_cells':h*w,'path_and_paving_cells':int(paths.sum()),'water_cells':int(water.sum()),'roof_cells':int((roof!=-32768).sum()),'wall_columns':int((wall!=-32768).sum()),'boundary_columns':int((boundary!=-32768).sum()),'canopy_columns':int(canopy_mask.sum()),'procedural_trunks':int(maxima.sum()),'step_slab_cells':int(step_slabs.sum())},'model_inference':False,'geometry_inference':True,'limitations':['Reuses deterministic surveyed reconstruction rules and user palettes, not a newly trained model.','Roof/wall skins and OS class materials are inferred; OS polygons remain authoritative.','EA composite DSM/DTM have differing historical observation dates; recent attractions may be absent.','DSM vegetation shells and procedural trunks are not measured individual-tree reconstructions or raw point-cloud meshes.','OS generic obstructing boundaries are pattern height proxies, not verified fences.','Ponds retain DTM surface and no new depth; no engineered bridge decks or ride geometry fabricated.','Solid support beneath terrain is artificial backing, not measured geology.','Step slabs improve one-metre path rises; steeper jumps are not certified walkable.'],'minecraft_client_tested':False}
+    metadata={'park':config['park'],'shape':[h,w],'crs':str(crs),'grid_transform':list(tf)[:6],'bounds_bng':config['bounds_bng'],'vertical_offset_m':offset,'native_palette':NAMES,'ground_base_y':int(ground.min())-12,'spawn_xyz':spawn,'payload_sha256':sha(output/'park.npz'),'source_hashes':{str(p):sha(p) for p in [source/'ea-dtm.tif',source/'ea-dsm.tif',*paths_by_role.values()]},'building_features':building_rows,'area_features':rows,'counts':{'terrain_cells':h*w,'path_and_paving_cells':int(paths.sum()),'water_cells':int(water.sum()),'roof_cells':int((roof!=-32768).sum()),'wall_columns':int((wall!=-32768).sum()),'boundary_columns':int((boundary!=-32768).sum()),'canopy_columns':int(canopy_mask.sum()),'procedural_trunks':int(maxima.sum()),'step_slab_cells':int(step_slabs.sum())},'model_inference':False,'geometry_inference':True,'limitations':['Reuses deterministic surveyed reconstruction rules and user palettes, not a newly trained model.','Roof/wall skins and OS class materials are inferred; OS polygons remain authoritative.','EA composite DSM/DTM have differing historical observation dates; recent attractions may be absent.','DSM vegetation shells and procedural trunks are not measured individual-tree reconstructions or raw point-cloud meshes.','OS generic obstructing boundaries are pattern height proxies, not verified fences.','Ponds retain DTM surface and no new depth; no engineered bridge decks or ride geometry fabricated.','Solid support beneath terrain is artificial backing, not measured geology.','Step slabs improve one-metre path rises; steeper jumps are not certified walkable.'],'minecraft_client_tested':False}
+    metadata['geometry_source']='OpenStreetMap'if public_mapping else'OS MasterMap Topography'
+    if public_mapping:
+        metadata['mapping_acquisition']=report
+        metadata['limitations']=[v.replace('OS polygons remain authoritative','OSM outlines are used; centreline path widths can be inferred').replace('OS generic obstructing boundaries','OSM mapped barriers')for v in metadata['limitations']]
     (output/'park.json').write_text(json.dumps(metadata,indent=2));print(metadata['counts'],Counter(b['status'] for b in building_rows),flush=True)
     return metadata
 
