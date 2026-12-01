@@ -103,12 +103,17 @@ def fit_tree(target,zone,ground_y,surface_local,*,species='oak',seed=7310,blocke
     centre_z,centre_x=np.mean(np.where(valid),axis=1)
     dist_edge=distance_transform_edt(np.pad(valid,1))[1:-1,1:-1]
     # Prefer a high interior safe stem close to peak, not a trunk on paving.
-    score=(xx-x0)**2+(zz-z0)**2+.20*((xx-centre_x)**2+(zz-centre_z)**2)-.45*dist_edge[zz,xx]**2
+    # Prefer the interior of the actual footprint over an eccentric DSM spike.
+    score=.25*((xx-x0)**2+(zz-z0)**2)+.8*((xx-centre_x)**2+(zz-centre_z)**2)-1.5*dist_edge[zz,xx]**2
     j=int(np.argmin(score));x,z=int(xx[j]),int(zz[j]);base=int(ground_y[z,x])+1
     peak=float(np.max(surface_local[valid]));height=int(round(peak))-base
     if not 2<=height<=64:return {},{"status":"withheld_size_outside_algorithm_range","target_height_blocks":height}
     root=(x,base,z)
-    aspect=width/max(height,1)
+    from voxel_mapper.crown_quality import footprint_quality,lobe_depth
+    quality=footprint_quality(valid,height)
+    if not quality["plausible"]:
+        return {},{"status":"withheld_implausible_narrow_crown","target_height_blocks":height,"footprint_quality":quality}
+    aspect=quality["equivalent_diameter_m"]/max(height,1)
     # No species assertion: shape family follows observed crown proportions.
     narrow=aspect<.55 and height>=9
     archetype="narrow_tapered" if narrow else "rounded_broadleaf" if aspect<1.05 else "spreading_broadleaf"
@@ -120,14 +125,16 @@ def fit_tree(target,zone,ground_y,surface_local,*,species='oak',seed=7310,blocke
     # Column thickness follows interior distance and local height. Correlated
     # noise gives crown lobes and a scalloped underside, not a flat leaf roof.
     noise=gaussian_filter(rng.random(zone.shape),1.0)
+    lobes=lobe_depth(valid,dist_edge,seed)
     max_edge=max(1.,float(dist_edge[valid].max()))
     foliage={};bottoms=np.full(zone.shape,32767,np.int32)
     for pz,px in zip(*np.where(valid)):
         pz,px=int(pz),int(px);top=int(tops[pz,px]);local=int(ground_y[pz,px])
-        depth_fraction=(.25 if narrow else .32)+.22*float(dist_edge[pz,px]/max_edge)+.28*(float(noise[pz,px])-.5)
+        depth_fraction=(.43 if narrow else .36)+.17*float(dist_edge[pz,px]/max_edge)+.22*(float(noise[pz,px])-.5)
+        depth_fraction+=.18*float(lobes[pz,px])
         depth=max(1,int(round(height*depth_fraction)))
         # Thin fringe, denser internal masses. Local high returns are retained.
-        depth=min(depth,max(2,int(round(1.3+1.7*dist_edge[pz,px]))))
+        depth=min(depth,max(2,int(round(1.8+2.1*dist_edge[pz,px]+1.6*lobes[pz,px]))))
         bottom=max(local+2,base+max(1,int(height*(.16 if narrow else .28))),top-depth+1)
         if observed_bottom is not None and observed_bottom[pz,px]!=32767:
             # A corroborated low return can deepen an existing crown. Do not
@@ -143,11 +150,31 @@ def fit_tree(target,zone,ground_y,surface_local,*,species='oak',seed=7310,blocke
             if py!=top and ((py==bottom and v<.13) or (bottom<py<top and v<.045)):continue
             foliage[(px,py,pz)]=alternate if bark=="oak" and _noise(px//2,py//2,pz//2,seed+17)<.19 else leaf
     if not foliage:return {},{"status":"withheld_empty_crown"}
+    # Give narrow, tall crowns a tapered leader with staggered foliage tiers,
+    # not a long empty fence ending in a single leaf. Only use observed
+    # columns and never descend below supported path clearance.
+    if narrow:
+        for pz,px in zip(*np.where(valid)):
+            px,pz=int(px),int(pz);top=int(tops[pz,px])
+            radial=math.hypot(px-x,pz-z)
+            local=int(ground_y[pz,px])
+            floor=max(local+2,base+int(height*.25),top-int(height*.62))
+            if observed_bottom is not None and observed_bottom[pz,px]!=32767:
+                floor=max(local+1,min(floor,int(observed_bottom[pz,px])))
+            if headroom[pz,px]:floor=max(floor,local+3)
+            # Rounded tiers with irregular phase, clipped to each measured top.
+            for py in range(floor,top):
+                t=(py-base)/max(height-1,1)
+                radius=max(.7,quality["equivalent_diameter_m"]*.59*(1.-.63*t))
+                tier=.72+.28*math.cos((py-base)*1.7+seed%7)
+                if radial<=radius*tier+.45 and _noise(px,py,pz,seed)<.87:
+                    foliage.setdefault((px,py,pz),leaf)
+                    bottoms[pz,px]=min(bottoms[pz,px],py)
     wood={}
     stem_top=min(int(tops[z,x])-1,max(base,int(bottoms[z,x])+1 if bottoms[z,x]<32767 else base+height//2))
     for y in range(base,stem_top+1):
         p=(x,y,z)
-        if allowed(p):wood[p]=bark+"_log" if y-base<max(2,int(height*.28)) else ("spruce_fence" if narrow else "oak_fence")
+        if allowed(p):wood[p]=bark+"_log" if y-base<max(1,int(min(height*.24,quality["equivalent_diameter_m"]*.65))) else ("spruce_fence" if narrow else "oak_fence")
         else:break
     if root not in wood:return {},{"status":"withheld_no_connected_root"}
     # Select spaced lower-crown targets across angular sectors. A limited
@@ -169,6 +196,10 @@ def fit_tree(target,zone,ground_y,surface_local,*,species='oak',seed=7310,blocke
         sy=max(base,min(stem_top,py-2))
         route=_route((x,sy,z),(px,py,pz),allowed)
         if not route:continue
+        # Do not leave long naked horizontal beams extending toward thin
+        # clipped crowns. Route through existing crown where possible.
+        exposed=sum(p not in foliage and p not in wood for p in route)
+        if exposed>max(3,int(len(route)*.55)):continue
         # Cap branch wood so the broad crown remains foliage-dominant.
         if len(wood)+len(route)>max(height,int(len(foliage)*.23)):continue
         for p,q in zip(route,route[1:]):
@@ -185,6 +216,10 @@ def fit_tree(target,zone,ground_y,surface_local,*,species='oak',seed=7310,blocke
     leaf_count=sum(b.endswith("_leaves") for b in result.values());wood_count=len(result)-leaf_count
     eligible_count=int(np.count_nonzero(bottoms<32767))
     coverage=len(crown)/max(1,eligible_count)
+    from voxel_mapper.crown_quality import shape_quality
+    appearance=shape_quality(result,root,actual_height)
+    if not appearance["plausible"]:
+        return {},{"status":"withheld_pole_or_sheet_shape","target_height_blocks":height,"shape_quality":appearance,"footprint_quality":quality}
     if not leaf_count or coverage<.50 or abs(base+actual_height-peak)>1.5:
         return {},{"status":"withheld_poor_crown_fit","crown_coverage":coverage,"observed_peak_top_difference_m":float(base+actual_height-peak)}
     return result,{"status":"procedural_tree_in_observed_envelope","origin_xyz":list(root),
@@ -192,7 +227,7 @@ def fit_tree(target,zone,ground_y,surface_local,*,species='oak',seed=7310,blocke
         "observed_peak_top_difference_m":float(base+actual_height-peak),"target_crown_width_m":width,"achieved_width_m":actual_width,
         "blocks":len(result),"leaf_blocks":leaf_count,"wood_blocks":wood_count,"leaf_to_wood_ratio":leaf_count/max(1,wood_count),
         "crown_coverage":coverage,"observed_eligible_crown_columns":eligible_count,"generated_leaf_columns":len(crown),
-        "branch_nodes":limbs,"species_archetype":archetype,"style":"canopy_first_v2","seed":seed,
+        "branch_nodes":limbs,"species_archetype":archetype,"style":"canopy_first_v4","shape_quality":appearance,"footprint_quality":quality,"seed":seed,
         "stem_verified":False,"species_verified":False,"branches_measured":False}
 
 def integrate(a,terrain,surface,*,vertical_offset,block_ids,max_trees=None,seed=7310,protected_mask=None,observed_bottom=None):
@@ -236,12 +271,13 @@ def integrate(a,terrain,surface,*,vertical_offset,block_ids,max_trees=None,seed=
     known=observed&np.isfinite(surface)
     top[known]=np.rint(surface[known]-vertical_offset).astype(np.int32)
     audit=coverage_audit(observed,a["ground_y"],top,a["forest_xyz"],a["forest_block"],[v for k,v in block_ids.items() if k.endswith("_leaves")],paths)
-    return {"algorithm":"canopy_first_connected_recovery_v3","units":"1 Minecraft block = 1 metre",
-            "canopy_coverage_audit":audit,"connected_crown_recovery":recovery,"tree_style":{"active_style":"canopy_first_v3"},"detected_canopy_targets":len(targets),"attempted_targets":len(rows),
+    return {"algorithm":"canopy_first_lobed_quality_v4","units":"1 Minecraft block = 1 metre",
+            "canopy_coverage_audit":audit,"connected_crown_recovery":recovery,"tree_style":{"active_style":"canopy_first_v4"},"detected_canopy_targets":len(targets),"attempted_targets":len(rows),
             "generated_trees":len(achieved),"forest_blocks":len(xyz),"tree_limit":max_trees,"targets":rows,
             "observed_canopy_columns":int(observed.sum()),"attempted_canopy_columns":int(attempted.sum()),
             "accepted_zone_columns":int(selected.sum()),"generated_leaf_columns":audit["rendered_observed_columns"],
             "withheld_attempted_zone_columns":int((attempted&~selected).sum()),
+            "shape_rejections":sum(r["status"] in ("withheld_implausible_narrow_crown","withheld_pole_or_sheet_shape") for r in rows),
             "leaf_blocks":sum(b.endswith("_leaves") for b in blocks.values()),"wood_blocks":sum(not b.endswith("_leaves") for b in blocks.values()),
             "mean_crown_coverage":float(np.mean([r["crown_coverage"] for r in achieved])) if achieved else 0.,
             "maximum_observed_top_difference_m":max([abs(r["observed_peak_top_difference_m"]) for r in achieved] or [0.]),

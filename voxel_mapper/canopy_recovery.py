@@ -16,7 +16,7 @@ def recover(blocks,observed,ground,surface,blocked,paths,*,seed=7310,max_distanc
     cols={}
     for (x,y,z),name in blocks.items():
         if name.endswith("_leaves"):cols.setdefault((x,z),{})[y]=name
-    original=set(cols);initial_missing=int(eligible.sum())-sum(eligible[z,x] for x,z in original)
+    original=set(cols);initial_missing=int(eligible.sum())-sum(bool(eligible[z,x]) for x,z in original)
     queue=deque((x,z,0) for x,z in sorted(original) if eligible[z,x])
     added=0;recovered=set()
     while queue:
