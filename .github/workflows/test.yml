@@ -36,3 +36,27 @@ jobs:
       - run: python -m pip install 'torch>=2.4,<3' --index-url https://download.pytorch.org/whl/cpu
       - run: python -m pip install 'Pillow>=10,<13'
       - run: python -m unittest discover -s tests -v
+  mapillary-metadata-pilot:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/codex/evidence-aware-environment-detail')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      MAPILLARY_ACCESS_TOKEN: ${{ secrets.MAPILLARY_ACCESS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install .
+      - name: Bounded Alton Towers metadata discovery
+        run: |
+          if [ -z "$MAPILLARY_ACCESS_TOKEN" ]; then
+            echo "Mapillary pilot not run: repository secret absent."
+            exit 0
+          fi
+          python -m tools.acquire_mapillary --bbox -1.903 52.983 -1.88 52.995 --output output/mapillary --limit 500
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('output/mapillary/inventory.json') != ''
+        with:
+          name: mapillary-metadata
+          path: output/mapillary/inventory.json
