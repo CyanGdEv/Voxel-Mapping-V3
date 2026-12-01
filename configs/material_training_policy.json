@@ -10,9 +10,18 @@
   },
   "previous_material_training_sets_excluded": true,
   "previous_models_active": false,
-  "mode": "partial_matched_RGB_pilot_only",
+  "mode": "latest_clean_multiview_experiment_not_world_deployed",
   "rgb_training_source_sha256s": [
-    "bcfaa438d308fa4375298478cbae1090057f0710ab537ee2ab36dac9a2f33c04"
+    "1a209c06613897680d21d7462a307da594303ccc15ece03b9b9b1a9769ce3bf1",
+    "29ef165ef2366f458f19c76831ca9f5467dcc07c7daff59d384621834b4e33ab",
+    "2e6a0239d0ae9b77cc769599ae55fcd5e1dfde55eaf463d9cdc83262f9bf37f4",
+    "57dfa0fac2bd3d0e72c2723e567a3d5aa2faee9531909a12f08888670200c6ca",
+    "6281f6119893cae941ae02db97b7f10a17d9e33dddec3fb6763673d1a8698923",
+    "68887d19892bcf22d79947d1e68030fba945c5d783be3c3e6ff54a9959afa822",
+    "d22b656abb5aa676e6886cac4bb73e1125c56757590e89983bb7140d5cb6542a",
+    "d4db0118b35da0de9c1db9ca28b58545134a69afc24a0178e30ebb803f8922c1",
+    "dc966e5a210c5e6fdab297c4dce461baec9651b1d7536de8273a96174e1f85e6",
+    "df380782fbf429eba81a144712cc8b35b5d6ebfdbebe307bf8325e964c116b5c"
   ],
   "annotation_references": [
     {
@@ -256,11 +265,93 @@
   "require_latest_annotation_provenance": true,
   "verified_clean_counterparts": [
     {
+      "annotation_id": "1-car_park_material_annotations/car_park_01.png",
+      "annotation_sha256": "d59abd7e73ba20864241fa2fd1d9cd4a9481ef46449de68f2ef7291e269b1b5b",
+      "clean_sha256": "68887d19892bcf22d79947d1e68030fba945c5d783be3c3e6ff54a9959afa822",
+      "scope": "Matched, eroded, photometrically verified and screened RGB pixels only",
+      "status": "experiment_only_no_OS_registration"
+    },
+    {
+      "annotation_id": "1-car_park_material_annotations/car_park_02.png",
+      "annotation_sha256": "acd6e8d906471a107b3f52a944fbd9d732a408735dab53330abf48f499e8d470",
+      "clean_sha256": "d22b656abb5aa676e6886cac4bb73e1125c56757590e89983bb7140d5cb6542a",
+      "scope": "Matched, eroded, photometrically verified and screened RGB pixels only",
+      "status": "experiment_only_no_OS_registration"
+    },
+    {
+      "annotation_id": "1-car_park_material_annotations/car_park_03.png",
+      "annotation_sha256": "87ca6e3d1a2210091d97f55a1513884600c31f86939b697473008bcecb8b7e08",
+      "clean_sha256": "dc966e5a210c5e6fdab297c4dce461baec9651b1d7536de8273a96174e1f85e6",
+      "scope": "Matched, eroded, photometrically verified and screened RGB pixels only",
+      "status": "experiment_only_no_OS_registration"
+    },
+    {
+      "annotation_id": "1-car_park_material_annotations/car_park_04.png",
+      "annotation_sha256": "216687b9af7e4ad89e79666129e296d7752577dea2888e0bf452f73208234b80",
+      "clean_sha256": "df380782fbf429eba81a144712cc8b35b5d6ebfdbebe307bf8325e964c116b5c",
+      "scope": "Matched, eroded, photometrically verified and screened RGB pixels only",
+      "status": "experiment_only_no_OS_registration"
+    },
+    {
+      "annotation_id": "2-all_9_path_material_annotations/image_01_annotated.png",
+      "annotation_sha256": "d4ff758e79f0566bd2e30223b01d6e2535276017a79158345d67cd5c799a126e",
+      "clean_sha256": "d4db0118b35da0de9c1db9ca28b58545134a69afc24a0178e30ebb803f8922c1",
+      "scope": "Matched, eroded, photometrically verified and screened RGB pixels only",
+      "status": "experiment_only_no_OS_registration"
+    },
+    {
+      "annotation_id": "2-all_9_path_material_annotations/image_02_annotated.png",
+      "annotation_sha256": "b124b488c3d18316354a6595a1df88ad5561a67c27b29f7432e210799a3fa82e",
+      "clean_sha256": "6281f6119893cae941ae02db97b7f10a17d9e33dddec3fb6763673d1a8698923",
+      "scope": "Matched, eroded, photometrically verified and screened RGB pixels only",
+      "status": "experiment_only_no_OS_registration"
+    },
+    {
+      "annotation_id": "2-all_9_path_material_annotations/image_03_annotated.png",
+      "annotation_sha256": "8258ed98d92ffa46efa9a0e92e2f5551c1d10c83412e98773bfb4eedb3f7f010",
+      "clean_sha256": "57dfa0fac2bd3d0e72c2723e567a3d5aa2faee9531909a12f08888670200c6ca",
+      "scope": "Matched, eroded, photometrically verified and screened RGB pixels only",
+      "status": "experiment_only_no_OS_registration"
+    },
+    {
+      "annotation_id": "3-additional_path_materials/image_01_annotated.png",
+      "annotation_sha256": "908c2eaa4ad37d2a7602d5abce79d140cabf522226d3670e6a07ae435bbe1f63",
+      "clean_sha256": "1a209c06613897680d21d7462a307da594303ccc15ece03b9b9b1a9769ce3bf1",
+      "scope": "Matched, eroded, photometrically verified and screened RGB pixels only",
+      "status": "experiment_only_no_OS_registration"
+    },
+    {
+      "annotation_id": "3-additional_path_materials/image_02_annotated.png",
+      "annotation_sha256": "39d08d2d6723972ec9e51f60eb0396d2ca0ff387d423f07f0964af5069c691c7",
+      "clean_sha256": "29ef165ef2366f458f19c76831ca9f5467dcc07c7daff59d384621834b4e33ab",
+      "scope": "Matched, eroded, photometrically verified and screened RGB pixels only",
+      "status": "experiment_only_no_OS_registration"
+    },
+    {
+      "annotation_id": "3-additional_path_materials/image_03_annotated.png",
+      "annotation_sha256": "f1891ecdfc9fcf6a00c63735f0dbfe2ed69ca8ddc3c7e1f32b8c39337529a25a",
+      "clean_sha256": "2e6a0239d0ae9b77cc769599ae55fcd5e1dfde55eaf463d9cdc83262f9bf37f4",
+      "scope": "Matched, eroded, photometrically verified and screened RGB pixels only",
+      "status": "experiment_only_no_OS_registration"
+    }
+  ],
+  "archived_partial_counterparts": [
+    {
       "annotation_id": "standalone/4-towers_street_weathered_asphalt.png",
       "annotation_sha256": "4e4c0e2ab72cbfee3abdf9ebfd53024ed85c83b966b97a1894c17f4e010031f5",
       "clean_sha256": "bcfaa438d308fa4375298478cbae1090057f0710ab537ee2ab36dac9a2f33c04",
       "scope": "Photometrically validated overlap only; previous numerical marks excluded",
       "status": "partial_pair_pilot_only"
     }
+  ],
+  "current_experimental_model_sha256": "15008f6219bb99aaeeeae48a3e34c86f5be5060a489fa380d62b647ceb81de89",
+  "experimental_material_classes": [
+    1,
+    2,
+    3,
+    6
+  ],
+  "missing_original_material_classes": [
+    4
   ]
 }

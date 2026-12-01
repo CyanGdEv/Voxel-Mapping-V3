@@ -1,4 +1,7 @@
-# Latest-label clean-RGB material pilot
+# Historical latest-label clean-RGB material pilot
+
+Superseded as active training input by latest_clean_material_batch_2026-12-01.md.
+The earlier limited pilot remains an archived experiment.
 
 Work started by matching all17non-overview latest annotation views against44
 existing JPEG images in the workspace. Earlier labels and model weights were

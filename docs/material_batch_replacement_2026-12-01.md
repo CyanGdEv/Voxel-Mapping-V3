@@ -32,9 +32,9 @@ All supplied images have coloured annotations baked into their pixels, without
 separate clean RGB originals and polygon masks. A subsequent matching step found
 an untinted Towers Street counterpart in existing workspace imagery. Its old
 numerical marks are masked, and only the latest Towers Street brick/weathered-
-asphalt labels supervise the clean RGB samples. The policy permits that one
-photometrically validated overlap for a partial pilot, not full-world inference.
-The other views remain unpaired. Earlier material and semantic colour models
+asphalt labels supervise the clean RGB samples. That initial overlap is now archived. The completed untinted upload supplied
+ten verified clean pairs for the new experimental model; stone views and OS
+registration remain unresolved. See latest_clean_material_batch_2026-12-01.md. Earlier material and semantic colour models
 are not fallback models. See matched_material_pilot_2026-12-01.md for the new
 partial training result and remaining coverage/registration requirements.
 

@@ -84,11 +84,13 @@ def predict_palette(model_bundle,rgb,path_mask,*,minimum_probability=.6,semantic
         excluded=np.asarray(semantic_exclusion,dtype=bool)
         if excluded.shape!=mask.shape:raise ValueError('Aligned semantic exclusion required')
         mask=mask&~excluded
-    valid=mask&clean_pixels(rgb);out=np.full(mask.shape,255,np.uint8);scores=np.full(mask.shape,np.nan,np.float32)
+    valid=mask&clean_pixels(rgb);out=np.full(mask.shape,255,np.uint8);candidates=np.full(mask.shape,255,np.uint8);scores=np.full(mask.shape,np.nan,np.float32)
     if valid.any():
         model=model_bundle['model'];prob=model.predict_proba(features(rgb,valid));best=prob.argmax(axis=1);strength=prob.max(axis=1);prediction=model.classes_[best];prediction[strength<minimum_probability]=255
+        candidates[valid]=prediction
+        prediction[~np.isin(prediction,[1,2,3,4])]=255
         out[valid]=prediction;scores[valid]=strength
-    return {'palette_labels':out,'uncalibrated_probability':scores,'geometry_changed':False,'reviewed_ground_truth':False}
+    return {'palette_labels':out,'candidate_labels':candidates,'uncalibrated_probability':scores,'geometry_changed':False,'reviewed_ground_truth':False}
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--source',type=Path,required=True);p.add_argument('--output',type=Path,required=True);p.add_argument('--extra-annotations',type=Path);a=p.parse_args();train(a.source,a.output,extra_annotations=a.extra_annotations)
