@@ -215,6 +215,12 @@ def chunk_volume(a,cx,cz,base):
             local=(int(xx)%16,int(yy)-start,int(zz)%16)
             if not 0<=local[1]<v.shape[1] or v[local]!=0:raise ValueError('Environment detail collides with composed baseline')
             v[local]=code
+    if 'opening_chunk_offsets' in a:
+        index=cz*(a['ground_y'].shape[1]//16)+cx;olo,ohi=a['opening_chunk_offsets'][index:index+2]
+        for (xx,yy,zz),before,after in zip(a['opening_xyz'][olo:ohi],a['opening_before'][olo:ohi],a['opening_after'][olo:ohi]):
+            local=(int(xx)%16,int(yy)-start,int(zz)%16)
+            if not 0<=local[1]<v.shape[1] or v[local]!=before:raise ValueError('Opening baseline mismatch')
+            v[local]=after
     return v,start
 
 
