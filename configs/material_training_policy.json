@@ -353,5 +353,22 @@
   ],
   "missing_original_material_classes": [
     4
+  ],
+  "reviewed_material_sample_manifests": [
+    {
+      "review_manifest_sha256": "aad4ce79d8aa697da39ce927302342a2fd29e3d9d0219d7a2aceba9bbdf3e5fd",
+      "feature_payload_sha256": "b91ae85e76dc61db0bbeb2f98cd2e76fe448bb00c553ee34fd40569aa3ba0df5",
+      "card_ids": [
+        10,
+        11,
+        12,
+        15,
+        16
+      ],
+      "reviewed_appearance": "brick",
+      "accepted_sample_points": 5,
+      "scope": "Source sample points only; explicit user correction",
+      "model_retrained": false
+    }
   ]
 }
