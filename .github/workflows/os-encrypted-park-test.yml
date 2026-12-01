@@ -1,4 +1,4 @@
-name: Encrypted OS full park test
+name: Encrypted OS vegetation-guided park test
 on:
   push:
     branches: ['codex/evidence-aware-environment-detail']
@@ -12,6 +12,7 @@ on:
         default: false
 permissions:
   contents: read
+  actions: read
 jobs:
   export:
     if: github.event_name == 'push' || inputs.authorised_private_use
@@ -20,7 +21,7 @@ jobs:
       matrix:
         park: [alton-towers, chessington]
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,12 +35,38 @@ jobs:
           python -m unittest discover -s tests -p test_public_park_native.py -v
           python -m unittest discover -s tests -p test_os_full_export.py -v
           python -m unittest discover -s tests -p test_os_export_crypto.py -v
+      - name: Require verified park vegetation acquisition
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # Wait for the previously launched public evidence run, not a guessed artifact.
+          for attempt in $(seq 1 105); do
+            status=$(gh api "repos/$GH_REPO/actions/runs/46762744369" --jq .status)
+            if [ "$status" = "completed" ]; then
+              conclusion=$(gh api "repos/$GH_REPO/actions/runs/46762744369" --jq .conclusion)
+              if [ "$conclusion" != "success" ]; then
+                echo "Park-wide vegetation acquisition failed. No OS requests or fallback export."
+                exit 1
+              fi
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "Vegetation acquisition exceeded bounded wait. No fallback export."
+          exit 1
+      - uses: actions/download-artifact@v4
+        with:
+          name: vegetation-profiles-${{ matrix.park }}
+          run-id: 46762744369
+          github-token: ${{ github.token }}
+          path: vegetation-evidence
       - name: Acquire OS data and export encrypted world bundle
         env:
           OS_DATA_HUB_API_KEY: ${{ secrets.OS_DATA_HUB_API_KEY }}
           OS_WORLD_EXPORT_PASSPHRASE: ${{ secrets.OS_WORLD_EXPORT_PASSPHRASE }}
           PARK: ${{ matrix.park }}
-        run: python -m tools.run_encrypted_os_park --park "$PARK" --encrypted "encrypted/$PARK.zip.enc"
+        run: python -m tools.run_encrypted_os_park --park "$PARK" --vegetation-evidence vegetation-evidence --encrypted "encrypted/$PARK.zip.enc"
       - uses: actions/upload-artifact@v4
         with:
           name: encrypted-os-${{ matrix.park }}

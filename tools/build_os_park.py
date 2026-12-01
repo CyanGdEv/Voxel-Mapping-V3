@@ -98,12 +98,14 @@ def run(park,source,output,fetch_os=False):
         if existing.get("bounds_bng")!=bounds or existing.get("park")!=config["park"]:raise ValueError("Source configuration differs")
     (source/"config.json").write_text(json.dumps(config,indent=2))
     output.mkdir(parents=True);output.chmod(0o700)
-    packed=output/"packed";prepare(source,packed)
+    packed=output/"packed";metadata=prepare(source,packed)
     audit=path_audit(packed,source)
     ref=make_reference(output/"native-reference")
     result=export(packed,output/(park+"-os.mcworld"),output/"native",ref)
     report={"os_inventory":inventory,"paving_audit":audit,"archive_roundtrip_passed":result["archive_roundtrip_passed"],
             "chunks":result["chunks"],"output_sha256":result["output_sha256"],"limitations":result["limitations"]}
+    report["raw_vegetation_guide"]=metadata.get("raw_vegetation_guide",{})
+    report["canopy_context"]=metadata.get("canopy_context",{})
     (output/"private-export-report.json").write_text(json.dumps(report,indent=2))
     return report
 
