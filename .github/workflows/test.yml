@@ -60,3 +60,17 @@ jobs:
         with:
           name: mapillary-metadata
           path: output/mapillary/inventory.json
+
+  wicker-evidence-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install '.[gis]'
+      - run: python -m tools.reconcile_ride_review --report docs/wicker_man_track_extraction_2026-11-29.json --output wicker-aggregate-audit.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wicker-aggregate-audit
+          path: wicker-aggregate-audit.json
