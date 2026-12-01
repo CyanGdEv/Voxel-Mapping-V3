@@ -20,3 +20,13 @@ def validate_material_bundle(bundle,policy=None):
     if provenance.get('batch_id')!=policy['batch_id']:raise ValueError('Material model is not from the active user batch')
     validate_training_images(provenance.get('source_image_sha256s',[]),policy)
     if provenance.get('overlays_excluded') is not True:raise ValueError('Annotation overlays must be excluded from colour features')
+
+    if policy.get('require_full_class_coverage_for_world_inference') and not {1,2,3,4}<=set(provenance.get('supported_material_classes',[])):
+        raise ValueError('Partial material-class pilot cannot classify the full world')
+    if policy.get('require_full_class_coverage_for_world_inference'):
+        model_classes=set(map(int,getattr(bundle.get('model'),'classes_',[])))
+        if not {1,2,3,4}<=model_classes:raise ValueError('Model class coverage does not support full-world material inference')
+    if policy.get('require_latest_annotation_provenance'):
+        allowed_annotations={r['sha256'] for r in policy['annotation_references']}
+        annotations=set(provenance.get('annotation_source_sha256s',[]))
+        if not annotations or not annotations<=allowed_annotations:raise ValueError('Only latest-batch annotation labels may supervise material inference')

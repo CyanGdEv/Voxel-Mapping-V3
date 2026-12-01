@@ -10,8 +10,10 @@
   },
   "previous_material_training_sets_excluded": true,
   "previous_models_active": false,
-  "mode": "annotation_reference_only_pending_clean_RGB",
-  "rgb_training_source_sha256s": [],
+  "mode": "partial_matched_RGB_pilot_only",
+  "rgb_training_source_sha256s": [
+    "bcfaa438d308fa4375298478cbae1090057f0710ab537ee2ab36dac9a2f33c04"
+  ],
   "annotation_references": [
     {
       "id": "1-car_park_material_annotations/car_park_01.png",
@@ -249,5 +251,16 @@
       "appearance_class": 255,
       "exclude_from_training": true
     }
-  }
+  },
+  "require_full_class_coverage_for_world_inference": true,
+  "require_latest_annotation_provenance": true,
+  "verified_clean_counterparts": [
+    {
+      "annotation_id": "standalone/4-towers_street_weathered_asphalt.png",
+      "annotation_sha256": "4e4c0e2ab72cbfee3abdf9ebfd53024ed85c83b966b97a1894c17f4e010031f5",
+      "clean_sha256": "bcfaa438d308fa4375298478cbae1090057f0710ab537ee2ab36dac9a2f33c04",
+      "scope": "Photometrically validated overlap only; previous numerical marks excluded",
+      "status": "partial_pair_pilot_only"
+    }
+  ]
 }

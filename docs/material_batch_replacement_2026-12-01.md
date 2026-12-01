@@ -29,11 +29,14 @@ this provenance and are rejected before prediction. Existing generated worlds,
 OS geometry and geometry/elevation reconstruction are unchanged.
 
 All supplied images have coloured annotations baked into their pixels, without
-separate clean RGB originals and polygon masks. Therefore no supplied image is
-approved as an RGB colour-training input yet, and no replacement colour model
-has been trained. The active batch is annotation-reference-only. Recovering a
-colour model from the tints would learn annotation colour rather than pavement.
-The earlier material and semantic colour models are not fallback models.
+separate clean RGB originals and polygon masks. A subsequent matching step found
+an untinted Towers Street counterpart in existing workspace imagery. Its old
+numerical marks are masked, and only the latest Towers Street brick/weathered-
+asphalt labels supervise the clean RGB samples. The policy permits that one
+photometrically validated overlap for a partial pilot, not full-world inference.
+The other views remain unpaired. Earlier material and semantic colour models
+are not fallback models. See matched_material_pilot_2026-12-01.md for the new
+partial training result and remaining coverage/registration requirements.
 
 15 related tests pass, including source-allowlist enforcement, rejection of old
 models at the shared predictor, overlay-only rejection, preservation of polygon

@@ -16,3 +16,6 @@ class MaterialTrainingPolicyTests(unittest.TestCase):
         import numpy as np
         from tools.train_screenshot_palette import predict_palette
         with self.assertRaises(ValueError):predict_palette({'model':object()},np.zeros((2,2,3),np.uint8),np.ones((2,2),bool))
+    def test_partial_current_batch_model_is_not_promoted_to_world(self):
+        policy={**self.policy,'require_full_class_coverage_for_world_inference':True}
+        with self.assertRaises(ValueError):validate_material_bundle({'training_provenance':{'batch_id':'latest','source_image_sha256s':['clean-new'],'overlays_excluded':True,'supported_material_classes':[1,3]}},policy)
