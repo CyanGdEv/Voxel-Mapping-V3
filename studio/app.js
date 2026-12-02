@@ -27,19 +27,23 @@ function sync(){["west","south","east","north"].forEach((id,i)=>$(id).value=sele
 function readBounds(){let b=["west","south","east","north"].map(id=>$(id).value.trim()===""?NaN:Number($(id).value));if(b.every(Number.isFinite)&&b[0]<b[2]&&b[1]<b[3]&&b[0]>=-180&&b[2]<=180&&b[1]>=-85&&b[3]<=85){selected=b;custom=true;update();drawMap()}else{$("createError").textContent="Enter a valid coordinate rectangle."}}
 ["west","south","east","north"].forEach(id=>$(id).onchange=readBounds);
 function update(){
+  premiumApproved=null;$("costAck").checked=false;
   validated=null;
   $("planResult").textContent="";
   let [w,s,e,n]=selected;let km2=(e-w)*111.32*Math.cos((s+n)/2*Math.PI/180)*(n-s)*111.32;
   $("area").textContent=km2.toFixed(2)+" km²";
   $("boundsStatus").textContent=custom?"Custom extent · experimental public inspection":"Approximate preset extent";
   enableGenerate();
-  $("createError").textContent=custom?"Validate this extent first. Experimental public inspection omits inferred buildings, foliage and rides.":"Public-source inspection build; premium data is not requested.";
+  $("createError").textContent=premiumSelected()?"Private premium preset: obtain a fresh quote and confirm the cap.":custom?"Validate this extent first. Experimental public inspection omits inferred buildings, foliage and rides.":"Public-source inspection build; premium data is not requested.";
 }
 let premiumApproved=null;
 function premiumSelected(){return config.premium_enabled&&$('premiumMode').checked}
 function enableGenerate(){
-  if(premiumSelected()){
-    $('generate').disabled=custom||!defaultLayers()||$('edition').value!=='bedrock'||!premiumApproved||!$('privateAck').checked||!$('costAck').checked||!$('premiumCap').checkValidity()||Math.round(Number($('premiumCap').value)*100)>premiumApproved;
+  const paid=premiumSelected();
+  $("publicCost").textContent=paid?(premiumApproved?gbp(premiumApproved)+" max authorised":"Quote required"):"£0.00";
+  $("publicCostBasis").textContent=paid?"Conservative premium reserve limit, not a predicted invoice.":"Public-source generation makes no OS premium feature requests.";
+  if(paid){
+    $('generate').disabled=custom||!defaultLayers()||$('edition').value!=='bedrock'||!premiumApproved||!$('privateAck').checked||!$('costAck').checked||!$('premiumCap').value.trim()||!$('premiumCap').checkValidity()||Math.round(Number($('premiumCap').value)*100)>premiumApproved;
     $('generate').textContent='Generate private premium world';return;
   }
   $("generate").disabled=(custom&&(!validated||!$("experimentalAck").checked))||!defaultLayers()||$("edition").value!=="bedrock";
@@ -162,9 +166,9 @@ $("demo").onclick=()=>startPrint();$("replay").onclick=replay;$("skip").onclick=
 $("generate").onclick=async()=>{let b=$("generate");b.disabled=true;try{let r=await fetch("/api/jobs",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({park:parkSelect.value,edition:$("edition").value,custom_bounds:custom,default_layers:defaultLayers(),public_only:!premiumSelected(),premium:premiumSelected(),approved_pence:premiumSelected()?Math.round(Number($('premiumCap').value)*100):null,private_use_ack:$('privateAck').checked,cost_ack:$('costAck').checked,bounds:selected,expected_grid:validated?.bounds_bng,experimental_ack:$("experimentalAck").checked})});let j=await r.json();if(!r.ok)throw Error(j.error);startPrint(j.id)}catch(e){$("createError").textContent=e.message}finally{enableGenerate()}};
 function downloadLink(j){return "/api/jobs/"+encodeURIComponent(j.id)+"/download"}
 async function refresh(){
-  try{let r=await fetch("/api/jobs");if(!r.ok)throw Error("Local server unavailable");let jobs=await r.json();$("jobs").replaceChildren();for(let j of jobs.reverse()){let a=document.createElement("div");a.className="world";let info=document.createElement("div");let name=config.parks.find(p=>p.id===j.park)?.name||j.park;info.textContent=name+(j.premium?" · PRIVATE PREMIUM":"")+" — "+j.status+(j.message?" · "+j.message:"");a.append(info);if(j.status==="complete"){let link=document.createElement("a");link.className="download primary";link.href=downloadLink(j);link.textContent="Export";a.append(link)}$("jobs").append(a)}
+  try{let r=await fetch("/api/jobs");if(!r.ok)throw Error("Local server unavailable");let jobs=await r.json();$("jobs").replaceChildren();for(let j of jobs.reverse()){let a=document.createElement("div");a.className="world";let info=document.createElement("div");let name=config.parks.find(p=>p.id===j.park)?.name||j.park;info.textContent=name+(j.premium?" · PRIVATE PREMIUM":"")+" — "+j.status+(j.cost?" · OS reserve "+gbp(j.cost.reserved_pence):"")+(j.message?" · "+j.message:"");a.append(info);if(j.status==="complete"){let link=document.createElement("a");link.className="download primary";link.href=downloadLink(j);link.textContent=j.premium?"Export for private use":"Export";a.append(link)}$("jobs").append(a)}
     if(!jobs.length)$("jobs").textContent="No worlds generated this session.";
-    let j=jobs.find(x=>x.id===activeJob);if(j){$("requestCount").textContent=j.requests?j.requests.used+" / "+j.requests.cap+" HTTP attempts reserved for generation · OS premium reserve "+gbp(j.cost?.reserved_pence):"";if(j.preview_ready&&!$("print").hidden)loadRealPreview(j);else if((j.preview_unavailable||j.status==="failed"||j.status==="complete")&&!realView&&!previewLoading&&!j.preview_ready){$("previewWaiting").textContent="No real preview available for this build.";$("previewDetail").textContent="Export status is separate from visualization."}$("actualStatus").textContent=j.status==="complete"?"Verified Bedrock export ready · "+JSON.stringify(j.chunks)+" chunks":j.status==="failed"?j.message:"Actual generation: "+(j.stage?j.stage.replaceAll("_"," "):j.status)+" · exact block progress not available.";$("download").hidden=j.status!=="complete";if(j.status==="complete")$("download").href=downloadLink(j)}
+    let j=jobs.find(x=>x.id===activeJob);if(j){$("requestCount").textContent=j.requests?j.requests.used+" / "+j.requests.cap+" HTTP attempts reserved for generation · OS premium reserve "+gbp(j.cost?.reserved_pence):"";if(j.preview_ready&&!$("print").hidden)loadRealPreview(j);else if((j.preview_unavailable||j.status==="failed"||j.status==="complete")&&!realView&&!previewLoading&&!j.preview_ready){$("previewWaiting").textContent="No real preview available for this build.";$("previewDetail").textContent="Export status is separate from visualization."}$("actualStatus").textContent=j.status==="complete"?"Verified Bedrock export ready · "+JSON.stringify(j.chunks)+" chunks":j.status==="failed"?j.message:"Actual generation: "+(j.stage?j.stage.replaceAll("_"," "):j.status)+" · exact block progress not available.";$("download").hidden=j.status!=="complete";if(j.status==="complete"){$("download").href=downloadLink(j);$("download").textContent=j.premium?"Export verified private Bedrock world":"Export verified Bedrock world"}}
   }catch(e){if(activeJob)$("actualStatus").textContent="Cannot read local build status. Check the server."}
 }
 const gbp=p=>p==null?"Unknown":new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(p/100);
@@ -172,7 +176,8 @@ let moneyMonth=null;
 $("premiumOptions").hidden=!config.premium_enabled;
 $("premiumAvailability").textContent=config.premium_enabled?"Experimental private preset mode available. No paid requests are sent by the estimator.":"Premium generation is off by default; enable locally only after reviewing licence and testing.";
 $("premiumMode").onchange=()=>{premiumApproved=null;$("costAck").checked=false;enableGenerate()};
-for(const id of ["privateAck","costAck","premiumCap"])$(id).onchange=enableGenerate;
+for(const id of ["privateAck","costAck"])$(id).onchange=enableGenerate;
+$("premiumCap").oninput=()=>{$("costAck").checked=false;enableGenerate()};
 $("premiumQuote").onclick=async()=>{try{
   let q=await post("/api/premium/quote",{});premiumApproved=q.enabled?q.approved_limit_pence:null;
   $("premiumCap").value=((premiumApproved||0)/100).toFixed(2);$("costAck").checked=false;

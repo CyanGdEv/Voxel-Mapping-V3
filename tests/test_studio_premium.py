@@ -54,3 +54,10 @@ class TestPremium(unittest.TestCase):
             with self.assertRaises(ValueError):budget.begin_generation("disabled",19)
     def test_approval_cannot_exceed_settings(self):
         with self.assertRaises(ValueError):budget.begin_generation("over",2501)
+
+    def test_premium_start_requires_acknowledgement(self):
+        from studio.server import start_job
+        body={"premium":True,"park":"alton-towers","edition":"bedrock","default_layers":True,
+              "public_only":False,"custom_bounds":False,"approved_pence":19}
+        with self.assertRaisesRegex(ValueError,"Confirm private licence"):
+            start_job(body)

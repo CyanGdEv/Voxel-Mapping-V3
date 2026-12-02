@@ -127,6 +127,10 @@ def start_job(body):
         if any(j["status"] in ("queued", "running") for j in JOBS.values()):
             raise ValueError("A local generation is already running.")
         job_id = uuid.uuid4().hex
+        if premium:
+            available=budget.snapshot()["available"]
+            with budget.db() as c:quote=costs.premium_quote(c,available)
+            if approved>quote["approved_limit_pence"]:raise ValueError("Request or monetary budget changed. Recalculate your authorised cap.")
         budget.begin_generation(job_id,approved)
         JOBS[job_id] = {"id": job_id, "park": park, "status": "queued", "started": time.time(), "selection": selection,"premium":premium}
     threading.Thread(target=worker, args=(job_id, park, selection, premium), daemon=True).start()
