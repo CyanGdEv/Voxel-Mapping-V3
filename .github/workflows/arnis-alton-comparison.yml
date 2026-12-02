@@ -1,0 +1,76 @@
+name: Arnis Alton Towers comparison
+on:
+  push:
+    branches: ['codex/evidence-aware-environment-detail']
+    paths: ['.github/workflows/arnis-alton-comparison.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  generate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Install official pinned Arnis release
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-0 libgtk-3-0t64 libayatana-appindicator3-1 librsvg2-2 xvfb xauth
+          mkdir -p "$RUNNER_TEMP/arnis" "$RUNNER_TEMP/arnis-output"
+          curl --fail --location --retry 3 --max-time 180 https://github.com/louis-e/arnis/releases/download/v3.5.0/arnis-linux.tar.gz -o "$RUNNER_TEMP/arnis.tar.gz"
+          echo "edbb012789d4aa4b64779b66b4de8f39d357cc29612812f42ee1cf1f31d9a237  $RUNNER_TEMP/arnis.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/arnis.tar.gz" -C "$RUNNER_TEMP/arnis"
+          bin="$(find "$RUNNER_TEMP/arnis" -type f -name arnis-linux -print -quit)"
+          if [ -z "$bin" ]; then bin="$(find "$RUNNER_TEMP/arnis" -type f -name arnis -print -quit)"; fi
+          test -n "$bin"
+          chmod +x "$bin"
+          echo "ARNIS_BIN=$bin" >> "$GITHUB_ENV"
+          ldd "$bin"
+          xvfb-run -a "$bin" --help
+      - name: Generate Alton Towers at one block per metre
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/arnis-output"
+          # WGS84 envelope of existing 2080 x 1120 metre BNG park footprint.
+          # Keep Arnis default public terrain and Overture sources.
+          /usr/bin/time -v xvfb-run -a "$ARNIS_BIN" --bedrock --scale 1 --mode blueprint --map-preview --canopy-height false --no-3d --bbox="52.9833318,-1.8984963,52.9934301,-1.8674847" --output-dir="$RUNNER_TEMP/arnis-output" 2>&1 | tee generation.log
+      - name: Verify Bedrock world and collect comparison files
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p comparison
+          python - <<'PY'
+          import pathlib,os,zipfile,hashlib,json,shutil
+          root=pathlib.Path(os.environ["RUNNER_TEMP"])/"arnis-output"
+          worlds=list(root.rglob("*.mcworld"))
+          if len(worlds)!=1:raise ValueError(f"Expected one mcworld, found {len(worlds)}")
+          world=worlds[0]
+          with zipfile.ZipFile(world) as z:
+              if z.testzip() is not None:raise ValueError("Corrupt world")
+              names=z.namelist()
+              if not any(n.endswith("level.dat") for n in names) or not any("/db/" in "/"+n for n in names):raise ValueError("Missing native Bedrock world files")
+          out=pathlib.Path("comparison")
+          shutil.copyfile(world,out/"Alton_Arnis_v3.5.0.mcworld")
+          previews=[]
+          for i,p in enumerate(root.rglob("*.png")):
+              name=f"preview-{i+1}.png";shutil.copyfile(p,out/name);previews.append(name)
+          shutil.copyfile(root/"generation.log",out/"generation.log")
+          report={"arnis_version":"v3.5.0","mode":"blueprint","scale_blocks_per_metre":1,"bbox_lat_lon":[52.9833318,-1.8984963,52.9934301,-1.8674847],"source_bng_bounds":[406912,342896,408992,344016],"canopy_height_enabled":False,"osm_trees_may_remain":True,"overture_default":True,"world_bytes":world.stat().st_size,"sha256":hashlib.sha256(world.read_bytes()).hexdigest(),"archive_verified":True,"previews":previews,"client_tested":False}
+          (out/"comparison-report.json").write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arnis-alton-comparison
+          path: comparison/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: arnis-alton-diagnostics
+          path: ${{ runner.temp }}/arnis-output/generation.log
+          if-no-files-found: ignore
+          retention-days: 3
