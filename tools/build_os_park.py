@@ -151,6 +151,9 @@ def run(park,source,output,fetch_os=False):
     if park=="chessington":
         from tools.acquire_tiger_water import acquire
         acquire(source)
+    from voxel_mapper.bathymetry import discover
+    bathy=source/'bathymetry';bathy.mkdir(exist_ok=True)
+    (bathy/'catalogue.json').write_text(json.dumps(discover(bounds),indent=2))
     from voxel_mapper.ngd_park import acquire as acquire_ngd
     acquire_ngd(source,bounds)
     from tools.acquire_ride_guides import acquire as acquire_ride_guides
@@ -170,6 +173,7 @@ def run(park,source,output,fetch_os=False):
     report["construction_guides"]=metadata["construction_guides"]
     report["ride_guide_source"]=metadata["ride_guide_source"]
     report["structures"]=metadata["structures"]
+    report["bathymetry"]=metadata["bathymetry"]
     report["ngd"]=metadata["ngd"]
     # Store the independent 2D layers in a compact private companion payload.
     # Independent building and ride masks retain any withheld overlaps.

@@ -208,6 +208,9 @@ def prepare(source,output):
     z,x=np.where(paths&~buildings&~water&(wall==-32768)&(canopy==-32768));i=np.argmin((x-850)**2+(z-750)**2);sx,sz=int(x[i]),int(z[i]);spawn=[sx,int(ground[sz,sx])+3,sz]
     arrays={'ground_y':ground,'ground_material':material,'surface_classes':classes,'roof_y':roof,'roof_half':half,'wall_top':wall,'seam_low':seam,'boundary_top':boundary,'step_slabs':step_slabs,'canopy_y':canopy,'trunk_top':trunks,'lowcover':cover}
     arrays.update(structural_layers)
+    from voxel_mapper.bathymetry import load_beds
+    bathy_bed,bathy_report=load_beds(source,tf,ground,water,offset,paths|buildings|(boundary!=-32768)|(structural_layers['bridge_y']!=-32768))
+    arrays['surveyed_bed_y']=bathy_bed
     arrays['tiger_water_reclassified']=tiger_water_reclassified
     arrays['ngd_path_added']=ngd_path;arrays['ngd_water_added']=ngd_water
     guide_report=None
@@ -253,6 +256,11 @@ def prepare(source,output):
         metadata['limitations']+=guide_report['limitations']
     metadata['ngd']={'acquisition':ngd_report,'structural_candidates':ngd_counts,'added_path_cells':int(ngd_path.sum()),'added_water_cells':int(ngd_water.sum()),'land_and_network_policy':'Context only; no precise material or channel width inferred.'}
     metadata['structures']=structural_report
+    metadata['bathymetry']=bathy_report
+    if bathy_report['accepted_cells']:
+        metadata['ground_base_y']=max(-64,min(metadata['ground_base_y'],int(bathy_bed[bathy_bed!=-32768].min())-12))
+        metadata['limitations']=[v for v in metadata['limitations'] if not v.startswith('Ponds retain DTM')]
+        metadata['limitations'].append('Surveyed bed cells only; unsurveyed water retains existing shallow representation. No bed material inferred.')
     metadata['trees_enabled']=bool(forest_settings.get('enabled',True))
     metadata['water_features']=water_rows
     metadata['tiger_water_reclassified_cells']=int(tiger_water_reclassified.sum())
@@ -291,6 +299,12 @@ def chunk_volume(a,cx,cz,base):
     top=(maximum//16+1)*16;start=(base//16)*16;y=np.arange(start,top)[None,:,None];v=np.zeros((16,top-start,16),np.uint16)
     v[(y>=base)&(y<=g[:,None,:])]=ID['stone']
     x,z=np.indices((16,16));v[x,g-start,z]=a['ground_material'][sl].T
+    if 'surveyed_bed_y' in a:
+        bed=a['surveyed_bed_y'][sl].T
+        for lx,lz in zip(*np.where(bed!=-32768)):
+            lo=int(bed[lx,lz])+1;hi=int(g[lx,lz])
+            if lo<start or hi>=top or lo>hi:raise ValueError('Invalid surveyed bed volume')
+            v[lx,lo-start:hi-start+1,lz]=ID['water']
     if 'guide_block' in a:
         marks=a['guide_block'][sl].T;use=marks!=0
         v[x[use],g[use]-start,z[use]]=marks[use]
