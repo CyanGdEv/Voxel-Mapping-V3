@@ -148,15 +148,18 @@ def path_audit(packed,source):
             "wall_columns":meta["counts"]["wall_columns"],"roof_cells":meta["counts"]["roof_cells"],"forest_generation":meta.get("forest_generation"),
             "material_accuracy_verified":False,"geometry_accuracy_verified":False}
 
-def run(park,source,output,fetch_os=False):
+def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_report=None,prior_world=None,prior_report=None):
     if output.exists():raise ValueError("Fresh output required")
     config={**PARKS[park],"geometry_source":"OS","building_material_styles":False,"building_mode":"markings_2d","transport_detail":"advanced","forest_generation":{"enabled":False,"seed":7310,"renderer":"hybrid"}}
     bounds=config["bounds_bng"];source.mkdir(parents=True,exist_ok=True)
+    if fetch_os and reuse_sources:raise ValueError('Cannot fetch and reuse sources together')
     if fetch_os:acquire_os(source/"os",bounds)
     inventory=verify_os(source/"os",bounds)
     for surface in (False,True):
         path=source/("ea-dsm.tif" if surface else "ea-dtm.tif")
-        if not path.exists():elevation(bounds,source,surface)
+        if not path.exists():
+            if reuse_sources:raise ValueError("Cached elevation missing")
+            elevation(bounds,source,surface)
     import rasterio
     from rasterio.transform import from_bounds
     x0,y0,x1,y1=bounds
@@ -167,18 +170,19 @@ def run(park,source,output,fetch_os=False):
     if (source/"config.json").exists():
         existing=json.loads((source/"config.json").read_text())
         if existing.get("bounds_bng")!=bounds or existing.get("park")!=config["park"]:raise ValueError("Source configuration differs")
-    if park=="chessington":
-        from tools.acquire_tiger_water import acquire
-        acquire(source)
-    from voxel_mapper.bathymetry import discover
-    bathy=source/'bathymetry';bathy.mkdir(exist_ok=True)
-    (bathy/'catalogue.json').write_text(json.dumps(discover(bounds),indent=2))
-    from voxel_mapper.ngd_park import acquire as acquire_ngd
-    acquire_ngd(source,bounds)
-    from voxel_mapper.material_pipeline import collect as collect_materials
-    collect_materials(source,park)
-    from tools.acquire_ride_guides import acquire as acquire_ride_guides
-    acquire_ride_guides(source,bounds)
+    if not reuse_sources:
+        if park=="chessington":
+            from tools.acquire_tiger_water import acquire
+            acquire(source)
+        from voxel_mapper.bathymetry import discover
+        bathy=source/'bathymetry';bathy.mkdir(exist_ok=True)
+        (bathy/'catalogue.json').write_text(json.dumps(discover(bounds),indent=2))
+        from voxel_mapper.ngd_park import acquire as acquire_ngd
+        acquire_ngd(source,bounds)
+        from voxel_mapper.material_pipeline import collect as collect_materials
+        collect_materials(source,park)
+        from tools.acquire_ride_guides import acquire as acquire_ride_guides
+        acquire_ride_guides(source,bounds)
     (source/"config.json").write_text(json.dumps(config,indent=2))
     output.mkdir(parents=True);output.chmod(0o700)
     packed=output/"packed";metadata=prepare(source,packed)
@@ -188,9 +192,12 @@ def run(park,source,output,fetch_os=False):
     if not metadata.get("structures",{}).get("layer_columns"):
         raise ValueError("Separate structure audit required")
     ref=make_reference(output/"native-reference")
-    result=export(packed,output/(park+"-os.mcworld"),output/"native",ref)
+    result=export(packed,output/(park+"-os.mcworld"),output/"native",ref,prior_world=prior_world,prior_report=prior_report)
     report={"os_inventory":inventory,"paving_audit":audit,"archive_roundtrip_passed":result["archive_roundtrip_passed"],
             "chunks":result["chunks"],"output_sha256":result["output_sha256"],"limitations":result["limitations"]}
+    report["source_reuse"]=source_cache_report or {"status":"fresh","os_mastermap_requests":json.loads((source/"os/acquisition-report.json").read_text()).get("requests_made"),"ngd_requests":metadata["ngd"]["acquisition"].get("requests")}
+    report["incremental_chunks"]=result["incremental_chunks"]
+    for key in ("park","shape","bounds_bng","grid_transform","vertical_offset_m"):report[key]=result[key]
     report["construction_guides"]=metadata["construction_guides"]
     report["ride_guide_source"]=metadata["ride_guide_source"]
     report["structures"]=metadata["structures"]

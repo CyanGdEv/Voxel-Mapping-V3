@@ -404,7 +404,7 @@ def chunk_volume(a,cx,cz,base):
     return v,start
 
 
-def export(packed,output,work,template_native):
+def export(packed,output,work,template_native,*,prior_world=None,prior_report=None):
     import amulet,leveldb
     from amulet.level.formats.leveldb_world.format import LevelDBFormat
     from amulet.level.formats.leveldb_world.interface.chunk.base_leveldb_interface import BaseLevelDBInterface
@@ -424,11 +424,20 @@ def export(packed,output,work,template_native):
     for name in NAMES:
         native_name,raw_states=native_block_spec(name);states={k:StringTag(v)if isinstance(v,str)else ByteTag(v)if k.endswith('_bit')else IntTag(v)for k,v in raw_states.items()}
         palette.append(NamedTag(CompoundTag({'name':StringTag(native_name),'states':CompoundTag(states),'version':IntTag(version)})))
+    from voxel_mapper.incremental_chunks import SCHEMA,digest,codec_identity,prior_records,reusable
+    identity=codec_identity(NAMES,native_block_spec,version,biomes)
+    prior,previous_hashes,reuse_status=prior_records(prior_world,prior_report,work.with_name(work.name+'-previous'),meta,identity)
+    hashes={};reused=0
     db=leveldb.LevelDB(str(work/'db'),create_if_missing=False);written=0
     try:
         for cz in range(h//16):
             for cx in range(w//16):
                 v,start=chunk_volume(a,cx,cz,meta['ground_base_y']);prefix=struct.pack('<ii',cx,cz)
+                key_id=f'{cx},{cz}';current=digest(v,start);hashes[key_id]=current
+                cached=reusable(prior,prefix,v,start,previous_hashes.get(key_id),current)
+                if cached is not None:
+                    for key,raw in cached.items():db.put(key,raw)
+                    written+=1;reused+=1;continue
                 for i in range(0,v.shape[1],16):
                     section=v[:,i:i+16,:]
                     if not section.any():continue
@@ -464,7 +473,7 @@ def export(packed,output,work,template_native):
                 checked+=expected.size;roof_count+=int(np.count_nonzero(np.isin(expected,[ID['white_wool'],ID['white_wool_slab']])));wall_count+=int(np.count_nonzero(expected==ID['gray_wool']))
             top=np.max(np.where(v!=0,np.arange(v.shape[1])[None,:,None]+start,-65),axis=1)
             if not np.array_equal(np.frombuffer(records[prefix+b'\x2b'][:512],'<i2').reshape(16,16),top.T+65):raise ValueError('Native heightmap differs')
-    result={**meta,'output_sha256':sha(output),'output_bytes':output.stat().st_size,'chunks':written,'full_volume_voxels_checked':checked,'roof_blocks_checked':roof_count,'gray_wall_blocks_checked':wall_count,'native_heightmap_columns_checked':h*w,'archive_roundtrip_passed':True,'source_park_chunks_copied':0}
+    result={**meta,'output_sha256':sha(output),'output_bytes':output.stat().st_size,'chunks':written,'full_volume_voxels_checked':checked,'roof_blocks_checked':roof_count,'gray_wall_blocks_checked':wall_count,'native_heightmap_columns_checked':h*w,'archive_roundtrip_passed':True,'source_park_chunks_copied':reused,'incremental_chunks':{'schema':SCHEMA,'codec_identity':identity,'reuse_status':reuse_status,'content_hashes':hashes,'reused_chunks':reused,'encoded_chunks':written-reused,'full_readback_retained':True}}
     output.with_suffix('.json').write_text(json.dumps(result,indent=2));print({k:result[k] for k in ['output_bytes','chunks','full_volume_voxels_checked','roof_blocks_checked','gray_wall_blocks_checked']},flush=True)
     return result
 
