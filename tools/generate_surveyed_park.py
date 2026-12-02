@@ -26,6 +26,8 @@ for name in ('sandstone','white_concrete'):
     if name not in NAMES:NAMES.append(name)
 for name in ('blue_wool','cyan_wool','light_blue_wool','purple_wool','magenta_wool','yellow_wool'):
     if name not in NAMES:NAMES.append(name)
+for name in ('stone_brick_slab','mossy_stone_brick_slab','andesite_slab','cobblestone_slab'):
+    if name not in NAMES:NAMES.append(name)
 ID={n:i for i,n in enumerate(NAMES)}
 
 
@@ -259,7 +261,7 @@ def prepare(source,output):
 
 def chunk_volume(a,cx,cz,base):
     """Compose ground, structures, then vegetation; roofs have final structural priority."""
-    from voxel_mapper.retaining_walls import wall_block
+    from voxel_mapper.retaining_walls import wall_block,SLABS
     sl=(slice(cz*16,cz*16+16),slice(cx*16,cx*16+16));g=a['ground_y'][sl].T;roof=a['roof_y'][sl].T;wall=a['wall_top'][sl].T;bound=a['boundary_top'][sl].T;canopy=a['canopy_y'][sl].T;trunk=a['trunk_top'][sl].T
     maximum=int(max(g.max()+2,roof.max(),wall.max(),bound.max(),canopy.max()))
     if 'bridge_y' in a:maximum=max(maximum,int(a['bridge_y'][sl].max()))
@@ -283,9 +285,12 @@ def chunk_volume(a,cx,cz,base):
     if 'fence_top' in a:
         for key in ('unknown_boundary_top','retaining_top','rock_top'):
             tops=a[key][sl].T
+            halves=a[key+"_half"][sl].T if key+"_half" in a else np.zeros_like(tops,bool)
             for lx,lz in zip(*np.where(tops!=-32768)):
                 for yy in range(int(g[lx,lz])+1,int(tops[lx,lz])+1):
-                    v[lx,yy-start,lz]=ID[wall_block(cx*16+lx,yy,cz*16+lz)] if key!='rock_top' else ID[('stone','andesite','cobblestone')[(cx*16+lx+yy+cz*16+lz)%3]]
+                    name=wall_block(cx*16+lx,yy,cz*16+lz) if key!='rock_top' else ('stone','andesite','cobblestone')[(cx*16+lx+yy+cz*16+lz)%3]
+                    if halves[lx,lz] and yy==tops[lx,lz]:name=SLABS[name]
+                    v[lx,yy-start,lz]=ID[name]
         f=a['fence_top'][sl].T;foundation=np.maximum.reduce([g,a['rock_top'][sl].T,a['retaining_top'][sl].T])
         for lx,lz in zip(*np.where(f!=-32768)):
             for yy in range(int(foundation[lx,lz])+1,int(f[lx,lz])+1):v[lx,yy-start,lz]=ID['oak_fence']

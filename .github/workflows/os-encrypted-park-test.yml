@@ -1,4 +1,4 @@
-name: Encrypted OS continuous boundary repair
+name: Encrypted OS continuous boundaries with sub-metre slabs
 on:
   push:
     branches: ['codex/evidence-aware-environment-detail']

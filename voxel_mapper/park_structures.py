@@ -41,6 +41,9 @@ def build(areas,lines,cells,ground,terrain,surface,offset,paths,buildings,water,
     approach_paths=paths if approach_paths is None else approach_paths
     layers={k:np.full((h,w),EMPTY,np.int16) for k in ("fence_top","rock_top","retaining_top","unknown_boundary_top","bridge_y")}
     layers["bridge_half"]=np.zeros((h,w),bool)
+    masonry=("rock_top","retaining_top","unknown_boundary_top")
+    # Track sub-metre evidence separately from integer occupancy bounds.
+    height_evidence={k:np.full((h,w),np.nan,np.float32) for k in masonry}
     bridge_mask=np.zeros((h,w),bool);rows=[]
     features=[("area",f) for f in areas]+[("line",f) for f in lines]
     for layer,f in features:
@@ -85,7 +88,7 @@ def build(areas,lines,cells,ground,terrain,surface,offset,paths,buildings,water,
         if not len(x):row["status"]="withheld_overlap";continue
         hag=surface[z,x]-terrain[z,x]
         high={"fence":2.5,"rock":8.,"wall":6.,"unknown":3.}[k]
-        good=np.isfinite(hag)&(hag>=.5)&(hag<=high)
+        good=np.isfinite(hag)&(hag>=(.5 if k=="fence" else .25))&(hag<=high)
         med=float(np.median(hag[good])) if good.any() else 1.
         supported=good&(abs(hag-med)<=1.25)
         levels=np.where(supported,hag,med)
@@ -93,6 +96,11 @@ def build(areas,lines,cells,ground,terrain,surface,offset,paths,buildings,water,
         top=ground[z,x]+np.maximum(1,np.rint(levels).astype(np.int16))
         name={"fence":"fence_top","rock":"rock_top","wall":"retaining_top","unknown":"unknown_boundary_top"}[k]
         layers[name][z,x]=np.maximum(layers[name][z,x],top)
+        if name in masonry:
+            # Conservative maximum for overlapping features; proxy values
+            # never masquerade as measured sub-metre evidence.
+            observed=np.where(supported,levels,np.maximum(1.,levels))
+            height_evidence[name][z,x]=np.fmax(height_evidence[name][z,x],observed)
         row.update(status="placed_inferred_height",placed_cells=int(len(x)),height_supported_cells=int(supported.sum()),height_proxy_cells=int((~supported).sum()),height_range_m=[int((top-ground[z,x]).min()),int((top-ground[z,x]).max())],raster_components=components(zip(map(int,x),map(int,z))))
     repair_report={}
     names=("rock_top","retaining_top","fence_top","unknown_boundary_top")
@@ -128,6 +136,14 @@ def build(areas,lines,cells,ground,terrain,surface,offset,paths,buildings,water,
     foundation=np.maximum(layers["rock_top"],layers["retaining_top"])
     over=(layers["fence_top"]!=EMPTY)&(foundation!=EMPTY)
     layers["fence_top"][over]=foundation[over]+np.maximum(1,layers["fence_top"][over]-ground[over])
+    slab_counts={}
+    for name in masonry:
+        top=layers[name];height=height_evidence[name]
+        # Slab only when supported by sub-metre data and when vertical seam
+        # repair has not required a taller column. A fence needs a full base.
+        use=(top!=EMPTY)&(top==ground+1)&np.isfinite(height)&(height>=.25)&(height<1.)&(layers["fence_top"]==EMPTY)
+        layers[name+"_half"]=use
+        slab_counts[name]=int(use.sum())
     approach_blocked=buildings|(wall!=EMPTY)|bridge_mask
     for key in ("rock_top","retaining_top","unknown_boundary_top","fence_top"):approach_blocked|=layers[key]!=EMPTY
     for layer,f in features:
@@ -186,4 +202,4 @@ def build(areas,lines,cells,ground,terrain,surface,offset,paths,buildings,water,
                 layers["bridge_y"][az,ax]=int(np.ceil(top))-1
                 layers["bridge_half"][az,ax]=bool(top%1)
         row.update(status="placed_DSM_deck_candidate",placed_cells=int(len(x)),height_method=method,deck_top_range=[float(tops.min()),float(tops.max())],max_adjacent_step_m=float(step),approach_anchor_counts=[len(v) for v in anchors],approach_extension_cells=approach_counts,both_approaches_connected=bool(all(connected)))
-    return layers,{"features":rows,"boundary_repair":repair_report,"protected_opening_columns":int(openings.sum()),"counts_by_kind":dict(Counter(r["kind"] for r in rows)),"statuses":dict(Counter(r["status"] for r in rows)),"layer_columns":{k:int((a!=EMPTY).sum()) for k,a in layers.items() if k!="bridge_half"},"bridge_footprint_columns":int(bridge_mask.sum()),"bridges_with_both_approaches":sum(r.get("both_approaches_connected",False) for r in rows),"limitations":["Unclassified obstructing lines are not assumed to be fences.","Heights are bounded DSM/DTM or explicit proxy estimates; short aligned gaps and diagonal joins are inferred and audited; mapped entrances, paths, water and bridges stay protected.","Decks and bounded approach extensions are provisional DSM surfaces; no hidden supports or unmapped entrance ramps."]}
+    return layers,{"features":rows,"boundary_repair":repair_report,"submetre_boundary_slabs":slab_counts,"protected_opening_columns":int(openings.sum()),"counts_by_kind":dict(Counter(r["kind"] for r in rows)),"statuses":dict(Counter(r["status"] for r in rows)),"layer_columns":{k:int((a!=EMPTY).sum()) for k,a in layers.items() if not k.endswith("_half")},"bridge_footprint_columns":int(bridge_mask.sum()),"bridges_with_both_approaches":sum(r.get("both_approaches_connected",False) for r in rows),"limitations":["Unclassified obstructing lines are not assumed to be fences.","Heights are bounded DSM/DTM or explicit proxy estimates; short aligned gaps and diagonal joins are inferred and audited; mapped entrances, paths, water and bridges stay protected. Supported masonry heights from 0.25 to under 1m use bottom slabs unless continuity or a fence foundation needs full blocks. Unmeasured repair cells retain full blocks.","Decks and bounded approach extensions are provisional DSM surfaces; no hidden supports or unmapped entrance ramps."]}
