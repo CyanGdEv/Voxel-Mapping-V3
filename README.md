@@ -11,6 +11,13 @@ Native Java 1.20.4 world folders and ZIP exports now pass chunk/block readback v
 See [Java export and import instructions](docs/JAVA-EXPORT.md). Native Bedrock 1.20.50 LevelDB/.mcworld export is also available with the optional
 storage component; see [Bedrock setup and validation](docs/BEDROCK-EXPORT.md).
 
+## Standalone Windows executable
+
+The Windows x64 development executable bundles Python, Qt, the interface and native
+Bedrock storage. No Python, Node or compiler is needed to run it. See
+[Windows build/run instructions](docs/WINDOWS-EXE.md) and the
+[verified build report](docs/WINDOWS-BUILD-VALIDATION.json). It is unsigned.
+
 ## Run in Actions
 
 Open Actions → Voxel Mapper 3.1 → Run workflow. Supply a committed JSON configuration path and optionally a committed GeoJSON input path. Without GeoJSON, the workflow requests public OpenStreetMap geometry from Overpass. Download the resulting artifact and inspect `quality-report.json` before using the map.

@@ -2,8 +2,9 @@
 
 Studio now writes **Bedrock 1.20.50** native LevelDB world folders and `.mcworld`
 archives. Archive integrity, native database checksums, every subchunk and typed
-block-state digests are validated before publication. An actual Minecraft client
-import and Windows build have **not** been verified here. This is a development
+block-state digests are validated before publication. Actual Minecraft client
+import has **not** been verified here. Windows x64 compilation and frozen desktop /
+export checks now pass on a Windows 2022 runner; see [the build report](WINDOWS-BUILD-VALIDATION.json). This is a development
 milestone, not a production compatibility certification.
 
 ## Enable the optional native storage component
@@ -33,7 +34,8 @@ npm run build --prefix studio/frontend
 
 CMake and its Python build backend install in build isolation. zlib is bundled;
 there is no separate zlib SDK or Node runtime requirement for the storage package.
-Windows source compilation still needs verification on an actual Windows runner.
+Windows source compilation and the frozen native export checks passed on a Windows
+2022 runner. End-user GPU drivers and actual Minecraft imports remain separate tests.
 
 On Linux, use `.venv/bin/python` and a C/C++ toolchain. This Cloud environment had
 compiler variables pointing to unavailable Clang, so the successful native build was:

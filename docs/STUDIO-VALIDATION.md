@@ -1,6 +1,15 @@
 # Validation · 2 December 2026
 
-## Current Bedrock export milestone
+## Current Windows executable milestone
+
+The Windows x64 build completed and all 55 unit tests passed on Windows Server
+2022. The single-file executable passed its actual frozen Qt bridge and spawned
+Java/Bedrock exporter checks. Its AMD64 PE GUI format and SHA256 were verified
+after downloading the artifact. See [the exact build report](WINDOWS-BUILD-VALIDATION.json).
+The build is unsigned; native GPU coverage and actual Minecraft imports remain
+unverified. Source build changes also fix Windows SQLite handle cleanup.
+
+## Previous Bedrock export milestone
 
 All 54 tests pass with native storage installed. The actual Qt map-to-Bedrock flow
 produced a native .mcworld with 21,464 blocks across 69 chunks. An independent

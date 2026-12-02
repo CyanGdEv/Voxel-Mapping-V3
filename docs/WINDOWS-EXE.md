@@ -19,6 +19,9 @@ The packaged app can export Java 1.20.4 and Bedrock 1.20.50. Existing reconstruc
 limits and inferred-material warnings still apply. A successful executable test is
 not a Minecraft client import certification or a survey-accuracy guarantee.
 
+The [verified build report](WINDOWS-BUILD-VALIDATION.json) records the exact source
+commit, executable checksum, Windows test count and frozen diagnostic results.
+
 ## Build locally on Windows
 
 Use Python 3.12 x64, Node.js 22 and an x64 Visual Studio Native Tools prompt with
