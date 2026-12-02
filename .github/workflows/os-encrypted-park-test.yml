@@ -1,4 +1,4 @@
-name: Encrypted OS simplified footprints and raised ride guides
+name: Encrypted OS flat ride marking planes
 on:
   push:
     branches: ['codex/evidence-aware-environment-detail']

@@ -3,7 +3,7 @@ import numpy as np
 from shapely.geometry import LineString,mapping
 from affine import Affine
 from rasterio.features import rasterize
-from voxel_mapper.construction_guides import build,ride_kind
+from voxel_mapper.construction_guides import build,ride_kind,flat_ride_planes
 from tools.generate_surveyed_park import ID,chunk_volume
 class ConstructionGuideTests(unittest.TestCase):
     def test_ground_marking_preserves_height_and_protection(self):
@@ -18,7 +18,7 @@ class ConstructionGuideTests(unittest.TestCase):
         self.assertEqual(a["guide_block"][5,6],ID["blue_wool"])
         self.assertEqual(a["guide_block"][5,5],0)
         self.assertNotIn("guide_roof_height_half_m",a)
-        self.assertEqual(a["guide_ride_y"][12,10],73)
+        self.assertEqual(a["guide_ride_y"][12,10],76)
         self.assertEqual(a["guide_ride_y"][12,11],76)
         self.assertEqual(r["visible_ride_columns"],r["ride_route_columns"])
         json.dumps(r)
@@ -29,20 +29,32 @@ class ConstructionGuideTests(unittest.TestCase):
         self.assertEqual(v[6,63-start,5],ID["blue_wool"])
         self.assertEqual(v[6,64-start,5],0)
         self.assertEqual(v[10,63-start,12],ID["stone_bricks"])
-        self.assertEqual(v[10,73-start,12],ID["yellow_wool"])
+        self.assertEqual(v[10,76-start,12],ID["yellow_wool"])
         self.assertEqual(v[11,66-start,12],ID["water"])
         self.assertEqual(v[11,76-start,12],ID["yellow_wool"])
-        self.assertTrue(np.all(v[10,64-start:73-start,12]==0))
+        self.assertTrue(np.all(v[10,64-start:76-start,12]==0))
     def test_raised_marker_collision(self):
         g=np.full((16,16),63,np.int16);mask=np.zeros_like(g,bool);boundary=np.full_like(g,-32768);bridge=boundary.copy()
         boundary[5,5]=73;bridge[5,6]=72
         f={"properties":{"source_tags":{"roller_coaster":"track"}},"geometry":mapping(LineString([(5,5),(8,5)]))}
         def cells(geom,touched=False):return np.array([5,5,5]),np.array([5,6,7])
         a,r=build(mask,g,[f],cells,ID,mask,boundary=boundary,bridge=bridge)
-        self.assertEqual(a["guide_ride_y"][5,5],-32768)
-        self.assertEqual(a["guide_ride_y"][5,6],-32768)
-        self.assertEqual(a["guide_ride_y"][5,7],73)
-        self.assertEqual(r["ride_columns_hidden_by_protection"],2)
+        self.assertEqual(a["guide_ride_y"][5,5],75)
+        self.assertEqual(a["guide_ride_y"][5,6],75)
+        self.assertEqual(a["guide_ride_y"][5,7],75)
+        self.assertEqual(r["ride_columns_hidden_by_protection"],0)
+    def test_disconnected_planes_and_world_limit(self):
+        g=np.full((16,16),60,np.int16);g[10:,10:]=100
+        mask=np.zeros_like(g,bool);mask[1:4,2]=True;mask[10:13,11]=True
+        y,planes=flat_ride_planes(mask,g)
+        self.assertEqual(set(y[mask]),{70,110});self.assertEqual(len(planes),2)
+        g[11,11]=315
+        y,planes=flat_ride_planes(mask,g)
+        self.assertTrue(np.all(y[10:13,11]==-32768));self.assertTrue(np.all(y[1:4,2]==70))
+    def test_diagonal_route_flat(self):
+        g=np.full((16,16),60,np.int16);mask=np.eye(16,dtype=bool);g[8,8]=85
+        y,planes=flat_ride_planes(mask,g)
+        self.assertEqual(len(planes),1);self.assertTrue(np.all(y[mask]==95))
     def test_semantics(self):
         self.assertTrue(ride_kind({"source_tags":{"roller_coaster":"track"}}))
         self.assertFalse(ride_kind({"source_tags":{"railway":"rail"}}))

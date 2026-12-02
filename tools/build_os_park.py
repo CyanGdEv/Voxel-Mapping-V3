@@ -99,7 +99,9 @@ def path_audit(packed,source):
         if np.any(a["guide_block"][actual]) or np.any(a["guide_block"][a["surface_classes"]==5]):
             raise ValueError("Construction guide overwrites paving or water")
         ride=a["guide_ride_y"]!=-32768
-        if guide.get("roof_profiles_enabled") is not False or "guide_roof_height_half_m" in a or not np.all(a["guide_ride_y"][ride]==a["ground_y"][ride]+10) or np.any(ride&~a["guide_ride_mask"]):
+        from voxel_mapper.construction_guides import flat_ride_planes
+        expected_y,planes=flat_ride_planes(a["guide_ride_mask"],a["ground_y"],boundary=a["boundary_top"],bridge=a["bridge_y"])
+        if guide.get("roof_profiles_enabled") is not False or "guide_roof_height_half_m" in a or not np.array_equal(expected_y,a["guide_ride_y"]) or guide.get("ride_planes")!=planes or not np.all(a["guide_ride_y"][ride]>=a["ground_y"][ride]+10) or np.any(ride&~a["guide_ride_mask"]):
             raise ValueError("Invalid raised ride guide")
     if meta.get("strict_public_inspection") or "wall_columns" not in meta["counts"] or (not marking_mode and meta["counts"]["wall_columns"]<=0):
         raise ValueError("Unexpected diagnostic-only geometry")

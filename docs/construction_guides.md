@@ -3,3 +3,6 @@ OS park exports now use building_mode=markings_2d. Blue footprint borders (or un
 
 ## Phase 32 simplified markings
 Supersedes Phase 31 roof guides: uniform solid blue wool footprint masks at terrain level; no roof calculations or roof-height companion layer in markings mode. Yellow ride projections use ground block Y + 10, independent of ground path/water classifications. Only genuine mapped lines are marked. Conflicts with solid boundaries, bridge deck/headroom, or world limits are withheld and counted, not forced. Native composition rejects any remaining collision. Separate masks preserve the complete mapped plan. Trees stay disabled. No real ride elevation is implied.
+
+## Phase 33 flat ride planes
+Yellow ride guides now use one constant block Y for each eight-connected mapped route. Highest ground block Y in the component +10 is the minimum plane Y; tall barriers or deck headroom can raise the entire plane, not bend it. Crossings share a plane. Disconnected mapped fragments remain independent rather than inventing connections. Whole out-of-range planes are withheld and reported. Blue building footprints stay at terrain level, no shells/profiles/trees. Independent replay checks plane Y and coverage before native export.
