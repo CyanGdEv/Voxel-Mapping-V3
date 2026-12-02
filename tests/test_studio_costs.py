@@ -54,3 +54,17 @@ class TestCosts(unittest.TestCase):
         budget.begin_generation("a")
         with self.assertRaises(budget.BudgetExceeded):budget.reserve("OS Data Hub","a",premium_pence=19)
         self.assertEqual(budget.snapshot()["today"],0)
+
+    def test_public_worker_denies_os_before_send(self):
+        import requests
+        from unittest.mock import Mock
+        budget.begin_generation("public")
+        original=Mock()
+        with patch.object(requests.adapters.HTTPAdapter,"send",original):
+            budget.install_worker_guard("public")
+            adapter=requests.adapters.HTTPAdapter()
+            req=requests.Request("GET","https://api.os.uk/features/v1/wfs?request=GetFeature&count=100").prepare()
+            with self.assertRaises(budget.BudgetExceeded):adapter.send(req)
+            original.assert_not_called()
+        self.assertTrue(budget.job_usage("public")["blocked"])
+        self.assertEqual(budget.snapshot()["today"],0)
