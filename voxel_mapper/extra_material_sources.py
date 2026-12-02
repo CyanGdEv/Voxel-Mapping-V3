@@ -94,6 +94,35 @@ def overture_features(data,project,bounds):
               "source_lineage":p.get("sources",[]),"source_version":p.get("version"),"name":(p.get("names") or {}).get("primary")}})
     return rows
 
+def duckdb_overture(bbox,path):
+    """Bounded alternate official cloud GeoParquet query in a timed child."""
+    import sys
+    release="2026-11-18.0"
+    script="""
+import sys,json,duckdb
+from pathlib import Path
+bounds=json.loads(sys.argv[1]);out=Path(sys.argv[2]);release=sys.argv[3]
+con=duckdb.connect(config={'threads':2,'memory_limit':'512MB'})
+con.execute('INSTALL httpfs; LOAD httpfs; INSTALL spatial; LOAD spatial;')
+url='s3://overturemaps-us-west-2/release/'+release+'/theme=transportation/type=segment/*'
+con.execute("SET s3_region='us-west-2'")
+columns={r[0]:r[1] for r in con.execute("DESCRIBE SELECT * FROM read_parquet(?,hive_partitioning=1)",[url]).fetchall()}
+required={'id','subtype','road_surface','bbox','geometry'}
+if not required<=set(columns):raise ValueError('Missing required Overture columns')
+geom='geometry' if columns['geometry'].startswith('GEOMETRY') else 'ST_GeomFromWKB(geometry)'
+optional=[k for k in ('road_flags','level_rules','level','version','sources','names') if k in columns]
+fields=['id','subtype','road_surface']+optional
+# Do not accept absent grade evidence as at-grade.
+if not any(k in optional for k in ('road_flags','level_rules','level')):raise ValueError('Missing grade metadata')
+sql='SELECT '+','.join(fields)+',ST_AsGeoJSON('+geom+') FROM read_parquet(?,hive_partitioning=1) WHERE bbox.xmin<=? AND bbox.xmax>=? AND bbox.ymin<=? AND bbox.ymax>=? AND subtype=\'road\' AND road_surface IS NOT NULL LIMIT 10001'
+rows=con.execute(sql,[url,bounds[2],bounds[0],bounds[3],bounds[1]]).fetchall()
+if len(rows)>10000:raise ValueError('Overture feature budget')
+features=[{'type':'Feature','id':r[0],'properties':dict(zip(fields,r[:-1])),'geometry':json.loads(r[-1])} for r in rows]
+out.write_text(json.dumps({'type':'FeatureCollection','features':features},default=str))
+"""
+    subprocess.run([sys.executable,"-c",script,json.dumps(list(bbox)),str(path),release],check=True,timeout=180,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    return release
+
 def acquire_overture(source,bounds):
     root=source/"materials";root.mkdir(exist_ok=True);receipt=root/"overture-receipt.json";report={"status":"unavailable","bounds":list(bounds),"licence":"ODbL-1.0","source":"Overture Maps transportation","source_url":"https://docs.overturemaps.org/guides/transportation/roads/"}
     try:
@@ -105,7 +134,12 @@ def acquire_overture(source,bounds):
             if result.returncode:
                 message=result.stderr.decode("utf-8",errors="replace").lower()
                 report["failure_category"]=next((name for name,words in (("network",("timeout","connection","ssl","dns")),("access",("403","access denied","forbidden")),("schema",("arrow","schema","parquet")),("cli",("no such option","invalid value","usage:"))) if any(w in message for w in words)),"unclassified")
-                raise ValueError("Overture download failed")
+                if report["failure_category"]!="schema":raise ValueError("Overture download failed")
+                raw.unlink(missing_ok=True)
+                report["fallback_attempted"]="duckdb_geoparquet"
+                report["release"]=duckdb_overture(bbox,raw)
+                report["retrieval_method"]="duckdb_geoparquet"
+            else:report["retrieval_method"]="cli_geojson"
             if raw.stat().st_size>50_000_000:raise ValueError("Overture byte budget")
             rows=overture_features(json.loads(raw.read_text()),project,bounds)
             path=root/"overture-surfaces.geojson";path.write_text(json.dumps({"type":"FeatureCollection","features":rows}))

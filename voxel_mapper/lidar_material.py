@@ -85,14 +85,23 @@ def acquire(source,bounds,cache=None):
                 tiles=select_tiles(response.json())
             vals=np.full((h,w),np.nan,np.float32);ids=np.zeros((h,w),np.uint16);ambiguous=np.zeros((h,w),bool)
             for i,(tile,year,url) in enumerate(tiles,1):
-                archive=tmp/"tile.zip";size=0;start=time.monotonic()
-                with requests.get(url,headers={"User-Agent":USER_AGENT},stream=True,timeout=(10,60)) as response:
-                    response.raise_for_status()
-                    with archive.open("wb") as f:
-                        for chunk in response.iter_content(1_000_000):
-                            size+=len(chunk)
-                            if size>MAX_ARCHIVE or time.monotonic()-start>180:raise ValueError("LAZ download budget")
-                            f.write(chunk)
+                archive=tmp/"tile.zip"
+                for attempt in range(2):
+                    size=0;start=time.monotonic()
+                    try:
+                        with requests.get(url,headers={"User-Agent":USER_AGENT},stream=True,timeout=(10,75)) as response:
+                            response.raise_for_status()
+                            with archive.open("wb") as f:
+                                for chunk in response.iter_content(1_000_000):
+                                    size+=len(chunk)
+                                    if size>MAX_ARCHIVE or time.monotonic()-start>180:raise ValueError("LAZ download budget")
+                                    f.write(chunk)
+                        break
+                    except (requests.exceptions.Timeout,requests.exceptions.ConnectionError,requests.exceptions.ChunkedEncodingError):
+                        archive.unlink(missing_ok=True)
+                        report["transient_download_failures"]=report.get("transient_download_failures",0)+1
+                        if attempt==1:raise
+                        time.sleep(2)
                 v,details=rasterise_archive(archive,tile,year,bounds);archive.unlink()
                 present=np.isfinite(v);ambiguous|=present&(ids!=0)
                 use=present&(ids==0)&~ambiguous;vals[use]=v[use];ids[use]=i

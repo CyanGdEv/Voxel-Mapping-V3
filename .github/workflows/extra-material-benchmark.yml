@@ -1,7 +1,7 @@
 name: Public extra material source benchmark
 on:
   push:
-    branches: ['codex/phase49-extra-material-sources']
+    branches: ['codex/phase49-extra-material-sources','codex/phase54-material-recovery']
     paths: ['.github/workflows/extra-material-benchmark.yml']
   workflow_dispatch:
 permissions:
@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install '.[gis,structure-train,bedrock]' 'overturemaps==2.1.1'
+      - run: python -m pip install '.[gis,structure-train,bedrock]' 'overturemaps==2.1.1' 'duckdb>=1.4,<2'
       - run: python -m unittest discover -s tests -p test_extra_material_sources.py -v
       - run: python -m tools.extra_material_benchmark --park alton-towers --output public-material
       - uses: actions/upload-artifact@v4

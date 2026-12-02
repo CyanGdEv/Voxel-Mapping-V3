@@ -212,7 +212,11 @@ def resolve(source,areas,ngd,cells,paths,*,layers=None):
         after=int((paths&(labels!=0)).sum())
         calibration['same_source_comparison']={'paving_cells':total,'baseline_assigned_cells':before,'assigned_cells_after_calibration':after,'net_additional_cells':after-before,'baseline_coverage_pct':round(100*before/total,4) if total else 0,'coverage_pct':round(100*after/total,4) if total else 0,'new_cells_by_material':{LABELS[int(k)]:int(n) for k,n in zip(*np.unique(candidates[candidates!=0],return_counts=True))},'independent_accuracy_verified':False}
         report['lidar_calibration']=calibration
-    report['provenance_counts']={name:int((paths&(provenance==code)).sum()) for code,name in enumerate(('unresolved','mapped_tag','reviewed','combined_model','intensity_model','polygon_fill','connected_fill','lidar_calibration_candidate'))}
+    if settings.get('explicit_material_areas',False):
+        from voxel_mapper.material_fusion import polygon_grid
+        from voxel_mapper.explicit_material_areas import apply as apply_explicit
+        report['explicit_area_corrections']=apply_explicit(path_areas,cells,paths,polygon_grid(path_areas,cells,paths),settings,labels,provenance,distance,bad|conflict)
+    report['provenance_counts']={name:int((paths&(provenance==code)).sum()) for code,name in enumerate(('unresolved','mapped_tag','reviewed','combined_model','intensity_model','polygon_fill','connected_fill','lidar_calibration_candidate','user_area_correction'))}
     if layers is not None:layers.update(material_provenance=provenance,material_support_distance=distance)
     report.update(assigned_cells=int(np.count_nonzero(labels)),unresolved_cells=int((paths&(labels==0)).sum()),conflict_cells=int((bad|conflict).sum()),assigned_by_material={LABELS[int(k)]:int(n) for k,n in zip(*np.unique(labels[labels!=0],return_counts=True))},independent_material_accuracy_verified=False)
     return labels,report
