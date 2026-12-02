@@ -2,3 +2,5 @@
 .map-controls{position:absolute;right:8px;top:40px;display:grid;grid-template-columns:repeat(2,38px);gap:3px}.map-controls button{padding:6px}.attribution{position:absolute;right:6px;top:397px;background:#101a20d9;color:#dbe6e9;font-size:11px;padding:3px 6px;max-width:85%}#searchResults button{font-size:12px;text-align:left;overflow-wrap:anywhere}#searchResults{margin:6px 0}#searchForm button{margin-top:6px}
 
 #realCanvas,.preview-waiting{display:block;width:100%;height:min(52vh,540px);background:#11212d;border:2px solid #496477}.preview-waiting{display:grid;place-items:center;color:#b5ed44;font:700 20px monospace;text-align:center;padding:18px}
+
+.cost-amount{font:900 32px monospace;color:var(--lime);margin:8px 0}details summary{cursor:pointer;color:#7fcbff}details{margin-top:10px}

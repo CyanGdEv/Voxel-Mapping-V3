@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 from studio.geography import plan, provider_config, search, setup_datum
 from studio.custom_area import resolve_plan
-from studio import budget, credentials
+from studio import budget, credentials, costs
 
 ROOT = Path(__file__).resolve().parents[1]
 STATIC = Path(__file__).resolve().parent
@@ -146,14 +146,18 @@ class Handler(BaseHTTPRequestHandler):
                                "premium_env_present": bool(os.environ.get("OS_DATA_HUB_API_KEY")),
                                "editions": ["bedrock"], "custom_bounds": True, **provider_config()})
         if path == "/api/settings":
-            try:return self.reply({"usage":budget.snapshot(),"credential":credentials.status()})
+            try:
+                with budget.db() as c:money=costs.state(c)
+                return self.reply({"usage":budget.snapshot(),"credential":credentials.status(),"money":money})
             except Exception:return self.reply({"error":"Local usage database unavailable."},503)
         if path == "/api/jobs":
             with LOCK:
                 data = [dict(j) for j in JOBS.values()]
             for job in data:
                 root=OUTPUT/job['id']
-                try:job['requests']=budget.job_usage(job['id'])
+                try:
+                    job['requests']=budget.job_usage(job['id'])
+                    with budget.db() as c:job['cost']=costs.job_state(c,job['id'])
                 except Exception:job['requests']=None
                 job['preview_ready']=(root/'preview.json').is_file()
                 job['preview_unavailable']=(root/'preview-unavailable').is_file()
@@ -194,13 +198,19 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.valid_host() or self.headers.get("Origin") not in (f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}"):
             return self.reply({"error": "Local same-origin request required"}, 403)
-        if self.path not in ("/api/jobs", "/api/plan", "/api/search", "/api/datum", "/api/limits", "/api/key/save", "/api/key/remove", "/api/key/test"):
+        if self.path not in ("/api/jobs", "/api/plan", "/api/search", "/api/datum", "/api/limits", "/api/key/save", "/api/key/remove", "/api/key/test", "/api/money/settings", "/api/money/sync", "/api/money/estimate"):
             return self.reply({"error": "Not found"}, 404)
         try:
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 < length <= 8192 or self.headers.get_content_type() != "application/json":
                 raise ValueError("Invalid request")
             body = json.loads(self.rfile.read(length))
+            if self.path.startswith("/api/money/"):
+                with budget.db() as c:
+                    if self.path=="/api/money/settings":costs.save_settings(c,body)
+                    elif self.path=="/api/money/sync":costs.sync(c,body)
+                    else:return self.reply(costs.estimate(c,body))
+                    return self.reply(costs.state(c))
             if self.path == "/api/limits":
                 budget.save_limits(body)
                 return self.reply(budget.snapshot())

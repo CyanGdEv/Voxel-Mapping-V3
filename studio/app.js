@@ -158,17 +158,29 @@ function downloadLink(j){return "/api/jobs/"+encodeURIComponent(j.id)+"/download
 async function refresh(){
   try{let r=await fetch("/api/jobs");if(!r.ok)throw Error("Local server unavailable");let jobs=await r.json();$("jobs").replaceChildren();for(let j of jobs.reverse()){let a=document.createElement("div");a.className="world";let info=document.createElement("div");let name=config.parks.find(p=>p.id===j.park)?.name||j.park;info.textContent=name+" — "+j.status+(j.message?" · "+j.message:"");a.append(info);if(j.status==="complete"){let link=document.createElement("a");link.className="download primary";link.href=downloadLink(j);link.textContent="Export";a.append(link)}$("jobs").append(a)}
     if(!jobs.length)$("jobs").textContent="No worlds generated this session.";
-    let j=jobs.find(x=>x.id===activeJob);if(j){$("requestCount").textContent=j.requests?j.requests.used+" / "+j.requests.cap+" HTTP attempts reserved for generation":"";if(j.preview_ready&&!$("print").hidden)loadRealPreview(j);else if((j.preview_unavailable||j.status==="failed"||j.status==="complete")&&!realView&&!previewLoading&&!j.preview_ready){$("previewWaiting").textContent="No real preview available for this build.";$("previewDetail").textContent="Export status is separate from visualization."}$("actualStatus").textContent=j.status==="complete"?"Verified Bedrock export ready · "+JSON.stringify(j.chunks)+" chunks":j.status==="failed"?j.message:"Actual generation: "+(j.stage?j.stage.replaceAll("_"," "):j.status)+" · exact block progress not available.";$("download").hidden=j.status!=="complete";if(j.status==="complete")$("download").href=downloadLink(j)}
+    let j=jobs.find(x=>x.id===activeJob);if(j){$("requestCount").textContent=j.requests?j.requests.used+" / "+j.requests.cap+" HTTP attempts reserved for generation · OS premium reserve "+gbp(j.cost?.reserved_pence??0):"";if(j.preview_ready&&!$("print").hidden)loadRealPreview(j);else if((j.preview_unavailable||j.status==="failed"||j.status==="complete")&&!realView&&!previewLoading&&!j.preview_ready){$("previewWaiting").textContent="No real preview available for this build.";$("previewDetail").textContent="Export status is separate from visualization."}$("actualStatus").textContent=j.status==="complete"?"Verified Bedrock export ready · "+JSON.stringify(j.chunks)+" chunks":j.status==="failed"?j.message:"Actual generation: "+(j.stage?j.stage.replaceAll("_"," "):j.status)+" · exact block progress not available.";$("download").hidden=j.status!=="complete";if(j.status==="complete")$("download").href=downloadLink(j)}
   }catch(e){if(activeJob)$("actualStatus").textContent="Cannot read local build status. Check the server."}
+}
+const gbp=p=>p==null?"Unknown":new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP"}).format(p/100);
+let moneyMonth=null;
+function showMoney(m){
+  moneyMonth=m.month;
+  $("moneyUsed").textContent=gbp(m.estimated_used_pence)+" / "+gbp(m.allowance_pence);
+  $("moneyRemaining").textContent="Estimated remaining: "+gbp(m.remaining_pence)+" · safe budget: "+gbp(m.safe_remaining_pence);
+  $("moneyBar").value=m.estimated_used_pence==null?0:Math.min(100,100*m.estimated_used_pence/m.allowance_pence);
+  $("moneyBaseline").textContent=m.baseline_recorded?"Manual dashboard sync: "+gbp(m.baseline_pence)+" · "+m.baseline_recorded:"No dashboard balance entered for "+m.month+". Paid requests would be blocked.";
+  $("moneyLocal").textContent="Local conservative reserve: "+gbp(m.reserved_pence);
+  $("moneyCap").value=(m.cap_pence/100).toFixed(2);$("moneyBuffer").value=(m.buffer_pence/100).toFixed(2);
+  $("moneyWarning").textContent=m.estimated_used_pence==null?"Actual account usage unknown.":m.estimated_used_pence>=95000?"95%+ allowance used":m.estimated_used_pence>=90000?"90%+ allowance used":m.estimated_used_pence>=75000?"75%+ allowance used":m.estimated_used_pence>=50000?"50%+ allowance used":"";
 }
 async function readSettings(){
  try{
-  let r=await fetch("/api/settings");if(!r.ok)throw Error("Local settings unavailable");let data=await r.json(),u=data.usage;
+  let r=await fetch("/api/settings");if(!r.ok)throw Error("Local settings unavailable");let data=await r.json(),u=data.usage;showMoney(data.money);
   $("budget").value=u.limits.generation;$("daily").value=u.limits.daily;$("monthly").value=u.limits.monthly;
   $("usageTotals").textContent=u.today+" / "+u.limits.daily+" today · "+u.month+" / "+u.limits.monthly+" this month";
   $("usageBar").value=Math.min(100,100*u.today/u.limits.daily);
   $("usageProviders").textContent=Object.entries(u.today_by_provider).map(([k,v])=>k+": "+v).join(" · ")||"No counted attempts today.";
-  $("requestEstimate").textContent="Public acquisition: normally 5–6 initial HTTP requests (redirects may add more). "+u.available+" attempts available under your current limits.";
+  $("requestEstimate").textContent="Public acquisition: normally 5–6 initial HTTP requests (redirects may add more). "+u.available+" attempts available under your current limits. OS premium cost: £0.00.";
   let c=data.credential;$("keyStatus").textContent=!c.vault_available?"System credential vault unavailable. Install the Studio extra.":c.stored?"Key stored in system credential vault.":"No stored key.";
   $("keySave").disabled=!c.vault_available;$("keyTest").disabled=!c.stored;$("keyRemove").disabled=!c.stored;
  }catch(err){$("saved").textContent=err.message;$("requestEstimate").textContent="Unable to read local request budget."; $("keySave").disabled=true;$("keyTest").disabled=true;$("keyRemove").disabled=true}
@@ -177,6 +189,10 @@ $("save").onclick=async()=>{try{if(!["budget","daily","monthly"].every(id=>$(id)
 $("keyForm").onsubmit=async e=>{e.preventDefault();let key=$("apiKey").value;$("apiKey").value="";$("keySave").disabled=true;try{await post("/api/key/save",{key});$("keyResult").textContent="Key saved to system vault."}catch(err){$("keyResult").textContent=err.message}finally{await readSettings()}};
 $("keyTest").onclick=async()=>{$("keyTest").disabled=true;$("keyResult").textContent="Checking OS WFS capabilities…";try{let p=await post("/api/key/test",{});$("keyResult").textContent=p.message}catch(err){$("keyResult").textContent=err.message}finally{await readSettings()}};
 $("keyRemove").onclick=async()=>{if(!confirm("Remove the stored OS key from this device?"))return;try{await post("/api/key/remove",{});$("keyResult").textContent="Saved key removed."}catch(err){$("keyResult").textContent=err.message}finally{await readSettings()}};
+function pence(id){let el=$(id);if(!el.value.trim()||!el.checkValidity())throw Error("Enter a valid GBP amount.");return Math.round(Number(el.value)*100)}
+$("moneySave").onclick=async()=>{try{showMoney(await post("/api/money/settings",{cap:pence("moneyCap"),buffer:pence("moneyBuffer")}));$("moneyResult").textContent="Monetary limits saved."}catch(e){$("moneyResult").textContent=e.message}};
+$("moneySync").onclick=async()=>{try{if(!$("moneyConfirm").checked)throw Error("Confirm the account-wide monthly usage.");showMoney(await post("/api/money/sync",{month:moneyMonth,pence:pence("moneyInput"),confirmed:true}));$("moneyConfirm").checked=false;$("moneyInput").value="";$("moneyResult").textContent="Manual balance recorded."}catch(e){$("moneyResult").textContent=e.message}};
+$("quote").onclick=async()=>{try{let el=$("quotePages");if(!el.value.trim()||!el.checkValidity())throw Error("Enter 0–360 feature pages.");let q=await post("/api/money/estimate",{mode:"premium_wfs",pages:Number(el.value)});$("quoteResult").textContent="Scenario cost: "+gbp(q.cost_pence)+" · estimated additional charge: "+gbp(q.payable_pence)+" · remaining after: "+gbp(q.after_pence)+" · "+(q.within_money_limits?"Within monetary limits":"Outside limits or account usage unknown")+". "+q.basis}catch(e){$("quoteResult").textContent=e.message}};
 readSettings();
 window.addEventListener("resize",()=>{drawMap();if(!$("home").hidden)drawTerrain($("heroCanvas"),1);if(realView&&!$("print").hidden)realView.draw(realView.count)});
 preset();show("home");refresh();setInterval(refresh,3000);

@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
+from studio import costs
 
 DATABASE = Path.home()/".voxel-mapper-studio"/"usage.sqlite3"
 DEFAULTS={"generation":30,"daily":100,"monthly":1000}
@@ -36,6 +37,7 @@ def db():
         CREATE TABLE IF NOT EXISTS usage(day TEXT NOT NULL,provider TEXT NOT NULL,count INTEGER NOT NULL,PRIMARY KEY(day,provider));
         """)
         c.execute("BEGIN IMMEDIATE")
+        costs.init(c)
         try:
             yield c
             c.commit()
@@ -76,6 +78,7 @@ def begin_generation(job):
         if min(settings["daily"]-today,settings["monthly"]-total,settings["generation"])<=0:
             raise BudgetExceeded("HTTP request budget exhausted.")
         c.execute("INSERT INTO generations(id,cap) VALUES (?,?)",(job,settings["generation"]))
+        costs.begin(c,job)
 
 def job_usage(job):
     with db() as c:
@@ -90,7 +93,8 @@ def provider_for(url):
     if host=="cdn.proj.org":return "PROJ datum"
     return "Other HTTP"
 
-def reserve(provider,job=None):
+def reserve(provider,job=None,*,premium_pence=0):
+    if type(premium_pence) is not int or premium_pence not in (0,costs.RATE):raise ValueError('Unsupported premium reserve.')
     denied=False
     with db() as c:
         day,month=period();today,total=totals(c,day,month);settings=limits(c)
@@ -100,7 +104,11 @@ def reserve(provider,job=None):
             if row is None:raise BudgetExceeded("Unregistered generation.")
             denied=denied or bool(row[2]) or row[1]>=min(row[0],settings["generation"])
             if denied:c.execute("UPDATE generations SET blocked=1 WHERE id=?",(job,))
+        if premium_pence and not costs.can_reserve(c,job,premium_pence):
+            denied=True
+            if job is not None:c.execute("UPDATE generations SET blocked=1 WHERE id=?",(job,))
         if not denied:
+            costs.reserve(c,job,premium_pence)
             c.execute("INSERT INTO usage VALUES (?,?,1) ON CONFLICT(day,provider) DO UPDATE SET count=count+1",(day,provider))
             if job is not None:c.execute("UPDATE generations SET used=used+1 WHERE id=?",(job,))
     if denied:raise BudgetExceeded("HTTP request limit reached; no further request sent.")
@@ -115,7 +123,14 @@ def install_worker_guard(job):
     def guarded(self,request,*args,**kwargs):
         if self.max_retries.total not in (0,False):
             raise BudgetExceeded("Unmetered automatic HTTP retry policy rejected.")
-        reserve(provider_for(request.url),job)
+        # Current public workers must not contact premium OS endpoints at all.
+        # Future premium worker must explicitly classify each priced page and
+        # reserve its monetary cost in the same transaction before sending.
+        provider=provider_for(request.url)
+        if provider=='OS Data Hub':
+            with db() as c:c.execute('UPDATE generations SET blocked=1 WHERE id=?',(job,))
+            raise BudgetExceeded('Premium acquisition disabled in public worker.')
+        reserve(provider,job)
         self.max_retries=Retry(total=0,redirect=0)
         return original(self,request,*args,**kwargs)
     requests.adapters.HTTPAdapter.send=guarded
