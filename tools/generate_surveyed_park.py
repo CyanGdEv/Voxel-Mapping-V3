@@ -75,7 +75,7 @@ def prepare(source,output):
         if x1<=x0 or z1<=z0:return np.array([],int),np.array([],int)
         mask=rasterize([(mapping(g),1)],out_shape=(z1-z0,x1-x0),transform=tf*Affine.translation(x0,z0),all_touched=boundary,dtype='uint8');z,x=np.where(mask);return z+z0,x+x0
     from voxel_mapper.park_structures import is_water,build as build_structures
-    water_rows=[]
+    water_rows=[];road_mask=np.zeros_like(paths);tiger_water_core=np.zeros_like(paths);tiger_water_reclassified=np.zeros_like(paths)
     # Provider polygons take precedence; no centreline widening or image materials.
     for f in areas:
         p=f['properties'];g=shape(f['geometry'])
@@ -90,6 +90,7 @@ def prepare(source,output):
             water[z,x]=True;material[z,x]=ID['water'];classes[z,x]=5;row['status']='water_DTM_surface_no_depth_inference'
         elif 'Path' in group or 'Road Or Track' in group or ('General Surface' in group and made=='Manmade') or ('Roadside' in group and made=='Manmade'):
             code=3 if 'Road Or Track' in group else 4;paths[z,x]=True;classes[z,x]=code;row['status']='OS_class_paving_recipe'
+            if code==3:road_mask[z,x]=True
         elif 'Natural Environment' in group:
             woods[z,x]=any(k in term for k in ('Trees','Scrub','Heath'));row['status']='mapped_vegetation_context'
         rows.append(row)
@@ -104,9 +105,15 @@ def prepare(source,output):
     extra=source/'tiger-water.geojson'
     if extra.exists():
         for f in json.loads(extra.read_text())['features']:
-            geom=shape(f['geometry']);z,x=cells(geom,True);use=~(paths[z,x]|buildings[z,x]|water[z,x])
+            geom=shape(f['geometry']);cz,cx=cells(geom,False);tiger_water_core[cz,cx]=True
+            z,x=cells(geom,True);use=~(paths[z,x]|buildings[z,x]|water[z,x])
             water[z[use],x[use]]=True
             water_rows.append({'id':f['properties']['TOID'],'source':'OSM','touched_cells':int(len(x)),'new_cells':int(use.sum())})
+    if extra.exists():
+        from voxel_mapper.tiger_channel import channel_conflicts
+        tiger_water_reclassified=channel_conflicts(tiger_water_core,paths,road_mask,buildings,water,terrain)
+        water[tiger_water_reclassified]=True
+    mapped_approaches=paths.copy()
     # Polygon precedence is independent of feature order. Natural woodland
     # context must never recolour a mapped hard surface or building/water.
     paths &= ~(buildings | water)
@@ -154,12 +161,12 @@ def prepare(source,output):
             geom=shape(f['geometry'])
             if geom.is_valid and not geom.is_empty:
                 z,x=cells(geom,True);steps[z,x]=True
-    structural_layers,structural_report=build_structures(areas,lines,cells,ground,terrain,surface,offset,paths,buildings,water,wall)
+    structural_layers,structural_report=build_structures(areas,lines,cells,ground,terrain,surface,offset,paths,buildings,water,wall,approach_paths=mapped_approaches)
     boundary=np.maximum.reduce([structural_layers[k] for k in ("fence_top","rock_top","retaining_top","unknown_boundary_top")])
     # Walkable half-height transition previews on moderate path slopes.
     rise=np.zeros((h,w),bool)
     for dz,dx in [(1,0),(-1,0),(0,1),(0,-1)]:rise|=(np.roll(ground,(dz,dx),(0,1))-ground==1)&np.roll(paths,(dz,dx),(0,1))
-    step_slabs=paths&rise&~buildings&~water&(wall==-32768)&(boundary==-32768)
+    step_slabs=paths&rise&~buildings&~water&(wall==-32768)&(boundary==-32768)&(structural_layers['bridge_y']==-32768)
     # DSM foliage shells follow observed canopy heights, with ground/structures
     # created first. Trunk positions/species are procedural, not surveyed trees.
     from voxel_mapper.canopy_evidence import canopy_extent
@@ -182,6 +189,7 @@ def prepare(source,output):
     z,x=np.where(paths&~buildings&~water&(wall==-32768)&(canopy==-32768));i=np.argmin((x-850)**2+(z-750)**2);sx,sz=int(x[i]),int(z[i]);spawn=[sx,int(ground[sz,sx])+3,sz]
     arrays={'ground_y':ground,'ground_material':material,'surface_classes':classes,'roof_y':roof,'roof_half':half,'wall_top':wall,'seam_low':seam,'boundary_top':boundary,'step_slabs':step_slabs,'canopy_y':canopy,'trunk_top':trunks,'lowcover':cover}
     arrays.update(structural_layers)
+    arrays['tiger_water_reclassified']=tiger_water_reclassified
     style_report=None
     if config.get('building_material_styles',True):
         from voxel_mapper.building_styles import build_styles
@@ -209,6 +217,7 @@ def prepare(source,output):
     metadata['structures']=structural_report
     metadata['trees_enabled']=bool(forest_settings.get('enabled',True))
     metadata['water_features']=water_rows
+    metadata['tiger_water_reclassified_cells']=int(tiger_water_reclassified.sum())
     if (source/'tiger-water-receipt.json').exists():metadata['tiger_water_source']=json.loads((source/'tiger-water-receipt.json').read_text())
     metadata['limitations']=[v for v in metadata['limitations'] if 'OS generic obstructing boundaries' not in v and 'no engineered bridge decks' not in v and 'DSM vegetation shells' not in v]
     metadata['limitations']+=structural_report['limitations']+['Water surfaces follow mapped polygons and quantized DTM; actual depth and hidden channels are not measured.']

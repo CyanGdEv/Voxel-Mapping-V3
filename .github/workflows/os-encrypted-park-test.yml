@@ -1,4 +1,4 @@
-name: Encrypted OS tree-free structures and water
+name: Encrypted OS channel and bridge approach corrections
 on:
   push:
     branches: ['codex/evidence-aware-environment-detail']
@@ -45,7 +45,9 @@ jobs:
           python -m unittest discover -s tests -p test_hybrid_measured.py -v
           python -m unittest discover -s tests -p test_branch_leaf_noise.py -v
       - name: Verify typed structures and water
-        run: python -m unittest discover -s tests -p test_park_structures.py -v
+        run: |
+          python -m unittest discover -s tests -p test_park_structures.py -v
+          python -m unittest discover -s tests -p test_tiger_channel.py -v
       - name: Acquire OS data and export encrypted world bundle
         env:
           OS_DATA_HUB_API_KEY: ${{ secrets.OS_DATA_HUB_API_KEY }}

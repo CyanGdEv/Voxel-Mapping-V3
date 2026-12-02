@@ -32,9 +32,11 @@ def components(points):
                 if v in todo:todo.remove(v);q.append(v)
     return n
 
-def build(areas,lines,cells,ground,terrain,surface,offset,paths,buildings,water,wall):
+def build(areas,lines,cells,ground,terrain,surface,offset,paths,buildings,water,wall,*,approach_paths=None):
     from tools.thorpe_bridge_profile_trial import longitudinal_profile
+    from voxel_mapper.tiger_channel import connect_approach
     h,w=ground.shape
+    approach_paths=paths if approach_paths is None else approach_paths
     layers={k:np.full((h,w),EMPTY,np.int16) for k in ("fence_top","rock_top","retaining_top","unknown_boundary_top","bridge_y")}
     layers["bridge_half"]=np.zeros((h,w),bool)
     bridge_mask=np.zeros((h,w),bool);rows=[]
@@ -89,6 +91,8 @@ def build(areas,lines,cells,ground,terrain,surface,offset,paths,buildings,water,
     foundation=np.maximum(layers["rock_top"],layers["retaining_top"])
     over=(layers["fence_top"]!=EMPTY)&(foundation!=EMPTY)
     layers["fence_top"][over]=foundation[over]+np.maximum(1,layers["fence_top"][over]-ground[over])
+    approach_blocked=buildings|(wall!=EMPTY)|bridge_mask
+    for key in ("rock_top","retaining_top","unknown_boundary_top","fence_top"):approach_blocked|=layers[key]!=EMPTY
     for layer,f in features:
         p=f["properties"]
         if kind(p,layer)!="bridge":continue
@@ -133,5 +137,16 @@ def build(areas,lines,cells,ground,terrain,surface,offset,paths,buildings,water,
         existing=layers["bridge_y"][z,x]!=EMPTY
         if np.any(existing&((layers["bridge_y"][z,x]!=ys)|(layers["bridge_half"][z,x]!=half))):row["status"]="withheld_overlapping_deck_conflict";continue
         layers["bridge_y"][z,x]=ys;layers["bridge_half"][z,x]=half
-        row.update(status="placed_DSM_deck_candidate",placed_cells=int(len(x)),height_method=method,deck_top_range=[float(tops.min()),float(tops.max())],max_adjacent_step_m=float(step),approach_anchor_counts=[len(v) for v in anchors],both_approaches_connected=bool(all(anchors)))
-    return layers,{"features":rows,"counts_by_kind":dict(Counter(r["kind"] for r in rows)),"statuses":dict(Counter(r["status"] for r in rows)),"layer_columns":{k:int((a!=EMPTY).sum()) for k,a in layers.items() if k!="bridge_half"},"bridge_footprint_columns":int(bridge_mask.sum()),"bridges_with_both_approaches":sum(r.get("both_approaches_connected",False) for r in rows),"limitations":["Unclassified obstructing lines are not assumed to be fences.","Heights are bounded DSM/DTM or explicit proxy estimates; source gaps and conflicts are audited rather than invented.","Decks are provisional DSM surfaces; no hidden supports or unmapped entrance ramps."]}
+        approach_counts=[0,0];connected=[bool(v) for v in anchors]
+        # Repair missing banks using existing mapped pedestrian surfaces and
+        # DSM-supported heights. No extension if the search cannot reach a bank.
+        for i,side in enumerate((-1,1)):
+            if connected[i]:continue
+            extension,ok=connect_approach(pts,side,centre,v[0],approach_paths,ground,surface-offset,water,approach_blocked,layers["bridge_y"])
+            if not ok:continue
+            connected[i]=True;approach_counts[i]=len(extension)
+            for (ax,az),top in extension.items():
+                layers["bridge_y"][az,ax]=int(np.ceil(top))-1
+                layers["bridge_half"][az,ax]=bool(top%1)
+        row.update(status="placed_DSM_deck_candidate",placed_cells=int(len(x)),height_method=method,deck_top_range=[float(tops.min()),float(tops.max())],max_adjacent_step_m=float(step),approach_anchor_counts=[len(v) for v in anchors],approach_extension_cells=approach_counts,both_approaches_connected=bool(all(connected)))
+    return layers,{"features":rows,"counts_by_kind":dict(Counter(r["kind"] for r in rows)),"statuses":dict(Counter(r["status"] for r in rows)),"layer_columns":{k:int((a!=EMPTY).sum()) for k,a in layers.items() if k!="bridge_half"},"bridge_footprint_columns":int(bridge_mask.sum()),"bridges_with_both_approaches":sum(r.get("both_approaches_connected",False) for r in rows),"limitations":["Unclassified obstructing lines are not assumed to be fences.","Heights are bounded DSM/DTM or explicit proxy estimates; source gaps and conflicts are audited rather than invented.","Decks and bounded approach extensions are provisional DSM surfaces; no hidden supports or unmapped entrance ramps."]}

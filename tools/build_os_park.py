@@ -57,15 +57,34 @@ def path_audit(packed,source):
     with np.load(packed/"park.npz",allow_pickle=False) as data:a=dict(data)
     rows=json.loads((source/"os/Topography_TopographicArea.geojson").read_text())["features"]
     h,w=meta["shape"];tf=Affine(*meta["grid_transform"])
-    path=[];protected=[]
+    path=[];protected=[];road=[];building=[];oswater=[]
     for f in rows:
         p=f["properties"];g=shape(f["geometry"]);group=str(p.get("DescriptiveGroup"))
         if not g.is_valid or g.is_empty or is_bridge_feature(p):continue
-        if "Building" in group or is_water(p):protected.append((mapping(g),1))
-        elif "Path" in group or "Road Or Track" in group or ("General Surface" in group and p.get("Make")=="Manmade") or ("Roadside" in group and p.get("Make")=="Manmade"):path.append((mapping(g),1))
+        if "Building" in group or is_water(p):
+            protected.append((mapping(g),1))
+            (building if "Building" in group else oswater).append((mapping(g),1))
+        elif "Path" in group or "Road Or Track" in group or ("General Surface" in group and p.get("Make")=="Manmade") or ("Roadside" in group and p.get("Make")=="Manmade"):
+            path.append((mapping(g),1))
+            if "Road Or Track" in group:road.append((mapping(g),1))
     if not path:raise ValueError("No OS paving polygons")
     expected=rasterio.features.rasterize(path,out_shape=(h,w),transform=tf,dtype="uint8")>0
     if protected:expected &= rasterio.features.rasterize(protected,out_shape=(h,w),transform=tf,dtype="uint8")==0
+    corrected=np.zeros((h,w),bool)
+    extra=source/"tiger-water.geojson"
+    if extra.exists():
+        import rasterio
+        from voxel_mapper.tiger_channel import channel_conflicts
+        raster=lambda geoms,touched=False:rasterio.features.rasterize(geoms,out_shape=(h,w),transform=tf,dtype="uint8",all_touched=touched)>0 if geoms else np.zeros((h,w),bool)
+        original_paths=raster(path);bmask=raster(building);wet=raster(oswater)
+        wet|=raster(oswater,True)&~bmask&~original_paths
+        geoms=[(f["geometry"],1) for f in json.loads(extra.read_text())["features"]]
+        wet|=raster(geoms,True)&~original_paths&~bmask
+        with rasterio.open(source/"ea-dtm.tif") as ds:terrain=ds.read(1,masked=True).filled(np.nan)
+        corrected=channel_conflicts(raster(geoms),original_paths,raster(road),bmask,wet,terrain)
+        if not np.array_equal(corrected,a.get("tiger_water_reclassified",np.zeros_like(corrected))) or not np.all(a["ground_material"][corrected]==ID["water"]):
+            raise ValueError("Tiger Rock water conflict audit failed")
+        expected &= ~corrected
     actual=np.isin(a["surface_classes"],[3,4])
     if not expected.any() or not np.array_equal(actual,expected):
         raise ValueError("OS paving polygon coverage mismatch")
@@ -74,7 +93,7 @@ def path_audit(packed,source):
         if not np.isin(a["ground_material"][mask],[ID[name] for name,_ in RECIPES[code]]).all():raise ValueError("OS path material overwritten")
     if meta.get("strict_public_inspection") or "wall_columns" not in meta["counts"] or meta["counts"]["wall_columns"]<=0:
         raise ValueError("Unexpected diagnostic-only geometry")
-    return {"expected_os_paving_cells":int(expected.sum()),"actual_paving_cells":int(actual.sum()),"missing_os_paving_cells":0,"extra_paving_cells":0,
+    return {"expected_os_paving_cells":int(expected.sum()),"actual_paving_cells":int(actual.sum()),"missing_os_paving_cells":0,"extra_paving_cells":0,"evidence_reclassified_water_cells":int(corrected.sum()),
             "wall_columns":meta["counts"]["wall_columns"],"roof_cells":meta["counts"]["roof_cells"],"forest_generation":meta.get("forest_generation"),
             "material_accuracy_verified":False,"geometry_accuracy_verified":False}
 
@@ -115,6 +134,7 @@ def run(park,source,output,fetch_os=False):
     report["structures"]=metadata["structures"]
     report["trees_enabled"]=metadata["trees_enabled"]
     report["water_features"]=metadata["water_features"]
+    report["tiger_water_reclassified_cells"]=metadata["tiger_water_reclassified_cells"]
     report["tiger_water_source"]=metadata.get("tiger_water_source",{})
     report["raw_vegetation_guide"]=metadata.get("raw_vegetation_guide",{})
     report["canopy_context"]=metadata.get("canopy_context",{})
