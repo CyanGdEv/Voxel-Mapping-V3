@@ -57,7 +57,7 @@ def collect(source,park,get=None):
     report={"documents":rows,"reference_registry":REGISTRY,"policy":"Unregistered documents and spectral libraries cannot alter world blocks."}
     (root/"document-report.json").write_text(json.dumps(report,indent=2));return report
 
-def resolve(source,areas,ngd,cells,paths):
+def resolve(source,areas,ngd,cells,paths,*,layers=None):
     root=source/"materials";doc=root/"document-report.json"
     report={"documents":json.loads(doc.read_text()) if doc.exists() else {"status":"not_acquired","reference_registry":REGISTRY},"reviewed":[]}
     evidence=[];labels=np.zeros(paths.shape,np.uint8);conflict=np.zeros_like(paths)
@@ -75,6 +75,7 @@ def resolve(source,areas,ngd,cells,paths):
             z,x=cells(g,False);use=paths[z,x];z,x=z[use],x[use]
             conflict[z,x]|=(labels[z,x]!=0)&(labels[z,x]!=code);labels[z,x]=code
     labels[conflict]=0
+    provenance=np.where(labels!=0,1,0).astype(np.uint8)
     report["mapped_area_cells"]=int(np.count_nonzero(labels))
     for f in ngd.get("pathlink",[]):
         p=f["properties"];g=shape(f["geometry"])
@@ -98,6 +99,7 @@ def resolve(source,areas,ngd,cells,paths):
             z,x=cells(g,False);use=paths[z,x];z,x=z[use],x[use];bad[z,x]|=(reviewed[z,x]!=0)&(reviewed[z,x]!=code);reviewed[z,x]=code
             row.update(status="scoped_candidate",cells=int(len(x)),appearance=p["appearance"],source_url=p["source_url"])
         reviewed[bad]=0;labels[reviewed!=0]=reviewed[reviewed!=0];labels[bad]=0
+        provenance[reviewed!=0]=2;provenance[bad]=0
 
     # Optional registered intensity raster: evidence coverage only; no model
     # checkpoint or radiometric calibration is assumed.
@@ -125,10 +127,24 @@ def resolve(source,areas,ngd,cells,paths):
         if rgb is not None:
             polygons=polygon_grid(path_areas,cells,paths)
             fused,fusion_report=classify(rgb,values,ids,reviewed,paths,labels,bad|conflict,polygons)
-            labels[fused!=0]=fused[fused!=0]
+            labels[fused!=0]=fused[fused!=0];provenance[fused!=0]=3
             report['fusion']={'status':'evaluated',**fusion_report}
         inferred,calibration=infer(values,ids,reviewed,paths,labels,bad|conflict)
-        labels[inferred!=0]=inferred[inferred!=0]
+        labels[inferred!=0]=inferred[inferred!=0];provenance[inferred!=0]=4
         report['intensity'].update(status='calibrated_inference' if inferred.any() else 'aligned_uncalibrated',assigned_cells=int(np.count_nonzero(inferred)),calibration=calibration)
+    config_path=source/'config.json'
+    settings=json.loads(config_path.read_text()) if config_path.exists() else {}
+    distance=np.full(paths.shape,255,np.uint8);distance[labels!=0]=0
+    report['completion']={'status':'disabled','filled_cells':0}
+    if settings.get('material_completion',False):
+        from voxel_mapper.material_fusion import polygon_grid
+        from voxel_mapper.material_completion import complete
+        polygons=polygon_grid(path_areas,cells,paths)
+        original=labels.copy()
+        labels,distance,ties,completion=complete(labels,polygons,paths,bad|conflict,max_distance=24)
+        provenance[(original==0)&(labels!=0)]=5
+        report['completion']={'status':'evaluated',**completion}
+    report['provenance_counts']={name:int((paths&(provenance==code)).sum()) for code,name in enumerate(('unresolved','mapped_tag','reviewed','combined_model','intensity_model','polygon_fill'))}
+    if layers is not None:layers.update(material_provenance=provenance,material_support_distance=distance)
     report.update(assigned_cells=int(np.count_nonzero(labels)),unresolved_cells=int((paths&(labels==0)).sum()),conflict_cells=int((bad|conflict).sum()),assigned_by_material={LABELS[int(k)]:int(n) for k,n in zip(*np.unique(labels[labels!=0],return_counts=True))},independent_material_accuracy_verified=False)
     return labels,report

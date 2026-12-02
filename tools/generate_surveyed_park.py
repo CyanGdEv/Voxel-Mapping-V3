@@ -142,7 +142,8 @@ def prepare(source,output):
         for name,weight in RECIPES[code]:
             use=(classes==code)&(rng>=total)&(rng<total+weight);material[use]=ID[name];total+=weight
     from voxel_mapper.material_pipeline import resolve as resolve_materials
-    surface_labels,material_report=resolve_materials(source,areas,ngd_layers,cells,paths)
+    material_layers={}
+    surface_labels,material_report=resolve_materials(source,areas,ngd_layers,cells,paths,layers=material_layers)
     apply_surface_palettes(material,surface_labels,rng,ID)
     natural_ground=woods & ~paths & ~buildings & ~water
     material[natural_ground & (rng<18)]=ID['dirt_with_roots'];material[natural_ground & (rng>=18)&(rng<35)]=ID['coarse_dirt']
@@ -217,6 +218,7 @@ def prepare(source,output):
     arrays['transport_markings']=paint
     arrays['transport_protected']=transport_protected
     arrays['surface_material_labels']=surface_labels
+    arrays.update(material_layers)
     arrays.update(structural_layers)
     from voxel_mapper.bathymetry import load_beds
     bathy_bed,bathy_report=load_beds(source,tf,ground,water,offset,paths|buildings|(boundary!=-32768)|(structural_layers['bridge_y']!=-32768))

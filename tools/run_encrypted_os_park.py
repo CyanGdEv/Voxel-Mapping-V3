@@ -59,6 +59,7 @@ def main():
     p.add_argument("--reviewed-materials",type=Path,help="Reviewed BNG material polygons, private local builds only")
     p.add_argument("--registered-rgb",type=Path,help="Rights-cleared untinted native-grid RGB GeoTIFF")
     p.add_argument("--registered-rgb-receipt",type=Path,help="Reviewed RGB registration and source provenance")
+    p.add_argument("--material-completion",action="store_true",help="Bounded same-polygon material completion and private QA preview")
     p.add_argument("--authorised-cache-retention",action="store_true",help="Confirm local premium data retention is permitted by your licence")
     a=p.parse_args();os.umask(0o077)
     using_cache=bool(a.source_cache_in or a.source_cache_out or a.prior_world or a.prior_report or a.prior_encrypted_bundle)
@@ -88,7 +89,7 @@ def main():
             if a.prior_encrypted_bundle:
                 from tools.prior_export import unpack_prior
                 prior_world,prior_report=unpack_prior(a.prior_encrypted_bundle,root/'prior',password,a.park)
-            report=quiet_build(a.park,source,root/"output",fetch_os=not bool(cached),reuse_sources=bool(cached),source_cache_report=cached,prior_world=prior_world,prior_report=prior_report,public_elevation_cache=a.public_elevation_cache,lidar_materials=a.lidar_materials,public_lidar_cache=a.public_lidar_cache,reviewed_materials=a.reviewed_materials,registered_rgb=a.registered_rgb,registered_rgb_receipt=a.registered_rgb_receipt)
+            report=quiet_build(a.park,source,root/"output",fetch_os=not bool(cached),reuse_sources=bool(cached),source_cache_report=cached,prior_world=prior_world,prior_report=prior_report,public_elevation_cache=a.public_elevation_cache,lidar_materials=a.lidar_materials,public_lidar_cache=a.public_lidar_cache,reviewed_materials=a.reviewed_materials,registered_rgb=a.registered_rgb,registered_rgb_receipt=a.registered_rgb_receipt,material_completion=a.material_completion)
         except Exception as exc:
             allowed={"OS tile incomplete; preserve cache for review, no partial export","Incomplete merged OS inventory","OS paving polygon coverage mismatch","OS path material overwritten","Unexpected diagnostic-only geometry","No OS paving polygons","Required hybrid forest generation failed","Required park vegetation evidence unavailable","Vegetation source identity mismatch","Vegetation evidence grid mismatch","OS and LiDAR grids differ","Complete aligned bounded terrain required","EA source does not match exact native grid","Incomplete terrain; no synthetic terrain fallback","Conflicting shared feature revision","Native reference metadata not recognised","Native reference generation failed","Full native voxel readback differs","Native heightmap differs","Native archive roundtrip differs"}
             reason=str(exc)
@@ -104,7 +105,7 @@ def main():
         buffer=io.BytesIO()
         with zipfile.ZipFile(buffer,"w",zipfile.ZIP_DEFLATED) as z:
             z.write(world,world.name);z.write(receipt,"private-export-report.json")
-            for name in ("construction-guides.npz","construction-guides.json"):
+            for name in ("construction-guides.npz","construction-guides.json","material-coverage.npz","material-preview.png"):
                 path=root/"output"/name
                 if path.exists():z.write(path,name)
         if a.source_cache_out:
