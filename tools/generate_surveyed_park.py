@@ -72,6 +72,7 @@ def prepare(source,output):
     material=np.full((h,w),ID['grass_block'],np.uint8);classes=np.zeros((h,w),np.uint8);woods=np.zeros((h,w),bool);water=woods.copy();paths=woods.copy();buildings=woods.copy()
     roof=np.full((h,w),-32768,np.int16);half=woods.copy();wall=np.full((h,w),-32768,np.int16);seam=wall.copy();boundary=wall.copy();steps=woods.copy();rows=[]
     areas=json.loads(paths_by_role['areas'].read_text())['features'];lines=json.loads(paths_by_role['lines'].read_text())['features']
+    points=json.loads(paths_by_role['points'].read_text())['features'] if paths_by_role['points'].exists() else []
     def cells(g,boundary=False):
         l,b,r,t=g.bounds;x0=max(0,int(np.floor(l-tf.c))-1);z0=max(0,int(np.floor(tf.f-t))-1);x1=min(w,int(np.ceil(r-tf.c))+1);z1=min(h,int(np.ceil(tf.f-b))+1)
         if x1<=x0 or z1<=z0:return np.array([],int),np.array([],int)
@@ -166,7 +167,7 @@ def prepare(source,output):
             geom=shape(f['geometry'])
             if geom.is_valid and not geom.is_empty:
                 z,x=cells(geom,True);steps[z,x]=True
-    structural_layers,structural_report=build_structures(areas,lines,cells,ground,terrain,surface,offset,paths,buildings,water,wall,approach_paths=mapped_approaches)
+    structural_layers,structural_report=build_structures(areas,lines,cells,ground,terrain,surface,offset,paths,buildings,water,wall,approach_paths=mapped_approaches,points=points)
     boundary=np.maximum.reduce([structural_layers[k] for k in ("fence_top","rock_top","retaining_top","unknown_boundary_top")])
     # Walkable half-height transition previews on moderate path slopes.
     rise=np.zeros((h,w),bool)

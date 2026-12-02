@@ -35,3 +35,17 @@ class ParkStructureTests(unittest.TestCase):
         self.assertEqual(v[5,66-start,8],ID["stone_bricks"])
         self.assertEqual(v[2,64-start,12],ID["oak_fence"])
         json.dumps(r)
+
+    def test_full_wall_polygon_and_gate(self):
+        g=np.full((16,16),63,np.int16);terrain=np.full(g.shape,32.);surface=terrain+2
+        empty=np.zeros_like(g,bool);wall=np.full_like(g,EMPTY)
+        def cells(geom,touched=False):
+            return np.where(rasterize([(mapping(geom),1)],out_shape=g.shape,transform=Affine.identity(),all_touched=touched).astype(bool))
+        def feat(geom,term):
+            return {"geometry":mapping(geom),"properties":{"TOID":term,"DescriptiveTerm":term}}
+        from shapely.geometry import Point
+        a,r=build([feat(box(2,2,7,7),"Wall")],[feat(LineString([(1,12),(13,12)]),"Fence")],cells,g,terrain,surface,-32,empty,empty,empty,wall,points=[feat(Point(7.5,12.5),"Gate")])
+        self.assertGreater(a["retaining_top"][4,4],63)
+        self.assertEqual(a["fence_top"][12,7],EMPTY)
+        self.assertGreater(a["fence_top"][12,3],63)
+        self.assertGreater(r["protected_opening_columns"],0)

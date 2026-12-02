@@ -32,9 +32,11 @@ def components(points):
                 if v in todo:todo.remove(v);q.append(v)
     return n
 
-def build(areas,lines,cells,ground,terrain,surface,offset,paths,buildings,water,wall,*,approach_paths=None):
+def build(areas,lines,cells,ground,terrain,surface,offset,paths,buildings,water,wall,*,approach_paths=None,points=()):
     from tools.thorpe_bridge_profile_trial import longitudinal_profile
     from voxel_mapper.tiger_channel import connect_approach
+    from voxel_mapper.boundary_repair import repair
+    from scipy.ndimage import binary_dilation
     h,w=ground.shape
     approach_paths=paths if approach_paths is None else approach_paths
     layers={k:np.full((h,w),EMPTY,np.int16) for k in ("fence_top","rock_top","retaining_top","unknown_boundary_top","bridge_y")}
@@ -47,6 +49,17 @@ def build(areas,lines,cells,ground,terrain,surface,offset,paths,buildings,water,
             if g.is_valid and not g.is_empty:
                 z,x=cells(g,True);bridge_mask[z,x]=True
     protected=buildings|water|(wall!=EMPTY)
+    openings=np.zeros((h,w),bool)
+    for f in list(points)+lines+areas:
+        p=f["properties"];term=str(p.get("DescriptiveTerm") or "").lower();tags=p.get("source_tags",{})
+        if not (any(k in term for k in ("gate","entrance","opening","stile")) or tags.get("barrier") in ("gate","lift_gate","stile","entrance")):continue
+        if not f.get("geometry"):continue
+        g=shape(f["geometry"])
+        if not g.is_empty and g.is_valid:
+            z,x=cells(g,True);openings[z,x]=True
+    # One metre around explicitly mapped openings is reserved for access.
+    openings=binary_dilation(openings,iterations=1)
+    repair_protected=protected|paths|bridge_mask|openings
     relief=maximum_filter(ground,size=3,mode="nearest")-minimum_filter(ground,size=3,mode="nearest")
     for layer,f in features:
         p=f["properties"];k=kind(p,layer)
@@ -54,13 +67,19 @@ def build(areas,lines,cells,ground,terrain,surface,offset,paths,buildings,water,
         row={"id":str(p.get("TOID","")),"kind":k,"layer":layer};rows.append(row)
         g=shape(f["geometry"])
         if not g.is_valid or g.is_empty:row["status"]="invalid_geometry";continue
-        geom=g.boundary if layer=="area" and k!="rock" else g
+        # Walls and rockwork are solid mapped footprints. Broad fence rings
+        # remain perimeters, not solid filled enclosures. Narrow fence area
+        # footprints are filled, retaining any source polygon holes.
+        geom=g
+        if layer=="area" and k in ("fence","unknown") and g.geom_type in ("Polygon","MultiPolygon") and g.area/max(g.length,1e-6)>1.5:
+            geom=g.boundary
+        row["geometry_mode"]="full_footprint" if layer=="area" and geom is g else "boundary_line"
         z,x=cells(geom,True)
         row["source_cells"]=int(len(x))
         if not len(x):row["status"]="no_grid_cells";continue
         # All touched polygon/line cells retained unless they conflict with
         # actual mapped paving, buildings, water, or bridge footprints.
-        allowed=~(protected[z,x]|paths[z,x]|bridge_mask[z,x])
+        allowed=~(protected[z,x]|paths[z,x]|bridge_mask[z,x]|openings[z,x])
         row["conflict_cells"]=int((~allowed).sum())
         z,x=z[allowed],x[allowed]
         if not len(x):row["status"]="withheld_overlap";continue
@@ -75,9 +94,18 @@ def build(areas,lines,cells,ground,terrain,surface,offset,paths,buildings,water,
         name={"fence":"fence_top","rock":"rock_top","wall":"retaining_top","unknown":"unknown_boundary_top"}[k]
         layers[name][z,x]=np.maximum(layers[name][z,x],top)
         row.update(status="placed_inferred_height",placed_cells=int(len(x)),height_supported_cells=int(supported.sum()),height_proxy_cells=int((~supported).sum()),height_range_m=[int((top-ground[z,x]).min()),int((top-ground[z,x]).max())],raster_components=components(zip(map(int,x),map(int,z))))
+    repair_report={}
+    names=("rock_top","retaining_top","fence_top","unknown_boundary_top")
+    for name in names:
+        # Never bridge into another structural type, except that originally
+        # overlapping features remain eligible for the existing stack rule.
+        other=np.zeros((h,w),bool)
+        for key in names:
+            if key!=name:other|=layers[key]!=EMPTY
+        layers[name],repair_report[name]=repair(layers[name],ground,repair_protected|other)
     for higher,lower in (("rock_top","retaining_top"),("rock_top","unknown_boundary_top"),("retaining_top","unknown_boundary_top"),("fence_top","unknown_boundary_top")):
         layers[lower][layers[higher]!=EMPTY]=EMPTY
-    # Close vertical seams along existing masonry; never join unmapped gaps.
+    # Close vertical seams along repaired masonry, preserving access.
     for name in ("rock_top","retaining_top","unknown_boundary_top"):
         a=layers[name];before=a.copy()
         for dz,dx in N4:
@@ -88,6 +116,15 @@ def build(areas,lines,cells,ground,terrain,surface,offset,paths,buildings,water,
             if dx==1:use[:,0]=False
             if dx==-1:use[:,-1]=False
             a[use]=np.maximum(a[use],np.minimum(ng[use]+1,ground[use]+8))
+    before=layers["fence_top"].copy()
+    for dz,dx in N4:
+        other=np.roll(before,(dz,dx),(0,1));ng=np.roll(ground,(dz,dx),(0,1))
+        use=(before!=EMPTY)&(other!=EMPTY)&(abs(ng.astype(np.int32)-ground)<=3)
+        if dz==1:use[0,:]=False
+        if dz==-1:use[-1,:]=False
+        if dx==1:use[:,0]=False
+        if dx==-1:use[:,-1]=False
+        layers["fence_top"][use]=np.maximum(layers["fence_top"][use],ng[use]+1)
     foundation=np.maximum(layers["rock_top"],layers["retaining_top"])
     over=(layers["fence_top"]!=EMPTY)&(foundation!=EMPTY)
     layers["fence_top"][over]=foundation[over]+np.maximum(1,layers["fence_top"][over]-ground[over])
@@ -149,4 +186,4 @@ def build(areas,lines,cells,ground,terrain,surface,offset,paths,buildings,water,
                 layers["bridge_y"][az,ax]=int(np.ceil(top))-1
                 layers["bridge_half"][az,ax]=bool(top%1)
         row.update(status="placed_DSM_deck_candidate",placed_cells=int(len(x)),height_method=method,deck_top_range=[float(tops.min()),float(tops.max())],max_adjacent_step_m=float(step),approach_anchor_counts=[len(v) for v in anchors],approach_extension_cells=approach_counts,both_approaches_connected=bool(all(connected)))
-    return layers,{"features":rows,"counts_by_kind":dict(Counter(r["kind"] for r in rows)),"statuses":dict(Counter(r["status"] for r in rows)),"layer_columns":{k:int((a!=EMPTY).sum()) for k,a in layers.items() if k!="bridge_half"},"bridge_footprint_columns":int(bridge_mask.sum()),"bridges_with_both_approaches":sum(r.get("both_approaches_connected",False) for r in rows),"limitations":["Unclassified obstructing lines are not assumed to be fences.","Heights are bounded DSM/DTM or explicit proxy estimates; source gaps and conflicts are audited rather than invented.","Decks and bounded approach extensions are provisional DSM surfaces; no hidden supports or unmapped entrance ramps."]}
+    return layers,{"features":rows,"boundary_repair":repair_report,"protected_opening_columns":int(openings.sum()),"counts_by_kind":dict(Counter(r["kind"] for r in rows)),"statuses":dict(Counter(r["status"] for r in rows)),"layer_columns":{k:int((a!=EMPTY).sum()) for k,a in layers.items() if k!="bridge_half"},"bridge_footprint_columns":int(bridge_mask.sum()),"bridges_with_both_approaches":sum(r.get("both_approaches_connected",False) for r in rows),"limitations":["Unclassified obstructing lines are not assumed to be fences.","Heights are bounded DSM/DTM or explicit proxy estimates; short aligned gaps and diagonal joins are inferred and audited; mapped entrances, paths, water and bridges stay protected.","Decks and bounded approach extensions are provisional DSM surfaces; no hidden supports or unmapped entrance ramps."]}
