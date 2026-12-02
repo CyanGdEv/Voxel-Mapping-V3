@@ -1,4 +1,4 @@
-name: Phase 51 Alton Towers material coverage export
+name: Phase 52 Alton Towers connected material coverage export
 on:
   push:
     branches: ['codex/evidence-aware-environment-detail']
@@ -102,6 +102,7 @@ jobs:
           python -m unittest discover -s tests -p test_material_completion.py -v
           python -m unittest discover -s tests -p test_extra_material_sources.py -v
           python -m unittest discover -s tests -p test_lidar_survey_expansion.py -v
+          python -m unittest discover -s tests -p test_connected_materials.py -v
       - name: Set weekly public EA cache key
         id: ea-week
         run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
@@ -124,7 +125,7 @@ jobs:
           PARK: ${{ matrix.park }}
           VOXEL_OS_WORKERS: ${{ inputs.os_workers || '2' }}
           VOXEL_CHUNK_WORKERS: '4'
-        run: python -m tools.run_encrypted_os_park --park "$PARK" --encrypted "encrypted/$PARK.zip.enc" --public-elevation-cache "$RUNNER_TEMP/voxel-public-ea" --lidar-materials --public-lidar-cache "$RUNNER_TEMP/voxel-public-intensity" --extra-material-sources --expanded-lidar --material-completion
+        run: python -m tools.run_encrypted_os_park --park "$PARK" --encrypted "encrypted/$PARK.zip.enc" --public-elevation-cache "$RUNNER_TEMP/voxel-public-ea" --lidar-materials --public-lidar-cache "$RUNNER_TEMP/voxel-public-intensity" --extra-material-sources --expanded-lidar --material-completion --connected-materials
       - name: Save public EA elevation only
         if: success() && steps.ea-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4

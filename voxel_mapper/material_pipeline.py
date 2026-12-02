@@ -177,6 +177,19 @@ def resolve(source,areas,ngd,cells,paths,*,layers=None):
         provenance[(original==0)&(labels!=0)&~crossed]=5
         provenance[(original==0)&(labels!=0)&crossed]=6
         report['connected_completion']={'status':'evaluated',**network,**completion}
+        # Compare the two algorithms on identical sources and original seeds.
+        # Do not attribute differences between independent acquisitions to this phase.
+        from voxel_mapper.material_completion import complete
+        baseline,_,_,_=complete(original,polygons,paths,bad|conflict,max_distance=24)
+        old=paths&(baseline!=0);new=paths&(labels!=0);total=int(paths.sum())
+        report['connected_completion']['same_source_comparison']={
+            'paving_cells':total,'baseline_assigned_cells':int(old.sum()),'connected_assigned_cells':int(new.sum()),
+            'newly_assigned_cells':int((new&~old).sum()),'now_withheld_cells':int((old&~new).sum()),
+            'changed_existing_inferences':int((old&new&(baseline!=labels)).sum()),
+            'net_additional_cells':int(new.sum())-int(old.sum()),
+            'baseline_coverage_pct':round(100*int(old.sum())/total,4) if total else 0,
+            'connected_coverage_pct':round(100*int(new.sum())/total,4) if total else 0,
+            'accuracy_verified':False}
         if layers is not None:layers['material_surface_constraint']=constraints
     elif settings.get('material_completion',False):
         from voxel_mapper.material_fusion import polygon_grid
