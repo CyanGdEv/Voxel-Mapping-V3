@@ -1,4 +1,4 @@
-name: Phase 41 optimised Alton Towers export
+name: Phase 43 profiled Alton Towers export
 on:
   push:
     branches: ['codex/evidence-aware-environment-detail']
@@ -90,6 +90,17 @@ jobs:
           python -m unittest discover -s tests -p test_transport_detail.py -v
           python -m unittest discover -s tests -p test_performance.py -v
           python -m unittest discover -s tests -p test_optimisation_cache.py -v
+          python -m unittest discover -s tests -p test_public_elevation_cache.py -v
+          python -m unittest discover -s tests -p test_prior_export.py -v
+      - name: Set weekly public EA cache key
+        id: ea-week
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+      - name: Restore public Environment Agency elevation only
+        uses: actions/cache/restore@v4
+        id: ea-cache
+        with:
+          path: ${{ runner.temp }}/voxel-public-ea
+          key: ea-public-v1-${{ matrix.park }}-${{ steps.ea-week.outputs.week }}-${{ hashFiles('voxel_mapper/public_elevation_cache.py', 'tools/build_public_park.py') }}
       - name: Acquire OS data and export encrypted world bundle
         env:
           OS_DATA_HUB_API_KEY: ${{ secrets.OS_DATA_HUB_API_KEY }}
@@ -97,7 +108,13 @@ jobs:
           PARK: ${{ matrix.park }}
           VOXEL_OS_WORKERS: '2'
           VOXEL_CHUNK_WORKERS: '4'
-        run: python -m tools.run_encrypted_os_park --park "$PARK" --encrypted "encrypted/$PARK.zip.enc"
+        run: python -m tools.run_encrypted_os_park --park "$PARK" --encrypted "encrypted/$PARK.zip.enc" --public-elevation-cache "$RUNNER_TEMP/voxel-public-ea"
+      - name: Save public EA elevation only
+        if: success() && steps.ea-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/voxel-public-ea
+          key: ${{ steps.ea-cache.outputs.cache-primary-key }}
       - uses: actions/upload-artifact@v4
         with:
           name: encrypted-os-${{ matrix.park }}

@@ -153,9 +153,9 @@ def path_audit(packed,source):
             "wall_columns":meta["counts"]["wall_columns"],"roof_cells":meta["counts"]["roof_cells"],"forest_generation":meta.get("forest_generation"),
             "material_accuracy_verified":False,"geometry_accuracy_verified":False}
 
-def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_report=None,prior_world=None,prior_report=None,progress=None):
+def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_report=None,prior_world=None,prior_report=None,progress=None,public_elevation_cache=None):
     from concurrent.futures import ThreadPoolExecutor
-    started=time.perf_counter();timings={}
+    started=time.perf_counter();timings={};public_cache_results={}
     emit=progress or (lambda stage:None)
     acquisition_workers=int(os.environ.get('VOXEL_OS_WORKERS','2'))
     if not 1<=acquisition_workers<=4:raise ValueError('OS workers must be 1..4')
@@ -177,7 +177,11 @@ def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_rep
         path=source/("ea-dsm.tif" if surface else "ea-dtm.tif")
         if not path.exists():
             if reuse_sources:raise ValueError("Cached elevation missing")
-            elevation(bounds,source,surface)
+            if public_elevation_cache is None:
+                elevation(bounds,source,surface)
+            else:
+                from voxel_mapper.public_elevation_cache import acquire_cached
+                public_cache_results[path.name]=acquire_cached(public_elevation_cache,source,bounds,surface,elevation)
     emit('base_acquisition')
     # One OS task (bounded internal tile workers) and two independent EA tasks.
     with ThreadPoolExecutor(max_workers=3) as pool:
@@ -238,6 +242,7 @@ def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_rep
     report["source_reuse"]=source_cache_report or {"status":"fresh","os_mastermap_requests":json.loads((source/"os/acquisition-report.json").read_text()).get("requests_made"),"ngd_requests":metadata["ngd"]["acquisition"].get("requests")}
     timings["native_export_s"]=time.perf_counter()-stage
     report["incremental_chunks"]=result["incremental_chunks"]
+    report["public_elevation_cache"]=public_cache_results
     report["performance"]={"acquisition_workers":acquisition_workers,"native":result["performance"],"stages_s":{k:round(v,3) for k,v in timings.items()}}
     for key in ("park","shape","bounds_bng","grid_transform","vertical_offset_m"):report[key]=result[key]
     report["construction_guides"]=metadata["construction_guides"]
