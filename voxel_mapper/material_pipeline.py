@@ -199,7 +199,16 @@ def resolve(source,areas,ngd,cells,paths,*,layers=None):
         labels,distance,ties,completion=complete(labels,polygons,paths,bad|conflict,max_distance=24)
         provenance[(original==0)&(labels!=0)]=5
         report['completion']={'status':'evaluated',**completion}
-    report['provenance_counts']={name:int((paths&(provenance==code)).sum()) for code,name in enumerate(('unresolved','mapped_tag','reviewed','combined_model','intensity_model','polygon_fill','connected_fill'))}
+    if settings.get('lidar_calibration',False):
+        from voxel_mapper.material_fusion import polygon_grid
+        from voxel_mapper.connected_materials import polygon_constraints
+        from voxel_mapper.lidar_calibration import resolve as calibrate
+        polygons=polygon_grid(path_areas,cells,paths)
+        constraints,_,_=polygon_constraints(path_areas,ngd,polygons)
+        candidates,calibration=calibrate(source,settings['bounds_bng'],paths,polygons,constraints,labels,provenance,bad|conflict)
+        labels[candidates!=0]=candidates[candidates!=0];provenance[candidates!=0]=7
+        report['lidar_calibration']=calibration
+    report['provenance_counts']={name:int((paths&(provenance==code)).sum()) for code,name in enumerate(('unresolved','mapped_tag','reviewed','combined_model','intensity_model','polygon_fill','connected_fill','lidar_calibration_candidate'))}
     if layers is not None:layers.update(material_provenance=provenance,material_support_distance=distance)
     report.update(assigned_cells=int(np.count_nonzero(labels)),unresolved_cells=int((paths&(labels==0)).sum()),conflict_cells=int((bad|conflict).sum()),assigned_by_material={LABELS[int(k)]:int(n) for k,n in zip(*np.unique(labels[labels!=0],return_counts=True))},independent_material_accuracy_verified=False)
     return labels,report

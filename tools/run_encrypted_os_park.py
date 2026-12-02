@@ -61,6 +61,7 @@ def main():
     p.add_argument("--registered-rgb-receipt",type=Path,help="Reviewed RGB registration and source provenance")
     p.add_argument("--material-completion",action="store_true",help="Bounded same-polygon material completion and private QA preview")
     p.add_argument("--connected-materials",action="store_true",help="NGD-constrained network material continuation (replaces basic fill)")
+    p.add_argument("--lidar-calibration",action="store_true",help="Experimental held-out mapped or reviewed LiDAR calibration for unresolved paving")
     p.add_argument("--extra-material-sources",action="store_true",help="Acquire optional Overture and Geograph evidence and use scoped mapped line seeds")
     p.add_argument("--expanded-lidar",action="store_true",help="Acquire published intensity and earlier raw national surveys as separate evidence")
     p.add_argument("--authorised-cache-retention",action="store_true",help="Confirm local premium data retention is permitted by your licence")
@@ -92,7 +93,7 @@ def main():
             if a.prior_encrypted_bundle:
                 from tools.prior_export import unpack_prior
                 prior_world,prior_report=unpack_prior(a.prior_encrypted_bundle,root/'prior',password,a.park)
-            report=quiet_build(a.park,source,root/"output",fetch_os=not bool(cached),reuse_sources=bool(cached),source_cache_report=cached,prior_world=prior_world,prior_report=prior_report,public_elevation_cache=a.public_elevation_cache,lidar_materials=a.lidar_materials,public_lidar_cache=a.public_lidar_cache,reviewed_materials=a.reviewed_materials,registered_rgb=a.registered_rgb,registered_rgb_receipt=a.registered_rgb_receipt,material_completion=a.material_completion,extra_material_sources=a.extra_material_sources,expanded_lidar=a.expanded_lidar,connected_materials=a.connected_materials)
+            report=quiet_build(a.park,source,root/"output",fetch_os=not bool(cached),reuse_sources=bool(cached),source_cache_report=cached,prior_world=prior_world,prior_report=prior_report,public_elevation_cache=a.public_elevation_cache,lidar_materials=a.lidar_materials,public_lidar_cache=a.public_lidar_cache,reviewed_materials=a.reviewed_materials,registered_rgb=a.registered_rgb,registered_rgb_receipt=a.registered_rgb_receipt,material_completion=a.material_completion,extra_material_sources=a.extra_material_sources,expanded_lidar=a.expanded_lidar,connected_materials=a.connected_materials,lidar_calibration=a.lidar_calibration)
         except Exception as exc:
             allowed={"OS tile incomplete; preserve cache for review, no partial export","Incomplete merged OS inventory","OS paving polygon coverage mismatch","OS path material overwritten","Unexpected diagnostic-only geometry","No OS paving polygons","Required hybrid forest generation failed","Required park vegetation evidence unavailable","Vegetation source identity mismatch","Vegetation evidence grid mismatch","OS and LiDAR grids differ","Complete aligned bounded terrain required","EA source does not match exact native grid","Incomplete terrain; no synthetic terrain fallback","Conflicting shared feature revision","Native reference metadata not recognised","Native reference generation failed","Full native voxel readback differs","Native heightmap differs","Native archive roundtrip differs"}
             reason=str(exc)
