@@ -98,7 +98,7 @@ def resolve(source,areas,ngd,cells,paths):
             z,x=cells(g,False);use=paths[z,x];z,x=z[use],x[use];bad[z,x]|=(reviewed[z,x]!=0)&(reviewed[z,x]!=code);reviewed[z,x]=code
             row.update(status="scoped_candidate",cells=int(len(x)),appearance=p["appearance"],source_url=p["source_url"])
         reviewed[bad]=0;labels[reviewed!=0]=reviewed[reviewed!=0];labels[bad]=0
-    report.update(assigned_cells=int(np.count_nonzero(labels)),unresolved_cells=int((paths&(labels==0)).sum()),conflict_cells=int((bad|conflict).sum()),assigned_by_material={LABELS[int(k)]:int(n) for k,n in zip(*np.unique(labels[labels!=0],return_counts=True))},independent_material_accuracy_verified=False)
+
     # Optional registered intensity raster: evidence coverage only; no model
     # checkpoint or radiometric calibration is assumed.
     intensity=root/"ground-intensity.tif";report["intensity"]={"status":"not_registered"}
@@ -109,4 +109,18 @@ def resolve(source,areas,ngd,cells,paths):
                 config=json.loads((source/"config.json").read_text());from rasterio.transform import from_bounds
                 if ds.transform==from_bounds(*config["bounds_bng"],paths.shape[1],paths.shape[0]):
                     observed=~np.ma.getmaskarray(ds.read(1,masked=True));report["intensity"]={"status":"aligned_context_only","path_cells":int((paths&observed).sum()),"sha256":sha(intensity)}
+    lidar_receipt=root/'intensity-receipt.json';survey=root/'ground-intensity-survey.tif'
+    if lidar_receipt.exists():report['intensity']['acquisition']=json.loads(lidar_receipt.read_text())
+    if intensity.exists() and lidar_receipt.exists() and survey.exists() and report['intensity']['status']=='aligned_context_only':
+        from voxel_mapper.lidar_material import infer,SCHEMA
+        r=json.loads(lidar_receipt.read_text())
+        if r.get('schema')!=SCHEMA or r.get('status')!='available' or r.get('bounds')!=config['bounds_bng'] or r.get('sha256')!=sha(intensity) or r.get('survey_sha256')!=sha(survey):raise ValueError('LiDAR material evidence checksum or identity differs')
+        with rasterio.open(intensity) as ds, rasterio.open(survey) as ss:
+            if ss.crs!=ds.crs or ss.shape!=ds.shape or ss.transform!=ds.transform:raise ValueError('LiDAR material survey grid differs')
+            values=ds.read(1,masked=True).astype(np.float32).filled(np.nan);ids=ss.read(1)
+        if np.any(ids>len(r['tiles'])):raise ValueError('Unknown LiDAR survey index')
+        inferred,calibration=infer(values,ids,reviewed,paths,labels,bad|conflict)
+        labels[inferred!=0]=inferred[inferred!=0]
+        report['intensity'].update(status='calibrated_inference' if inferred.any() else 'aligned_uncalibrated',assigned_cells=int(np.count_nonzero(inferred)),calibration=calibration)
+    report.update(assigned_cells=int(np.count_nonzero(labels)),unresolved_cells=int((paths&(labels==0)).sum()),conflict_cells=int((bad|conflict).sum()),assigned_by_material={LABELS[int(k)]:int(n) for k,n in zip(*np.unique(labels[labels!=0],return_counts=True))},independent_material_accuracy_verified=False)
     return labels,report
