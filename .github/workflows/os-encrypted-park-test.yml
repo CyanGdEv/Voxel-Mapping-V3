@@ -1,4 +1,4 @@
-name: Encrypted OS channel and bridge approach corrections
+name: Encrypted OS 2D construction guides
 on:
   push:
     branches: ['codex/evidence-aware-environment-detail']
@@ -48,6 +48,7 @@ jobs:
         run: |
           python -m unittest discover -s tests -p test_park_structures.py -v
           python -m unittest discover -s tests -p test_tiger_channel.py -v
+          python -m unittest discover -s tests -p test_construction_guides.py -v
       - name: Acquire OS data and export encrypted world bundle
         env:
           OS_DATA_HUB_API_KEY: ${{ secrets.OS_DATA_HUB_API_KEY }}

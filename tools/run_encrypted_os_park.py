@@ -50,6 +50,9 @@ def main():
         buffer=io.BytesIO()
         with zipfile.ZipFile(buffer,"w",zipfile.ZIP_DEFLATED) as z:
             z.write(world,world.name);z.write(receipt,"private-export-report.json")
+            for name in ("construction-guides.npz","construction-guides.json"):
+                path=root/"output"/name
+                if path.exists():z.write(path,name)
         a.encrypted.parent.mkdir(parents=True,exist_ok=True)
         with a.encrypted.open("xb") as f:f.write(encrypt(buffer.getvalue(),password))
     print("Full native verification and OS path coverage audit passed. Authenticated encrypted bundle created; temporary source and plaintext output removed.",flush=True)

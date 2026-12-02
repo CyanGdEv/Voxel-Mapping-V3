@@ -24,6 +24,8 @@ for name in ('brick_block','brick_slab','oak_planks','light_gray_concrete','glas
     if name not in NAMES:NAMES.append(name)
 for name in ('sandstone','white_concrete'):
     if name not in NAMES:NAMES.append(name)
+for name in ('blue_wool','cyan_wool','light_blue_wool','purple_wool','magenta_wool','yellow_wool'):
+    if name not in NAMES:NAMES.append(name)
 ID={n:i for i,n in enumerate(NAMES)}
 
 
@@ -190,8 +192,21 @@ def prepare(source,output):
     arrays={'ground_y':ground,'ground_material':material,'surface_classes':classes,'roof_y':roof,'roof_half':half,'wall_top':wall,'seam_low':seam,'boundary_top':boundary,'step_slabs':step_slabs,'canopy_y':canopy,'trunk_top':trunks,'lowcover':cover}
     arrays.update(structural_layers)
     arrays['tiger_water_reclassified']=tiger_water_reclassified
+    guide_report=None
+    if config.get('building_mode')=='markings_2d':
+        from voxel_mapper.construction_guides import build as build_guides
+        ride_features=list(lines)
+        if (source/'ride-guide.geojson').exists():ride_features+=json.loads((source/'ride-guide.geojson').read_text())['features']
+        guides,guide_report=build_guides(buildings,roof,half,ground,ride_features,cells,ID,paths|water|(structural_layers['bridge_y']!=-32768)|(boundary!=-32768))
+        arrays.update(guides)
+        for row in building_rows:
+            if row['status']=='complete_inferred_envelope':row['status']='roof_height_guide_only'
+        # Remove all shell geometry after preserving the roof profile.
+        for key in ('roof_y','wall_top','seam_low'):arrays[key][:]=-32768
+        arrays['roof_half'][:]=False
+        arrays['lowcover'][guides['guide_block']!=0]=0
     style_report=None
-    if config.get('building_material_styles',True):
+    if config.get('building_material_styles',True) and guide_report is None:
         from voxel_mapper.building_styles import build_styles
         styles,style_report=build_styles(areas,building_rows,arrays,cells,ID)
         arrays.update(styles)
@@ -214,6 +229,12 @@ def prepare(source,output):
         forest_report=integrate(arrays,terrain,surface,vertical_offset=offset,block_ids=ID,max_trees=forest_settings.get('max_trees'),seed=forest_settings.get('seed',7310),protected_mask=protected,observed_bottom=vertical_guide,renderer=forest_settings.get("renderer","hybrid"))
     output.mkdir(parents=True,exist_ok=True);np.savez_compressed(output/'park.npz',**arrays)
     metadata={'park':config['park'],'shape':[h,w],'crs':str(crs),'grid_transform':list(tf)[:6],'bounds_bng':config['bounds_bng'],'vertical_offset_m':offset,'native_palette':NAMES,'ground_base_y':int(ground.min())-12,'spawn_xyz':spawn,'payload_sha256':sha(output/'park.npz'),'source_hashes':{str(p):sha(p) for p in [source/'ea-dtm.tif',source/'ea-dsm.tif',*paths_by_role.values()]},'building_features':building_rows,'area_features':rows,'counts':{'terrain_cells':h*w,'path_and_paving_cells':int(paths.sum()),'water_cells':int(water.sum()),'roof_cells':int((roof!=-32768).sum()),'wall_columns':int((wall!=-32768).sum()),'boundary_columns':int((boundary!=-32768).sum()),'canopy_columns':int((arrays['canopy_y']!=-32768).sum()),'procedural_trunks':int((arrays['trunk_top']!=-32768).sum()),'step_slab_cells':int(step_slabs.sum())},'model_inference':False,'geometry_inference':True,'limitations':['Reuses deterministic surveyed reconstruction rules and user palettes, not a newly trained model.','Roof/wall skins and OS class materials are inferred; OS polygons remain authoritative.','EA composite DSM/DTM have differing historical observation dates; recent attractions may be absent.','DSM vegetation shells and procedural trunks are not measured individual-tree reconstructions or raw point-cloud meshes.','OS generic obstructing boundaries are pattern height proxies, not verified fences.','Ponds retain DTM surface and no new depth; no engineered bridge decks or ride geometry fabricated.','Solid support beneath terrain is artificial backing, not measured geology.','Step slabs improve one-metre path rises; steeper jumps are not certified walkable.'],'minecraft_client_tested':False}
+    if guide_report is not None:
+        metadata['construction_guides']=guide_report
+        metadata['building_mode']='markings_2d'
+        metadata['ride_guide_source']=json.loads((source/'ride-guide-receipt.json').read_text()) if (source/'ride-guide-receipt.json').exists() else {'status':'not_acquired'}
+        metadata['limitations']=[v for v in metadata['limitations'] if 'Roof/wall skins' not in v]
+        metadata['limitations']+=guide_report['limitations']
     metadata['structures']=structural_report
     metadata['trees_enabled']=bool(forest_settings.get('enabled',True))
     metadata['water_features']=water_rows
@@ -252,6 +273,9 @@ def chunk_volume(a,cx,cz,base):
     top=(maximum//16+1)*16;start=(base//16)*16;y=np.arange(start,top)[None,:,None];v=np.zeros((16,top-start,16),np.uint16)
     v[(y>=base)&(y<=g[:,None,:])]=ID['stone']
     x,z=np.indices((16,16));v[x,g-start,z]=a['ground_material'][sl].T
+    if 'guide_block' in a:
+        marks=a['guide_block'][sl].T;use=marks!=0
+        v[x[use],g[use]-start,z[use]]=marks[use]
     v[(y>g[:,None,:])&(y<wall[:,None,:])]=ID['gray_wool']
     if 'fence_top' in a:
         for key in ('unknown_boundary_top','retaining_top','rock_top'):

@@ -91,7 +91,14 @@ def path_audit(packed,source):
     for code in (3,4):
         mask=a["surface_classes"]==code
         if not np.isin(a["ground_material"][mask],[ID[name] for name,_ in RECIPES[code]]).all():raise ValueError("OS path material overwritten")
-    if meta.get("strict_public_inspection") or "wall_columns" not in meta["counts"] or meta["counts"]["wall_columns"]<=0:
+    marking_mode=meta.get("building_mode")=="markings_2d"
+    if marking_mode:
+        guide=meta.get("construction_guides",{})
+        if meta["counts"]["wall_columns"] or meta["counts"]["roof_cells"] or guide.get("building_footprint_columns",0)<=0 or guide.get("visible_guide_columns",0)<=0:
+            raise ValueError("Invalid 2D building guide export")
+        if np.any(a["guide_block"][actual]) or np.any(a["guide_block"][a["surface_classes"]==5]):
+            raise ValueError("Construction guide overwrites paving or water")
+    if meta.get("strict_public_inspection") or "wall_columns" not in meta["counts"] or (not marking_mode and meta["counts"]["wall_columns"]<=0):
         raise ValueError("Unexpected diagnostic-only geometry")
     return {"expected_os_paving_cells":int(expected.sum()),"actual_paving_cells":int(actual.sum()),"missing_os_paving_cells":0,"extra_paving_cells":0,"evidence_reclassified_water_cells":int(corrected.sum()),
             "wall_columns":meta["counts"]["wall_columns"],"roof_cells":meta["counts"]["roof_cells"],"forest_generation":meta.get("forest_generation"),
@@ -99,7 +106,7 @@ def path_audit(packed,source):
 
 def run(park,source,output,fetch_os=False):
     if output.exists():raise ValueError("Fresh output required")
-    config={**PARKS[park],"geometry_source":"OS","building_material_styles":True,"forest_generation":{"enabled":False,"seed":7310,"renderer":"hybrid"}}
+    config={**PARKS[park],"geometry_source":"OS","building_material_styles":False,"building_mode":"markings_2d","forest_generation":{"enabled":False,"seed":7310,"renderer":"hybrid"}}
     bounds=config["bounds_bng"];source.mkdir(parents=True,exist_ok=True)
     if fetch_os:acquire_os(source/"os",bounds)
     inventory=verify_os(source/"os",bounds)
@@ -119,6 +126,8 @@ def run(park,source,output,fetch_os=False):
     if park=="chessington":
         from tools.acquire_tiger_water import acquire
         acquire(source)
+    from tools.acquire_ride_guides import acquire as acquire_ride_guides
+    acquire_ride_guides(source,bounds)
     (source/"config.json").write_text(json.dumps(config,indent=2))
     output.mkdir(parents=True);output.chmod(0o700)
     packed=output/"packed";metadata=prepare(source,packed)
@@ -131,7 +140,16 @@ def run(park,source,output,fetch_os=False):
     result=export(packed,output/(park+"-os.mcworld"),output/"native",ref)
     report={"os_inventory":inventory,"paving_audit":audit,"archive_roundtrip_passed":result["archive_roundtrip_passed"],
             "chunks":result["chunks"],"output_sha256":result["output_sha256"],"limitations":result["limitations"]}
+    report["construction_guides"]=metadata["construction_guides"]
+    report["ride_guide_source"]=metadata["ride_guide_source"]
     report["structures"]=metadata["structures"]
+    # Store the independent 2D layers in a compact private companion payload.
+    # Exact local heights and overlaps are available even where the in-world
+    # markings cannot be painted without hiding existing water or paving.
+    with np.load(packed/"park.npz",allow_pickle=False) as a:
+        np.savez_compressed(output/"construction-guides.npz",building=a["guide_building_block"],roof_height_half_m=a["guide_roof_height_half_m"],ride=a["guide_ride_mask"],visible=a["guide_block"])
+    guide_meta={"shape":metadata["shape"],"grid_transform":metadata["grid_transform"],"crs":metadata["crs"],"palette":metadata["native_palette"],"legend":metadata["construction_guides"]["legend"],"payload_sha256":sha(output/"construction-guides.npz")}
+    (output/"construction-guides.json").write_text(json.dumps(guide_meta,indent=2))
     report["trees_enabled"]=metadata["trees_enabled"]
     report["water_features"]=metadata["water_features"]
     report["tiger_water_reclassified_cells"]=metadata["tiger_water_reclassified_cells"]
