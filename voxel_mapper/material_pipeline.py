@@ -10,7 +10,7 @@ from voxel_mapper.public_evidence import sha
 from voxel_mapper.polygon_materials import OSM_MATERIALS,match_polygon_material_sources
 from voxel_mapper.surface_palettes import BY_NAME,OSM_CODES,PALETTES,LABELS
 GUIDES={
- "alton-towers":("alton-towers-resort",["the-gardens","towers-street","mutiny-bay","wicker-man-shop","forbidden-valley","cbeebies-land","haunted-hollow"]),
+ "alton-towers":("alton-towers-resort",["the-gardens","towers-street","mutiny-bay","wicker-man-shop","forbidden-valley","cbeebies-land","haunted-hollow","lakeside-walk","the-towers","the-towers-area","alton-towers-resort-car-parks","alton-towers-hotel","splash-landings-hotel","enchanted-village","extraordinary-golf"]),
  "chessington":("chessington-world-of-adventures-resort",["adventure-point","land-of-the-dragons","shipwreck-coast"])}
 CONTRACTORS={
  "alton-towers":[("Forbidden Valley","https://www.externalworksindex.co.uk/entry/133589/Addagrip-Terraco/Porous-resin-bound-walkway-Alton-Towers/")],
@@ -50,7 +50,9 @@ def collect(source,park,get=None):
                 for b in r.iter_content(65536):
                     data.extend(b)
                     if len(data)>3_000_000:raise ValueError("page_budget")
-                row.update(status="retrieved",terms=extract_terms(data.decode(r.encoding or "utf-8",errors="replace")),sha256=hashlib.sha256(data).hexdigest(),retrieved_date=datetime.date.today().isoformat(),final_url=r.url)
+                from voxel_mapper.extra_material_sources import route_observations
+                html=data.decode(r.encoding or "utf-8",errors="replace")
+                row.update(status="retrieved",route_observations=route_observations(html),terms=extract_terms(html),sha256=hashlib.sha256(data).hexdigest(),retrieved_date=datetime.date.today().isoformat(),final_url=r.url)
         except Exception as exc:row["reason"]=type(exc).__name__
         return row
     with ThreadPoolExecutor(max_workers=4) as pool:rows=list(pool.map(fetch,jobs))
@@ -69,7 +71,7 @@ def resolve(source,areas,ngd,cells,paths,*,layers=None):
             p=f["properties"];g=shape(f["geometry"]);mat=OSM_MATERIALS.get(p.get("surface"))
             if not g.is_valid or g.is_empty:continue
             bridge=p.get("bridge") not in (None,"no");tunnel=p.get("tunnel") not in (None,"no")
-            if mat:evidence.append({"id":f["id"],"source_kind":"OSM_explicit_surface_tag","geometry":g,"material":mat,"lineage_family":"OSM_lineage_unresolved","bridge":bridge,"tunnel":tunnel})
+            if mat:evidence.append({"id":f["id"],"source_kind":"OSM_explicit_surface_tag","geometry":g,"material":mat,"render_code":OSM_CODES.get(p.get("surface")),"lineage_family":"OSM_lineage_unresolved","bridge":bridge,"tunnel":tunnel})
             code=OSM_CODES.get(p.get("surface"))
             if not code or not p.get("explicit_area") or bridge or tunnel or g.geom_type not in ("Polygon","MultiPolygon"):continue
             z,x=cells(g,False);use=paths[z,x];z,x=z[use],x[use]
@@ -81,6 +83,17 @@ def resolve(source,areas,ngd,cells,paths,*,layers=None):
         p=f["properties"];g=shape(f["geometry"])
         if g.is_valid and not g.is_empty:evidence.append({"id":f["id"],"source_kind":"OS_NGD_surface_constraint","geometry":g,"material":None,"lineage_family":"ordnance-survey","surface_constraint":p.get("surfacetype"),"bridge":bool(p.get("startgradeseparation") or p.get("endgradeseparation"))})
     path_areas=[f for f in areas if f.get("geometry") and ("Path" in str(f["properties"].get("DescriptiveGroup")) or "Road Or Track" in str(f["properties"].get("DescriptiveGroup")) or (str(f["properties"].get("DescriptiveGroup")) in ("General Surface","Roadside") and f["properties"].get("Make")=="Manmade"))]
+    overture=root/"overture-surfaces.geojson";orcp=root/"overture-receipt.json"
+    report["additional_sources"]={}
+    for name in ("geograph-report.json","overture-receipt.json","published-intensity-catalogue.json"):
+        if (root/name).exists():report["additional_sources"][name]=json.loads((root/name).read_text())
+    if overture.exists() and orcp.exists():
+        from voxel_mapper.extra_material_sources import OVERTURE_CODES
+        r=json.loads(orcp.read_text())
+        if r.get("status")!="available" or r.get("sha256")!=sha(overture):raise ValueError("Overture material source checksum mismatch")
+        for f in json.loads(overture.read_text())["features"]:
+            p=f["properties"];g=shape(f["geometry"]);value=p["surface"]
+            if g.is_valid and not g.is_empty:evidence.append({"id":f["id"],"geometry":g,"source_kind":"Overture_surface_rule","lineage_family":"OSM_or_Overture_unresolved","material":value if value in ("gravel","metal") else None,"render_code":OVERTURE_CODES.get(value),"surface_constraint":value,"bridge":p.get("grade_uncertain",True)})
     matches=match_polygon_material_sources(path_areas,evidence) if evidence else []
     report["mapped_polygon_statuses"]=dict(Counter(m["status"] for m in matches))
     report["mapped_candidates"]=dict(Counter(m["material_candidate"] for m in matches if m["material_candidate"]))
@@ -101,6 +114,15 @@ def resolve(source,areas,ngd,cells,paths,*,layers=None):
         reviewed[bad]=0;labels[reviewed!=0]=reviewed[reviewed!=0];labels[bad]=0
         provenance[reviewed!=0]=2;provenance[bad]=0
 
+    config_path=source/"config.json"
+    settings=json.loads(config_path.read_text()) if config_path.exists() else {}
+    if settings.get("extra_material_sources",False):
+        from voxel_mapper.extra_material_sources import line_seeds
+        seeds,line_conflict=line_seeds(source,evidence,path_areas,cells,paths,labels,bad|conflict)
+        conflict|=line_conflict
+        labels[seeds!=0]=seeds[seeds!=0];provenance[seeds!=0]=1
+        report["mapped_line_seed_cells"]=int(np.count_nonzero(seeds))
+        report["mapped_line_conflicts"]=int(line_conflict.sum())
     # Optional registered intensity raster: evidence coverage only; no model
     # checkpoint or radiometric calibration is assumed.
     intensity=root/"ground-intensity.tif";report["intensity"]={"status":"not_registered"}
