@@ -1,4 +1,4 @@
-name: Phase 44 profiled Alton Towers export
+name: Phase 51 Alton Towers material coverage export
 on:
   push:
     branches: ['codex/evidence-aware-environment-detail']
@@ -67,7 +67,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install '.[gis,bedrock,structure-train]' 'cryptography>=44,<48'
+      - run: python -m pip install '.[gis,bedrock,structure-train]' 'cryptography>=44,<48' 'overturemaps==2.1.1'
       - name: Verify export and encryption
         run: |
           python -m unittest discover -s tests -p test_public_park_native.py -v
@@ -97,6 +97,11 @@ jobs:
           python -m unittest discover -s tests -p test_optimisation_cache.py -v
           python -m unittest discover -s tests -p test_public_elevation_cache.py -v
           python -m unittest discover -s tests -p test_prior_export.py -v
+          python -m unittest discover -s tests -p test_lidar_material.py -v
+          python -m unittest discover -s tests -p test_material_fusion.py -v
+          python -m unittest discover -s tests -p test_material_completion.py -v
+          python -m unittest discover -s tests -p test_extra_material_sources.py -v
+          python -m unittest discover -s tests -p test_lidar_survey_expansion.py -v
       - name: Set weekly public EA cache key
         id: ea-week
         run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
@@ -106,6 +111,12 @@ jobs:
         with:
           path: ${{ runner.temp }}/voxel-public-ea
           key: ea-public-v1-${{ matrix.park }}-${{ steps.ea-week.outputs.week }}-${{ hashFiles('voxel_mapper/public_elevation_cache.py', 'tools/build_public_park.py') }}
+      - name: Restore public EA ground intensity only
+        uses: actions/cache/restore@v4
+        id: lidar-cache
+        with:
+          path: ${{ runner.temp }}/voxel-public-intensity
+          key: ea-ground-intensity-v1-${{ matrix.park }}-${{ steps.ea-week.outputs.week }}-${{ hashFiles('voxel_mapper/lidar_material.py') }}
       - name: Acquire OS data and export encrypted world bundle
         env:
           OS_DATA_HUB_API_KEY: ${{ secrets.OS_DATA_HUB_API_KEY }}
@@ -113,13 +124,19 @@ jobs:
           PARK: ${{ matrix.park }}
           VOXEL_OS_WORKERS: ${{ inputs.os_workers || '2' }}
           VOXEL_CHUNK_WORKERS: '4'
-        run: python -m tools.run_encrypted_os_park --park "$PARK" --encrypted "encrypted/$PARK.zip.enc" --public-elevation-cache "$RUNNER_TEMP/voxel-public-ea"
+        run: python -m tools.run_encrypted_os_park --park "$PARK" --encrypted "encrypted/$PARK.zip.enc" --public-elevation-cache "$RUNNER_TEMP/voxel-public-ea" --lidar-materials --public-lidar-cache "$RUNNER_TEMP/voxel-public-intensity" --extra-material-sources --expanded-lidar --material-completion
       - name: Save public EA elevation only
         if: success() && steps.ea-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/voxel-public-ea
           key: ${{ steps.ea-cache.outputs.cache-primary-key }}
+      - name: Save public EA ground intensity only
+        if: success() && steps.lidar-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/voxel-public-intensity
+          key: ${{ steps.lidar-cache.outputs.cache-primary-key }}
       - uses: actions/upload-artifact@v4
         with:
           name: encrypted-os-${{ matrix.park }}

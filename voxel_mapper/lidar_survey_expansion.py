@@ -50,7 +50,7 @@ def read_published(archive,row,bounds):
         entries=[e for e in z.infolist() if e.filename.lower().endswith(".tif")]
         if len(entries)!=1 or entries[0].file_size>150_000_000:raise ValueError("One bounded intensity GeoTIFF required")
         entry=entries[0];name=Path(entry.filename).name
-        match=re.fullmatch(r"(?:INTENSITY|INT|ISM)_"+re.escape(row["tile"])+r"_(P_\d+)_(\d{8})_(\d{8})\.tif",name,re.I)
+        match=re.fullmatch(r"(?:INTENSITY(?:_LZ)?|INT|ISM)_"+re.escape(row["tile"])+r"_(P_\d+)_(\d{8})_(\d{8})\.tif",name,re.I)
         if not match or not match[2].startswith(row["year"]):raise ValueError("Unrecognised published intensity filename: "+name[:100])
         start,end=[datetime.datetime.strptime(v,"%Y%m%d").date() for v in match.groups()[1:]]
         if end<start:raise ValueError("Reversed survey dates")

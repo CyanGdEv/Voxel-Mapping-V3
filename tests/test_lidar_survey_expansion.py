@@ -18,6 +18,6 @@ class ExpandedTests(unittest.TestCase):
             with MemoryFile() as m:
                 with m.open(driver="GTiff",width=3,height=3,count=1,dtype="uint8",crs="EPSG:27700",transform=from_origin(0,3,1,1),nodata=255) as ds:ds.write(np.array([[1,2,3],[4,255,6],[7,8,9]],np.uint8),1)
                 data=m.read()
-            with zipfile.ZipFile(path,"w") as z:z.writestr("INTENSITY_SK0540_P_123_20220101_20220102.tif",data)
+            with zipfile.ZipFile(path,"w") as z:z.writestr("Intensity_LZ_SK0540_P_123_20220101_20220102.tif",data)
             a,r=read_published(path,{"tile":"SK0540","year":"2022"},[1,0,4,2])
             self.assertEqual(a.shape,(2,3));self.assertTrue(np.isnan(a[0,0]));self.assertEqual(a[0,1],6);self.assertTrue(np.isnan(a[:,2]).all());self.assertEqual(r["cells"],3)

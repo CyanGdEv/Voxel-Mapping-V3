@@ -101,7 +101,11 @@ def acquire_overture(source,bounds):
         if cli is None:raise ValueError("Optional Overture CLI not installed")
         with tempfile.TemporaryDirectory() as t:
             tmp=Path(t);bbox,project=projected_groups(tmp,bounds);raw=tmp/"segments.geojson"
-            subprocess.run([cli,"download","--bbox="+",".join(map(str,bbox)),"-f","geojson","--type=segment","-o",str(raw)],check=True,timeout=180,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+            result=subprocess.run([cli,"download","--bbox="+",".join(map(str,bbox)),"-f","geojson","--type=segment","-o",str(raw)],check=False,timeout=180,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
+            if result.returncode:
+                message=result.stderr.decode("utf-8",errors="replace").lower()
+                report["failure_category"]=next((name for name,words in (("network",("timeout","connection","ssl","dns")),("access",("403","access denied","forbidden")),("schema",("arrow","schema","parquet")),("cli",("no such option","invalid value","usage:"))) if any(w in message for w in words)),"unclassified")
+                raise ValueError("Overture download failed")
             if raw.stat().st_size>50_000_000:raise ValueError("Overture byte budget")
             rows=overture_features(json.loads(raw.read_text()),project,bounds)
             path=root/"overture-surfaces.geojson";path.write_text(json.dumps({"type":"FeatureCollection","features":rows}))
