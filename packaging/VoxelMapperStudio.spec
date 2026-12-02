@@ -10,6 +10,8 @@ if not (assets / 'index.html').is_file():
 datas = collect_data_files('voxel_mapper.studio', includes=['web/**/*', 'web/*'])
 datas += collect_data_files('voxel_mapper_bedrock_storage', includes=['*.txt'])
 datas += copy_metadata('keyring')
+if (root / 'build/release-licenses').is_dir():
+    datas += [(str(root / 'build/release-licenses'), 'licenses')]
 binaries = collect_dynamic_libs('voxel_mapper_bedrock_storage')
 hiddenimports = [
     'voxel_mapper.studio.jobs', 'voxel_mapper.studio.frozen_check',

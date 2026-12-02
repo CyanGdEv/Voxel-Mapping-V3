@@ -4,6 +4,7 @@ import json
 import sqlite3
 import time
 import uuid
+from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 import requests
@@ -23,12 +24,20 @@ class Acquisition:
         self.root.mkdir(parents=True, exist_ok=True)
         self.settings = {**DEFAULTS, **(settings or {})}
         self.db = self.root / "usage.sqlite"
-        with sqlite3.connect(self.db) as db:
+        with self.connection() as db:
             db.execute("CREATE TABLE IF NOT EXISTS requests(provider TEXT, job TEXT, stamp TEXT)")
+
+    @contextmanager
+    def connection(self):
+        # sqlite3's context manager commits/rolls back but does not close the
+        # connection. Explicit closing is necessary for Windows file ownership.
+        with closing(sqlite3.connect(self.db, timeout=30)) as db:
+            with db:
+                yield db
 
     def reserve(self, provider, job):
         now = datetime.now(timezone.utc).isoformat()
-        with sqlite3.connect(self.db, timeout=30) as db:
+        with self.connection() as db:
             db.execute("BEGIN IMMEDIATE")
             for column, value, limit in (("job", job, self.settings["generation"]),
                                           ("substr(stamp,1,10)", now[:10], self.settings["daily"]),
@@ -41,7 +50,7 @@ class Acquisition:
             self.on_attempt(self.usage(job))
 
     def usage(self, job=None):
-        with sqlite3.connect(self.db) as db:
+        with self.connection() as db:
             query = "SELECT provider,count(*) FROM requests"
             params = ()
             if job:
