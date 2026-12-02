@@ -118,7 +118,7 @@ class Bridge(QObject):
         for path in sorted(self.output.glob("*/job.json"), key=lambda p:p.stat().st_mtime, reverse=True)[:50]:
             try:
                 item = json.loads(path.read_text())
-                if item["status"] == "running" and (not self.job_dir or path.parent != self.job_dir):
+                if item["status"] == "running" and (not self.job_dir or path.parent != self.job_dir or not self.process or not self.process.is_alive()):
                     item["status"] = "interrupted"
                 item["path"] = str(path.parent)
                 jobs.append(item)
@@ -129,6 +129,7 @@ class Bridge(QObject):
     def drain(self):
         if not self.process:
             return
+        drained_empty = False
         for _ in range(8):
             try:
                 event = self.events.get_nowait()
@@ -136,8 +137,9 @@ class Bridge(QObject):
                     self.terminal = True
                 self.event.emit(json.dumps(event))
             except queue.Empty:
+                drained_empty = True
                 break
-        if not self.process.is_alive() and not self.terminal:
+        if drained_empty and not self.process.is_alive() and not self.terminal:
             # Queue feeder can lag process exit; a dead worker with no terminal event
             # is reported after the event queue has drained on a subsequent tick.
             if getattr(self, "exit_seen", None) == self.process.pid:

@@ -74,13 +74,16 @@ def main():
             elif state['stage']=='generate' and info.get('status') in ('COMPLETE','ERROR','CANCELLED'):
                 result.update(info)
                 if info['status']!='COMPLETE':finish('Generation failed: '+str(info));return
-                reports=list((args.artifacts/'app-data/worlds').glob('*/quality-report.json'))
+                reports=sorted((args.artifacts/'app-data/worlds').glob('*/quality-report.json'),key=lambda path:path.stat().st_mtime,reverse=True)
                 report=json.loads(reports[0].read_text()) if reports else {}
                 result['actual_voxel_records']=report.get('voxel_records',0)
                 if not report.get('voxel_records') or int(info['records'].replace(',',''))!=report['voxel_records']:
                     finish('Displayed counter differs from actual artifact');return
                 if info['canvas']!=1:
                     finish('WebGL preview unavailable');return
+                state['stage']='visualize'
+                state['finish_at']=time.monotonic()+5
+            elif state['stage']=='visualize' and time.monotonic()>state['finish_at']:
                 finish()
         window.page.runJavaScript(script,observed)
     timer=QTimer();timer.timeout.connect(poll);timer.start(300)

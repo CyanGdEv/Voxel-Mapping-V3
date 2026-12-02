@@ -65,7 +65,7 @@ def worker(root, job_dir, request, events, cancel, pause, settings, fixture=None
         validate_request(request)
         checkpoint()
         emit("stage", stage="Acquiring source geometry")
-        acquisition = Acquisition(root / "cache", settings)
+        acquisition = Acquisition(root / "cache", settings, lambda usage: emit("usage", providers=usage, cached=False))
         if fixture:
             collection = json.loads(Path(fixture).read_text())
             skipped, cached = [], True

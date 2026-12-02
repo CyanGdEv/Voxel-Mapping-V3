@@ -17,7 +17,8 @@ class BudgetExceeded(ValueError):
     pass
 
 class Acquisition:
-    def __init__(self, root, settings=None):
+    def __init__(self, root, settings=None, on_attempt=None):
+        self.on_attempt = on_attempt
         self.root = Path(root)
         self.root.mkdir(parents=True, exist_ok=True)
         self.settings = {**DEFAULTS, **(settings or {})}
@@ -36,6 +37,8 @@ class Acquisition:
                 if count >= limit:
                     raise BudgetExceeded("Local request budget reached. Change the budget explicitly to continue.")
             db.execute("INSERT INTO requests VALUES (?,?,?)", (provider, job, now))
+        if self.on_attempt:
+            self.on_attempt(self.usage(job))
 
     def usage(self, job=None):
         with sqlite3.connect(self.db) as db:

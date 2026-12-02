@@ -1,5 +1,5 @@
 """Edition-independent export boundary. Never report unvalidated native exports."""
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
