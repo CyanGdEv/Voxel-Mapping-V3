@@ -1,6 +1,6 @@
 """Acquire bounded OSM ride lines in the exact park BNG frame."""
 import json,xml.etree.ElementTree as ET
-from shapely.geometry import LineString,mapping,box
+from shapely.geometry import LineString,Polygon,mapping,box
 from voxel_mapper.public_evidence import sha
 from voxel_mapper.construction_guides import ride_kind
 
@@ -21,16 +21,25 @@ def acquire(source,bounds):
         root=ET.fromstring(raw)
         if root.tag!="osm" or root.find("error") is not None:raise ValueError("Incomplete OSM response")
         nodes={n.attrib["id"]:(float(n.attrib["lon"]),float(n.attrib["lat"])) for n in root.findall("node")}
-        transform=backward.transformers[0].transform;features=[];missing=0
+        transform=backward.transformers[0].transform;features=[];materials=[];missing=0
         for way in root.findall("way"):
             tags={t.attrib["k"]:t.attrib["v"] for t in way.findall("tag")}
             p={"TOID":"osm:way:"+way.attrib["id"],"source":"OpenStreetMap","source_tags":tags}
-            if not ride_kind(p):continue
+            is_ride=ride_kind(p);is_surface='highway' in tags and 'surface' in tags
+            if not is_ride and not is_surface:continue
             refs=[n.attrib["ref"] for n in way.findall("nd")]
             if len(refs)<2 or any(n not in nodes for n in refs):missing+=1;continue
-            line=LineString([transform(*nodes[n]) for n in refs]).intersection(box(*bounds))
+            coords=[transform(*nodes[n]) for n in refs]
+            line=LineString(coords).intersection(box(*bounds))
+            if is_surface:
+                area=tags.get('area')=='yes' and len(refs)>=4 and refs[0]==refs[-1]
+                geom=(Polygon(coords).intersection(box(*bounds)) if area else line)
+                if geom.is_valid and not geom.is_empty and geom.geom_type in ('Polygon','MultiPolygon','LineString','MultiLineString'):
+                    materials.append({'type':'Feature','id':'way/'+way.attrib['id'],'geometry':mapping(geom),'properties':{**tags,'explicit_area':area}})
+            if not is_ride:continue
             if line.is_empty or line.geom_type not in ("LineString","MultiLineString") or not line.is_valid:continue
             features.append({"type":"Feature","geometry":mapping(line),"properties":p})
+        mr=source/"materials";mr.mkdir(exist_ok=True);mp=mr/"osm-surfaces.geojson";mp.write_text(json.dumps({"type":"FeatureCollection","features":materials}));(mr/"osm-surfaces-receipt.json").write_text(json.dumps({"status":"available","sha256":sha(mp),"features":len(materials),"licence":"ODbL-1.0"}))
         path=source/"ride-guide.geojson";path.write_text(json.dumps({"type":"FeatureCollection","features":features}))
         receipt.update(status="available",features=len(features),missing_node_ways=missing,payload_sha256=sha(path),licence="ODbL-1.0",attribution="OpenStreetMap contributors; https://www.openstreetmap.org/copyright")
     except Exception as exc:receipt["reason"]=type(exc).__name__

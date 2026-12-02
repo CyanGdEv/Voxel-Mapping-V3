@@ -1,4 +1,4 @@
-name: Encrypted OS directional wall accuracy
+name: Encrypted OS multi-source material evidence
 on:
   push:
     branches: ['codex/evidence-aware-environment-detail']
@@ -52,6 +52,8 @@ jobs:
           python -m unittest discover -s tests -p test_construction_guides.py -v
           python -m unittest discover -s tests -p test_ngd_park.py -v
           python -m unittest discover -s tests -p test_wall_cross_sections.py -v
+          python -m unittest discover -s tests -p test_bathymetry.py -v
+          python -m unittest discover -s tests -p test_material_pipeline.py -v
       - name: Acquire OS data and export encrypted world bundle
         env:
           OS_DATA_HUB_API_KEY: ${{ secrets.OS_DATA_HUB_API_KEY }}

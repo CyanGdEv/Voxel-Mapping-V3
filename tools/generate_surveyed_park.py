@@ -9,9 +9,10 @@ from collections import Counter
 import numpy as np
 from voxel_mapper.public_evidence import sha
 from voxel_mapper.path_palette_recipes import RECIPES
+from voxel_mapper.surface_palettes import PALETTES,apply as apply_surface_palettes
 
 NAMES=['air','stone','grass_block','dirt','coarse_dirt','dirt_with_roots','water','gray_wool','white_wool','white_wool_slab','oak_leaves','oak_log','short_grass','fern','normal_stone_slab','stone_bricks','cracked_stone_bricks','mossy_stone_bricks','andesite','cobblestone']
-for recipe in RECIPES.values():
+for recipe in PALETTES.values():
     for name,weight in recipe:
         if name not in NAMES:NAMES.append(name)
 for bark in ('oak','birch','spruce','dark_oak'):
@@ -140,6 +141,9 @@ def prepare(source,output):
         total=0
         for name,weight in RECIPES[code]:
             use=(classes==code)&(rng>=total)&(rng<total+weight);material[use]=ID[name];total+=weight
+    from voxel_mapper.material_pipeline import resolve as resolve_materials
+    surface_labels,material_report=resolve_materials(source,areas,ngd_layers,cells,paths)
+    apply_surface_palettes(material,surface_labels,rng,ID)
     natural_ground=woods & ~paths & ~buildings & ~water
     material[natural_ground & (rng<18)]=ID['dirt_with_roots'];material[natural_ground & (rng>=18)&(rng<35)]=ID['coarse_dirt']
     # Complete opaque roof/wall envelopes from OS BHA and observed DSM. All
@@ -207,6 +211,7 @@ def prepare(source,output):
     # Spawn on a mapped path near the park centre, with clear headroom.
     z,x=np.where(paths&~buildings&~water&(wall==-32768)&(canopy==-32768));i=np.argmin((x-850)**2+(z-750)**2);sx,sz=int(x[i]),int(z[i]);spawn=[sx,int(ground[sz,sx])+3,sz]
     arrays={'ground_y':ground,'ground_material':material,'surface_classes':classes,'roof_y':roof,'roof_half':half,'wall_top':wall,'seam_low':seam,'boundary_top':boundary,'step_slabs':step_slabs,'canopy_y':canopy,'trunk_top':trunks,'lowcover':cover}
+    arrays['surface_material_labels']=surface_labels
     arrays.update(structural_layers)
     from voxel_mapper.bathymetry import load_beds
     bathy_bed,bathy_report=load_beds(source,tf,ground,water,offset,paths|buildings|(boundary!=-32768)|(structural_layers['bridge_y']!=-32768))
@@ -256,6 +261,7 @@ def prepare(source,output):
         metadata['limitations']+=guide_report['limitations']
     metadata['ngd']={'acquisition':ngd_report,'structural_candidates':ngd_counts,'added_path_cells':int(ngd_path.sum()),'added_water_cells':int(ngd_water.sum()),'land_and_network_policy':'Context only; no precise material or channel width inferred.'}
     metadata['structures']=structural_report
+    metadata['material_evidence']=material_report
     metadata['bathymetry']=bathy_report
     if bathy_report['accepted_cells']:
         metadata['ground_base_y']=max(-64,min(metadata['ground_base_y'],int(bathy_bed[bathy_bed!=-32768].min())-12))

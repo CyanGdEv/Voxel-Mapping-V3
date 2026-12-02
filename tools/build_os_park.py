@@ -108,9 +108,21 @@ def path_audit(packed,source):
     actual=np.isin(a["surface_classes"],[3,4])
     if not expected.any() or not np.array_equal(actual,expected):
         raise ValueError("OS paving polygon coverage mismatch")
+    labels=a.get("surface_material_labels",np.zeros_like(actual,dtype=np.uint8))
+    from voxel_mapper.surface_palettes import PALETTES,apply as apply_surface_palettes
+    from voxel_mapper.material_pipeline import resolve as resolve_materials
+    if "surface_material_labels" in a:
+        def material_cells(g,touched=False):
+            return np.where(rasterio.features.rasterize([(mapping(g),1)],out_shape=(h,w),transform=tf,dtype="uint8",all_touched=touched)>0)
+        replay,_=resolve_materials(source,rows,ngd_layers,material_cells,actual)
+        if not np.array_equal(labels,replay):raise ValueError("Material evidence replay mismatch")
+    if np.any((labels!=0)&~actual):raise ValueError("Material outside mapped paving")
     for code in (3,4):
-        mask=a["surface_classes"]==code
+        mask=(a["surface_classes"]==code)&(labels==0)
         if not np.isin(a["ground_material"][mask],[ID[name] for name,_ in RECIPES[code]]).all():raise ValueError("OS path material overwritten")
+    zz,xx=np.indices((h,w));rng=((xx.astype(np.int64)*73856093)^(zz.astype(np.int64)*19349663)^171)%100
+    rendered=np.zeros_like(a["ground_material"]);apply_surface_palettes(rendered,labels,rng,ID)
+    if np.any((labels!=0)&(a["ground_material"]!=rendered)):raise ValueError("Material evidence palette overwritten")
     marking_mode=meta.get("building_mode")=="markings_2d"
     if marking_mode:
         guide=meta.get("construction_guides",{})
@@ -156,6 +168,8 @@ def run(park,source,output,fetch_os=False):
     (bathy/'catalogue.json').write_text(json.dumps(discover(bounds),indent=2))
     from voxel_mapper.ngd_park import acquire as acquire_ngd
     acquire_ngd(source,bounds)
+    from voxel_mapper.material_pipeline import collect as collect_materials
+    collect_materials(source,park)
     from tools.acquire_ride_guides import acquire as acquire_ride_guides
     acquire_ride_guides(source,bounds)
     (source/"config.json").write_text(json.dumps(config,indent=2))
@@ -173,6 +187,7 @@ def run(park,source,output,fetch_os=False):
     report["construction_guides"]=metadata["construction_guides"]
     report["ride_guide_source"]=metadata["ride_guide_source"]
     report["structures"]=metadata["structures"]
+    report["material_evidence"]=metadata["material_evidence"]
     report["bathymetry"]=metadata["bathymetry"]
     report["ngd"]=metadata["ngd"]
     # Store the independent 2D layers in a compact private companion payload.

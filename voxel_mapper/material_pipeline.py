@@ -1,0 +1,112 @@
+"""Bounded document discovery and conservative spatial material fusion."""
+import datetime,hashlib,json,re
+from concurrent.futures import ThreadPoolExecutor
+from html.parser import HTMLParser
+from collections import Counter
+import numpy as np
+import requests
+from shapely.geometry import shape
+from voxel_mapper.public_evidence import sha
+from voxel_mapper.polygon_materials import OSM_MATERIALS,match_polygon_material_sources
+from voxel_mapper.surface_palettes import BY_NAME,OSM_CODES,PALETTES,LABELS
+GUIDES={
+ "alton-towers":("alton-towers-resort",["the-gardens","towers-street","mutiny-bay","wicker-man-shop","forbidden-valley","cbeebies-land","haunted-hollow"]),
+ "chessington":("chessington-world-of-adventures-resort",["adventure-point","land-of-the-dragons","shipwreck-coast"])}
+CONTRACTORS={
+ "alton-towers":[("Forbidden Valley","https://www.externalworksindex.co.uk/entry/133589/Addagrip-Terraco/Porous-resin-bound-walkway-Alton-Towers/")],
+ "chessington":[("Penguin Bay","https://dcmsurfaces.com/project/chessington-adventure-park/"),("Refurbishment","https://www.kbiuk.co.uk/post/kbi-install-flexipave-and-flexistone-in-major-revamp-at-chessington-world-of-adventures"),("Elmer's Flying Jumbos","https://www.webbgroundworks.co.uk/post/chessington-world-of-adventures-elmers-flying-jumbos"),("Theme park works","https://dcsconcrete.co.uk/commercial/theme-parks-zoos/")]}
+REGISTRY={
+ "ecostress":{"url":"https://speclib.jpl.nasa.gov/","role":"spectral_reference_not_spatial"},
+ "usgs_spectra":{"url":"https://www.usgs.gov/labs/spectroscopy-lab/science/spectral-library","role":"spectral_reference_not_spatial"},
+ "urban_spectra":{"url":"https://corescholar.libraries.wright.edu/spectral_data/1/","role":"spectral_reference_not_spatial"},
+ "urban_hyperspectral":{"url":"https://zenodo.org/records/10963442","role":"reference_training_only"},
+ "nerc_arf":{"url":"https://nerc-arf-dan.pml.ac.uk/","role":"hyperspectral_coverage_unverified"},
+ "streetsurfacevis":{"role":"labelled_training_data_lead"},
+ "ea_intensity":{"url":"https://environment.data.gov.uk/dataset/2e8d0733-4f43-48b4-9e51-631c25d1b0a9","role":"uncalibrated_sensor_context"},
+ "hardworks":{"role":"reviewed_georeferenced_as_built_specification"},
+ "highway_asset_inventory":{"role":"local_authority_material_survey_lead"},
+ "ngd_building_material":{"role":"building_context_not_paving"}}
+PATTERNS={"asphalt":r"\b(?:asphalt|tarmac)\b","concrete":r"\bconcrete\b","block_paving":r"\bblock paving\b","brick":r"\bbrick(?:s| paving)?\b","stone":r"\b(?:natural stone|stone paving|sandstone|granite)\b","gravel":r"\bgravel\b","resin_bound":r"\bresin[- ]bound\b","printed_concrete":r"\b(?:printed|imprinted|stamped) concrete\b","timber":r"\b(?:timber|wooden decking|boardwalk)\b","flexipave":r"\bflexipave\b","flexistone":r"\bflexistone\b","artificial_grass":r"\bartificial grass\b","rubber":r"\brubber\b"}
+class Visible(HTMLParser):
+    def __init__(self):super().__init__(convert_charrefs=True);self.hide=0;self.parts=[]
+    def handle_starttag(self,t,a):
+        if t in ("script","style","noscript","svg"):self.hide+=1
+    def handle_endtag(self,t):
+        if t in ("script","style","noscript","svg"):self.hide=max(0,self.hide-1)
+    def handle_data(self,d):
+        if not self.hide:self.parts.append(d)
+def extract_terms(html):
+    p=Visible();p.feed(html);text=" ".join(" ".join(p.parts).split())
+    return sorted(k for k,v in PATTERNS.items() if re.search(v,text,re.I))
+def collect(source,park,get=None):
+    get=get or requests.get;root=source/"materials";root.mkdir(exist_ok=True)
+    slug,areas=GUIDES.get(park,("",[]))
+    jobs=[("accessibility",a,f"https://www.accessable.co.uk/{slug}/access-guides/{a}") for a in areas]+[("contractor",a,u) for a,u in CONTRACTORS.get(park,[])]
+    def fetch(job):
+        kind,name,url=job;row={"source_kind":kind,"area":name,"url":url,"status":"unavailable","scope":"document_keyword_lead_only"}
+        try:
+            with get(url,timeout=(8,18),stream=True,headers={"User-Agent":"VoxelMapper research/3"},allow_redirects=True) as r:
+                r.raise_for_status();data=bytearray()
+                for b in r.iter_content(65536):
+                    data.extend(b)
+                    if len(data)>3_000_000:raise ValueError("page_budget")
+                row.update(status="retrieved",terms=extract_terms(data.decode(r.encoding or "utf-8",errors="replace")),sha256=hashlib.sha256(data).hexdigest(),retrieved_date=datetime.date.today().isoformat(),final_url=r.url)
+        except Exception as exc:row["reason"]=type(exc).__name__
+        return row
+    with ThreadPoolExecutor(max_workers=4) as pool:rows=list(pool.map(fetch,jobs))
+    report={"documents":rows,"reference_registry":REGISTRY,"policy":"Unregistered documents and spectral libraries cannot alter world blocks."}
+    (root/"document-report.json").write_text(json.dumps(report,indent=2));return report
+
+def resolve(source,areas,ngd,cells,paths):
+    root=source/"materials";doc=root/"document-report.json"
+    report={"documents":json.loads(doc.read_text()) if doc.exists() else {"status":"not_acquired","reference_registry":REGISTRY},"reviewed":[]}
+    evidence=[];labels=np.zeros(paths.shape,np.uint8);conflict=np.zeros_like(paths)
+    osm=root/"osm-surfaces.geojson";receipt=root/"osm-surfaces-receipt.json"
+    if osm.exists() and receipt.exists():
+        r=json.loads(receipt.read_text())
+        if r.get("status")!="available" or r.get("sha256")!=sha(osm):raise ValueError("OSM material source checksum mismatch")
+        for f in json.loads(osm.read_text())["features"]:
+            p=f["properties"];g=shape(f["geometry"]);mat=OSM_MATERIALS.get(p.get("surface"))
+            if not g.is_valid or g.is_empty:continue
+            bridge=p.get("bridge") not in (None,"no");tunnel=p.get("tunnel") not in (None,"no")
+            if mat:evidence.append({"id":f["id"],"source_kind":"OSM_explicit_surface_tag","geometry":g,"material":mat,"lineage_family":"OSM_lineage_unresolved","bridge":bridge,"tunnel":tunnel})
+            code=OSM_CODES.get(p.get("surface"))
+            if not code or not p.get("explicit_area") or bridge or tunnel or g.geom_type not in ("Polygon","MultiPolygon"):continue
+            z,x=cells(g,False);use=paths[z,x];z,x=z[use],x[use]
+            conflict[z,x]|=(labels[z,x]!=0)&(labels[z,x]!=code);labels[z,x]=code
+    labels[conflict]=0
+    report["mapped_area_cells"]=int(np.count_nonzero(labels))
+    for f in ngd.get("pathlink",[]):
+        p=f["properties"];g=shape(f["geometry"])
+        if g.is_valid and not g.is_empty:evidence.append({"id":f["id"],"source_kind":"OS_NGD_surface_constraint","geometry":g,"material":None,"lineage_family":"ordnance-survey","surface_constraint":p.get("surfacetype"),"bridge":bool(p.get("startgradeseparation") or p.get("endgradeseparation"))})
+    path_areas=[f for f in areas if f.get("geometry") and ("Path" in str(f["properties"].get("DescriptiveGroup")) or "Road Or Track" in str(f["properties"].get("DescriptiveGroup")) or (str(f["properties"].get("DescriptiveGroup")) in ("General Surface","Roadside") and f["properties"].get("Make")=="Manmade"))]
+    matches=match_polygon_material_sources(path_areas,evidence) if evidence else []
+    report["mapped_polygon_statuses"]=dict(Counter(m["status"] for m in matches))
+    report["mapped_candidates"]=dict(Counter(m["material_candidate"] for m in matches if m["material_candidate"]))
+    # Reviewed, explicit native BNG polygons only. No inferred buffers from
+    # contractor area names, survey descriptions, or path centreline tags.
+    manifest=root/"reviewed-materials.json";reviewed=np.zeros_like(labels);bad=np.zeros_like(paths)
+    if manifest.exists():
+        data=json.loads(manifest.read_text())
+        if data.get("crs")!="EPSG:27700":raise ValueError("Reviewed material CRS differs")
+        for f in data["features"]:
+            p=f["properties"];code=BY_NAME.get(p.get("appearance"));row={"id":f.get("id"),"status":"withheld"};report["reviewed"].append(row)
+            if not code or p.get("reviewed_registration") is not True or not p.get("source_url") or not p.get("observed_date") or p.get("source_kind") not in ("as_built","reviewed_ground_photo","reviewed_field_survey","reviewed_annotation"):continue
+            try:datetime.date.fromisoformat(p["observed_date"]);g=shape(f["geometry"])
+            except (ValueError,TypeError):continue
+            if g.geom_type not in ("Polygon","MultiPolygon") or not g.is_valid or g.is_empty:continue
+            z,x=cells(g,False);use=paths[z,x];z,x=z[use],x[use];bad[z,x]|=(reviewed[z,x]!=0)&(reviewed[z,x]!=code);reviewed[z,x]=code
+            row.update(status="scoped_candidate",cells=int(len(x)),appearance=p["appearance"],source_url=p["source_url"])
+        reviewed[bad]=0;labels[reviewed!=0]=reviewed[reviewed!=0];labels[bad]=0
+    report.update(assigned_cells=int(np.count_nonzero(labels)),unresolved_cells=int((paths&(labels==0)).sum()),conflict_cells=int((bad|conflict).sum()),assigned_by_material={LABELS[int(k)]:int(n) for k,n in zip(*np.unique(labels[labels!=0],return_counts=True))},independent_material_accuracy_verified=False)
+    # Optional registered intensity raster: evidence coverage only; no model
+    # checkpoint or radiometric calibration is assumed.
+    intensity=root/"ground-intensity.tif";report["intensity"]={"status":"not_registered"}
+    if intensity.exists():
+        import rasterio
+        with rasterio.open(intensity) as ds:
+            if ds.crs is not None and ds.crs.to_epsg()==27700 and ds.shape==paths.shape:
+                config=json.loads((source/"config.json").read_text());from rasterio.transform import from_bounds
+                if ds.transform==from_bounds(*config["bounds_bng"],paths.shape[1],paths.shape[0]):
+                    observed=~np.ma.getmaskarray(ds.read(1,masked=True));report["intensity"]={"status":"aligned_context_only","path_cells":int((paths&observed).sum()),"sha256":sha(intensity)}
+    return labels,report
