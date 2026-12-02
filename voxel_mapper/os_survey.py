@@ -5,7 +5,7 @@ from pathlib import Path
 import requests
 
 
-def acquire_gardens(output, *, key=None, max_pages=4, bounds=(407170,343130,407750,343405)):
+def acquire_gardens(output, *, key=None, max_pages=4, bounds=(407170,343130,407750,343405), request_get=None):
     import xml.etree.ElementTree as ET
     key=key or os.environ.get('OS_DATA_HUB_API_KEY')
     if not key:raise ValueError('OS credential unavailable')
@@ -18,12 +18,13 @@ def acquire_gardens(output, *, key=None, max_pages=4, bounds=(407170,343130,4077
     if not identity_file.exists()and legacy_report.exists()and json.loads(legacy_report.read_text()).get('bbox_bng')!=list(bounds):raise ValueError('Legacy cache envelope differs')
     identity_file.write_text(json.dumps(list(bounds)));identity_file.chmod(0o600)
     endpoint='https://api.os.uk/features/v1/wfs';calls=0
+    request_get=request_get or requests.get
     def get(params):
         nonlocal calls
         if calls>=1+3*max_pages:raise ValueError('Request budget exhausted')
         calls+=1
 
-        try:r=requests.get(endpoint,params=dict(params,key=key),timeout=(10,30),allow_redirects=False)
+        try:r=request_get(endpoint,params=dict(params,key=key),timeout=(10,30),allow_redirects=False)
         except requests.RequestException:raise ValueError('OS network request failed; credential omitted')from None
         if r.status_code!=200:raise ValueError('OS status '+str(r.status_code))
         return r
@@ -55,9 +56,16 @@ def acquire_gardens(output, *, key=None, max_pages=4, bounds=(407170,343130,4077
                             'bbox':','.join(map(str,bounds))+',EPSG:27700','count':100,'startIndex':page*100})
                         data=response.json();save(filename,data)
                     if data.get('type')!='FeatureCollection':raise ValueError('Expected complete feature collection page')
-                    batch=data['features'];features.extend(batch);matched=data.get('numberMatched',data.get('totalFeatures'))
-                    if len(batch)<100 or (str(matched).isdigit()and len(features)>=int(matched)):
+                    batch=data['features'];features.extend(batch)
+                    reported=data.get('numberMatched',data.get('totalFeatures'))
+                    if str(reported).isdigit():
+                        reported=int(reported)
+                        if matched is not None and reported!=matched:raise ValueError('Inventory changed during pagination')
+                        matched=reported
+                    if matched is not None and len(features)>matched:raise ValueError('Page inventory exceeds advertised count')
+                    if (matched is not None and len(features)==matched) or (matched is None and len(batch)<100):
                         row['complete']=True;break
+                    if len(batch)<100:raise ValueError('Short page before advertised inventory completed')
                 ids=[f.get('id')or f.get('properties',{}).get('TOID')or f.get('properties',{}).get('GmlID')for f in features]
                 if None in ids or len(ids)!=len(set(ids)):raise ValueError('Missing or repeated feature IDs across pages')
                 save(suffix+'.geojson',{'type':'FeatureCollection','crs':{'type':'name','properties':{'name':'EPSG:27700'}},'features':features})

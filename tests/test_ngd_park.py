@@ -37,3 +37,26 @@ class NGDTests(unittest.TestCase):
         def cells(g,touched=False):return np.where(rasterize([(mapping(g),1)],out_shape=mask.shape,transform=Affine.identity(),all_touched=touched).astype(bool))
         path,water=surface_masks(layers,cells,p,mask,mask,mask)
         self.assertFalse(water[3,3]);self.assertTrue(water[2,2]);self.assertTrue(path[6,6]);self.assertFalse(path[4,4]);self.assertFalse(path[10,10])
+
+    def test_role_progress_and_normalised_loop_rejection(self):
+        from voxel_mapper.ngd_park import BNG
+        from urllib.parse import urlencode
+        class Response:
+            status_code=200
+            def __init__(self,data):self.data=data
+            def json(self):return self.data
+        stages=[];bounds=(400000,300000,400016,300016)
+        def get(url,**kw):
+            if url.endswith('/collections'):return Response({'collections':[{'id':'str-fts-structureline-1'}]})
+            return Response({'type':'FeatureCollection','features':[feature(LineString([(400001,300001),(400005,300005)]),'Wall')],'links':[{'rel':'next','href':url+'?'+urlencode({'bbox':','.join(map(str,bounds)),'bbox-crs':BNG,'crs':BNG,'limit':100})}]})
+        with tempfile.TemporaryDirectory() as d:
+            report=acquire(Path(d),bounds,key='fake-key',get=get,progress=stages.append)
+            self.assertEqual(report['requests'],2)
+            self.assertEqual(report['collections']['structureline']['status'],'ValueError')
+            self.assertEqual(stages,['ngd_structureline_start','ngd_structureline_end'])
+            self.assertEqual(load(Path(d))[0],{})
+    def test_buffered_matching_keeps_same_threshold(self):
+        old={'geometry':mapping(LineString([(0,0),(10,0)])),'properties':{'DescriptiveTerm':'Wall','DescriptiveGroup':'Structure'}}
+        layers={'structureline':[feature(LineString([(1,.1),(9,.1)]),'Wall','a'),feature(LineString([(1,2),(9,2)]),'Wall','b')]}
+        out,counts=structural_features(layers,[],[old]);self.assertEqual(counts['matched_existing'],1)
+        self.assertEqual([f['properties']['TOID'] for f in out['line']],['ngd:b'])

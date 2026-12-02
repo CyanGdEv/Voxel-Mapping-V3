@@ -1,5 +1,6 @@
 """Bounded OS NGD discovery, acquisition and conservative park overlays."""
 import json,os,re,threading
+from contextlib import nullcontext
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from collections import Counter
@@ -26,31 +27,46 @@ def select_collections(entries):
             choices[m[1]]=(int(m[2]),ident)
     return {role:v[1] for role,v in choices.items()}
 
-def acquire(source,bounds,*,key=None,get=None,max_pages=PAGE_LIMIT,workers=1):
+def acquire(source,bounds,*,key=None,get=None,max_pages=PAGE_LIMIT,workers=1,progress=None):
     if not 1<=workers<=4:raise ValueError('NGD workers must be 1..4')
     lock=threading.Lock()
     key=key or os.environ.get("OS_DATA_HUB_API_KEY")
-    get=get or requests.get
+    injected_get=get
+    emit=progress or (lambda stage:None)
+    def connection():
+        return nullcontext(None) if injected_get is not None else requests.Session()
     if not 1<=max_pages<=PAGE_LIMIT:raise ValueError("NGD page budget exceeded")
     root=source/"ngd";root.mkdir(exist_ok=True);root.chmod(0o700)
     report={"bounds_bng":list(bounds),"collections":{},"requests":0,
             "request_limit":1+(len(ROLES)-1)*max_pages+STRUCTURE_LINE_PAGE_LIMIT,"lineage":"Ordnance Survey; shared MasterMap lineage",
             "licence":"Premium OS terms; encrypted private outputs only"}
-    def request(url,params):
-        with lock:report["requests"]+=1
-        try:r=get(url,params={**params,"key":key},timeout=(10,45),allow_redirects=False)
+    def request(url,params,request_get):
+        with lock:
+            if report['requests']>=report['request_limit']:raise ValueError('NGD request budget exhausted')
+            report["requests"]+=1
+        try:r=request_get(url,params={**params,"key":key},timeout=(10,45),allow_redirects=False)
         except requests.RequestException:raise ValueError("network_error") from None
         if r.status_code!=200:raise ValueError("HTTP_"+str(r.status_code))
         return r.json()
     try:
         if not key:raise ValueError("missing_credential")
-        catalogue=request(BASE,{});choices=select_collections(catalogue["collections"])
+        with connection() as session:
+            catalogue=request(BASE,{},injected_get if session is None else session.get)
+        choices=select_collections(catalogue["collections"])
         report["catalogue_status"]="available"
     except Exception as exc:
         report["catalogue_status"]=str(exc) if str(exc).startswith("HTTP_") else type(exc).__name__
         choices={}
     extent=box(*bounds)
     def collect_role(role):
+        if role not in choices:return role,{'collection':None,'status':'not_listed','features':0}
+        emit('ngd_'+role+'_start')
+        try:
+            with connection() as session:
+                return collect_pages(role,injected_get if session is None else session.get)
+        finally:
+            emit('ngd_'+role+'_end')
+    def collect_pages(role,request_get):
         ident=choices.get(role);row={"collection":ident,"status":"not_listed","features":0}
         if not ident:return role,row
         endpoint=BASE+"/"+ident+"/items";params={"bbox":",".join(map(str,bounds)),"bbox-crs":BNG,"crs":BNG,"limit":100}
@@ -59,9 +75,9 @@ def acquire(source,bounds,*,key=None,get=None,max_pages=PAGE_LIMIT,workers=1):
             complete=False
             page_budget=STRUCTURE_LINE_PAGE_LIMIT if role=="structureline" else max_pages
             for i in range(page_budget):
-                token=json.dumps(params,sort_keys=True)
+                token=json.dumps({k:str(v) for k,v in params.items()},sort_keys=True)
                 if token in pages:raise ValueError("pagination_loop")
-                pages.add(token);data=request(endpoint,params)
+                pages.add(token);data=request(endpoint,params,request_get)
                 if data.get("type")!="FeatureCollection":raise ValueError("invalid_feature_collection")
                 if isinstance(data.get("numberMatched"),int):
                     if matched is not None and matched!=data["numberMatched"]:raise ValueError("inventory_changed")
@@ -101,8 +117,10 @@ def acquire(source,bounds,*,key=None,get=None,max_pages=PAGE_LIMIT,workers=1):
         except Exception as exc:
             row["status"]=str(exc) if str(exc).startswith("HTTP_") else type(exc).__name__
         return role,row
+    scheduled=("structureline",)+tuple(role for role in ROLES if role!="structureline")
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        report["collections"]=dict(pool.map(collect_role,ROLES))
+        collected=dict(pool.map(collect_role,scheduled))
+    report["collections"]={role:collected[role] for role in ROLES}
     (root/"report.json").write_text(json.dumps(report,indent=2));return report
 
 def load(source):
@@ -129,6 +147,7 @@ def structural_features(layers,areas,lines):
                 g=shape(f["geometry"])
                 if g.is_valid and not g.is_empty:existing.setdefault((layer,k),[]).append(g)
     union={k:unary_union(v) for k,v in existing.items()}
+    line_buffers={}
     out={"area":[],"line":[],"point":[]};counts=Counter()
     for role in ("structure","structureline","fieldboundary","structurepoint","landform","landformline","landformpoint","buildingaccesslocation"):
         for f in layers.get(role,[]):
@@ -152,7 +171,9 @@ def structural_features(layers,areas,lines):
             if old is not None and k:
                 # Avoid re-adding same geometry, especially bridge polygons.
                 if layer=="area" and g.area>0 and g.intersection(old).area/g.area>.75:counts["matched_existing"]+=1;continue
-                if layer=="line" and g.length>0 and g.intersection(old.buffer(.5)).length/g.length>.9:counts["matched_existing"]+=1;continue
+                if layer=="line" and g.length>0:
+                    if k not in line_buffers:line_buffers[k]=old.buffer(.5)
+                    if g.intersection(line_buffers[k]).length/g.length>.9:counts["matched_existing"]+=1;continue
             if term=="Footbridge" and layer!="area":continue
             if k is None and term not in ("Entrance","Gate","Stile","Opening"):continue
             out[layer].append({"type":"Feature","geometry":mapping(g),"properties":prop});counts[term]+=1

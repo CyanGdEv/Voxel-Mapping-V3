@@ -1,4 +1,4 @@
-name: Phase 43 profiled Alton Towers export
+name: Phase 44 profiled Alton Towers export
 on:
   push:
     branches: ['codex/evidence-aware-environment-detail']
@@ -10,6 +10,11 @@ on:
         type: boolean
         required: true
         default: false
+      os_workers:
+        description: 'Bounded OS acquisition concurrency; benchmark 4 only if quota/rate limits permit'
+        type: choice
+        options: ['2', '4']
+        default: '2'
 permissions:
   contents: read
   actions: read
@@ -106,7 +111,7 @@ jobs:
           OS_DATA_HUB_API_KEY: ${{ secrets.OS_DATA_HUB_API_KEY }}
           OS_WORLD_EXPORT_PASSPHRASE: ${{ secrets.OS_WORLD_EXPORT_PASSPHRASE }}
           PARK: ${{ matrix.park }}
-          VOXEL_OS_WORKERS: '2'
+          VOXEL_OS_WORKERS: ${{ inputs.os_workers || '2' }}
           VOXEL_CHUNK_WORKERS: '4'
         run: python -m tools.run_encrypted_os_park --park "$PARK" --encrypted "encrypted/$PARK.zip.enc" --public-elevation-cache "$RUNNER_TEMP/voxel-public-ea"
       - name: Save public EA elevation only
