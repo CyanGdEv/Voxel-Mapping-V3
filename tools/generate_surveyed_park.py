@@ -210,7 +210,11 @@ def prepare(source,output):
         canopy[:]=-32768;trunks[:]=-32768
     lowcover=~paths&~buildings&~water&(boundary==-32768)&(rng<5);cover=np.where(lowcover,np.where(woods,ID['fern'],ID['short_grass']),0).astype(np.uint8)
     # Spawn on a mapped path near the park centre, with clear headroom.
-    z,x=np.where(paths&~buildings&~water&(wall==-32768)&(canopy==-32768));i=np.argmin((x-850)**2+(z-750)**2);sx,sz=int(x[i]),int(z[i]);spawn=[sx,int(ground[sz,sx])+3,sz]
+    if config.get('studio_custom_extent'):
+        from studio.custom_area import choose_spawn
+        spawn=choose_spawn(ground,paths,buildings,water,wall,canopy,boundary)
+    else:
+        z,x=np.where(paths&~buildings&~water&(wall==-32768)&(canopy==-32768));i=np.argmin((x-850)**2+(z-750)**2);sx,sz=int(x[i]),int(z[i]);spawn=[sx,int(ground[sz,sx])+3,sz]
     arrays={'ground_y':ground,'ground_material':material,'surface_classes':classes,'roof_y':roof,'roof_half':half,'wall_top':wall,'seam_low':seam,'boundary_top':boundary,'step_slabs':step_slabs,'canopy_y':canopy,'trunk_top':trunks,'lowcover':cover}
     from voxel_mapper.transport_detail import resolve as resolve_transport
     transport_protected=buildings|water|(boundary!=-32768)|(structural_layers['bridge_y']!=-32768)|step_slabs|(wall!=-32768)
