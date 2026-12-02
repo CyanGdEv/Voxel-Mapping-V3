@@ -23,7 +23,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--park",choices=PARKS,required=True)
     p.add_argument("--encrypted",type=Path,required=True)
-    p.add_argument("--vegetation-evidence",type=Path,required=True)
+    p.add_argument("--vegetation-evidence",type=Path,required=False)
     a=p.parse_args();os.umask(0o077)
     key=os.environ.get("OS_DATA_HUB_API_KEY","")
     password=os.environ.get("OS_WORLD_EXPORT_PASSPHRASE") or key
@@ -33,13 +33,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="voxel-os-",dir=os.environ.get("RUNNER_TEMP")) as tmp:
         root=Path(tmp)
         try:
-            from voxel_mapper.park_vegetation import load
-            profiles,source_receipt=load(a.vegetation_evidence,PARKS[a.park]["bounds_bng"])
-            if source_receipt.get("park")!=a.park or source_receipt.get("multilevel_columns",0)<=0:raise ValueError("Required park vegetation evidence unavailable")
-            del profiles
             source=root/"source";source.mkdir()
-            target=source/"vegetation-evidence";target.mkdir()
-            for name in ("report.json","vegetation-profiles.npz"):shutil.copyfile(a.vegetation_evidence/name,target/name)
             report=quiet_build(a.park,source,root/"output")
         except Exception as exc:
             allowed={"OS tile incomplete; preserve cache for review, no partial export","Incomplete merged OS inventory","OS paving polygon coverage mismatch","OS path material overwritten","Unexpected diagnostic-only geometry","No OS paving polygons","Required hybrid forest generation failed","Required park vegetation evidence unavailable","Vegetation source identity mismatch","Vegetation evidence grid mismatch","OS and LiDAR grids differ","Complete aligned bounded terrain required","EA source does not match exact native grid","Incomplete terrain; no synthetic terrain fallback","Conflicting shared feature revision","Native reference metadata not recognised","Native reference generation failed","Full native voxel readback differs","Native heightmap differs","Native archive roundtrip differs"}
@@ -48,8 +42,8 @@ def main():
             sys.exit(1)
         if report.get("archive_roundtrip_passed") is not True or report["paving_audit"]["missing_os_paving_cells"]!=0:
             sys.exit("Native or OS path verification failed.")
-        if report.get("raw_vegetation_guide",{}).get("accepted_context_columns",0)<=0:
-            sys.exit("No corroborated vertical vegetation guidance accepted; no fallback export.")
+        if report.get("trees_enabled") is not False or not report.get("structures",{}).get("layer_columns"):
+            sys.exit("Tree-free structural verification failed.")
         world=root/"output"/(a.park+"-os.mcworld")
         receipt=root/"output/private-export-report.json"
         if world.stat().st_size+receipt.stat().st_size>MAX_BYTES-4096:sys.exit("Bundle exceeds export budget.")

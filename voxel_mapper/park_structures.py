@@ -1,0 +1,137 @@
+"""Typed structural layers: source raster, height estimate, and conflict ledger."""
+from collections import Counter
+import numpy as np
+from scipy.ndimage import maximum_filter,minimum_filter
+from shapely.geometry import shape
+
+EMPTY=-32768
+N4=((1,0),(-1,0),(0,1),(0,-1))
+def is_water(p):
+    term=str(p.get("DescriptiveTerm") or "").lower()
+    group=str(p.get("DescriptiveGroup") or "").lower()
+    return "bridge" not in term and ("inland water" in group or term in ("static water","watercourse","lake","pond","reservoir","pool","waterfall","water channel"))
+def kind(p,layer):
+    term=str(p.get("DescriptiveTerm") or "").lower()
+    group=str(p.get("DescriptiveGroup") or "").lower()
+    text=term+" "+group
+    if "bridge" in term:return "bridge"
+    if is_water(p) or any(k in text for k in ("building","closing","division")):return None
+    if any(k in text for k in ("fence","railing")):return "fence"
+    if any(k in text for k in ("rock","boulder","cliff","scree")):return "rock"
+    if "wall" in text:return "wall"
+    if layer=="line" and str(p.get("PhysicalPresence")).lower()=="obstructing":return "unknown"
+    return None
+
+def components(points):
+    todo=set(points);n=0
+    while todo:
+        n+=1;q=[todo.pop()]
+        for x,z in q:
+            for dx,dz in N4:
+                v=(x+dx,z+dz)
+                if v in todo:todo.remove(v);q.append(v)
+    return n
+
+def build(areas,lines,cells,ground,terrain,surface,offset,paths,buildings,water,wall):
+    from tools.thorpe_bridge_profile_trial import longitudinal_profile
+    h,w=ground.shape
+    layers={k:np.full((h,w),EMPTY,np.int16) for k in ("fence_top","rock_top","retaining_top","unknown_boundary_top","bridge_y")}
+    layers["bridge_half"]=np.zeros((h,w),bool)
+    bridge_mask=np.zeros((h,w),bool);rows=[]
+    features=[("area",f) for f in areas]+[("line",f) for f in lines]
+    for layer,f in features:
+        if layer=="area" and kind(f["properties"],layer)=="bridge":
+            g=shape(f["geometry"])
+            if g.is_valid and not g.is_empty:
+                z,x=cells(g,True);bridge_mask[z,x]=True
+    protected=buildings|water|(wall!=EMPTY)
+    relief=maximum_filter(ground,size=3,mode="nearest")-minimum_filter(ground,size=3,mode="nearest")
+    for layer,f in features:
+        p=f["properties"];k=kind(p,layer)
+        if k is None or k=="bridge":continue
+        row={"id":str(p.get("TOID","")),"kind":k,"layer":layer};rows.append(row)
+        g=shape(f["geometry"])
+        if not g.is_valid or g.is_empty:row["status"]="invalid_geometry";continue
+        geom=g.boundary if layer=="area" and k!="rock" else g
+        z,x=cells(geom,True)
+        row["source_cells"]=int(len(x))
+        if not len(x):row["status"]="no_grid_cells";continue
+        # All touched polygon/line cells retained unless they conflict with
+        # actual mapped paving, buildings, water, or bridge footprints.
+        allowed=~(protected[z,x]|paths[z,x]|bridge_mask[z,x])
+        row["conflict_cells"]=int((~allowed).sum())
+        z,x=z[allowed],x[allowed]
+        if not len(x):row["status"]="withheld_overlap";continue
+        hag=surface[z,x]-terrain[z,x]
+        high={"fence":2.5,"rock":8.,"wall":6.,"unknown":3.}[k]
+        good=np.isfinite(hag)&(hag>=.5)&(hag<=high)
+        med=float(np.median(hag[good])) if good.any() else 1.
+        supported=good&(abs(hag-med)<=1.25)
+        levels=np.where(supported,hag,med)
+        if k in ("wall","rock"):levels=np.maximum(levels,np.minimum(relief[z,x],high))
+        top=ground[z,x]+np.maximum(1,np.rint(levels).astype(np.int16))
+        name={"fence":"fence_top","rock":"rock_top","wall":"retaining_top","unknown":"unknown_boundary_top"}[k]
+        layers[name][z,x]=np.maximum(layers[name][z,x],top)
+        row.update(status="placed_inferred_height",placed_cells=int(len(x)),height_supported_cells=int(supported.sum()),height_proxy_cells=int((~supported).sum()),height_range_m=[int((top-ground[z,x]).min()),int((top-ground[z,x]).max())],raster_components=components(zip(map(int,x),map(int,z))))
+    for higher,lower in (("rock_top","retaining_top"),("rock_top","unknown_boundary_top"),("retaining_top","unknown_boundary_top"),("fence_top","unknown_boundary_top")):
+        layers[lower][layers[higher]!=EMPTY]=EMPTY
+    # Close vertical seams along existing masonry; never join unmapped gaps.
+    for name in ("rock_top","retaining_top","unknown_boundary_top"):
+        a=layers[name];before=a.copy()
+        for dz,dx in N4:
+            src=np.roll(before,(dz,dx),(0,1));ng=np.roll(ground,(dz,dx),(0,1))
+            use=(before!=EMPTY)&(src!=EMPTY)
+            if dz==1:use[0,:]=False
+            if dz==-1:use[-1,:]=False
+            if dx==1:use[:,0]=False
+            if dx==-1:use[:,-1]=False
+            a[use]=np.maximum(a[use],np.minimum(ng[use]+1,ground[use]+8))
+    foundation=np.maximum(layers["rock_top"],layers["retaining_top"])
+    over=(layers["fence_top"]!=EMPTY)&(foundation!=EMPTY)
+    layers["fence_top"][over]=foundation[over]+np.maximum(1,layers["fence_top"][over]-ground[over])
+    for layer,f in features:
+        p=f["properties"]
+        if kind(p,layer)!="bridge":continue
+        row={"id":str(p.get("TOID","")),"kind":"bridge","layer":layer};rows.append(row)
+        if layer!="area":row["status"]="withheld_line_only_no_deck_width";continue
+        g=shape(f["geometry"])
+        if not g.is_valid or g.is_empty:row["status"]="invalid_geometry";continue
+        z,x=cells(g,True);cz,cx=cells(g,False);row["source_cells"]=int(len(x))
+        if len(cx)<3 or len(x)<3:row["status"]="withheld_insufficient_profile";continue
+        xy=np.c_[cx+.5,cz+.5];centre=xy.mean(0);_,_,v=np.linalg.svd(xy-centre,full_matrices=False)
+        along=(xy-centre)@v[0];central=abs((xy-centre)@v[1])<=2.5
+        if central.sum()<3:central=np.ones(len(cx),bool)
+        d=(np.c_[x+.5,z+.5]-centre)@v[0];method="longitudinal_DSM_profile"
+        try:
+            chain,profile,raw=longitudinal_profile(along[central],surface[cz,cx][central])
+            levels=np.interp(d,chain,profile)-offset
+        except ValueError:
+            # Reuse the documented Tiger Rock stable upper-surface candidate
+            # only for that specific mapped footbridge, not other features.
+            values=surface[cz,cx];values=values[np.isfinite(values)]
+            if p.get("TOID")!="osgb5000005334195941" or len(values)<12:row["status"]="withheld_unstable_DSM_profile";continue
+            keys,counts=np.unique(np.rint(values*4),return_counts=True);mode=keys[counts.argmax()]/4
+            stable=values[abs(values-mode)<=.2]
+            if len(stable)<12 or np.percentile(stable,90)-np.percentile(stable,10)>.25:row["status"]="withheld_unstable_DSM_profile";continue
+            levels=np.full(len(x),float(np.median(stable))-offset);method="Tiger_Rock_stable_upper_surface_candidate"
+        tops=np.rint(levels*2)/2;ys=np.ceil(tops).astype(np.int32)-1;half=(tops%1)!=0
+        bad=~np.isfinite(levels)|(ys<ground[z,x])|(half&(ys==ground[z,x]))|(water[z,x]&(ys==ground[z,x]))|buildings[z,x]|(wall[z,x]!=EMPTY)|(ys>316)
+        if bad.any():row.update(status="withheld_terrain_or_structure_conflict",conflict_cells=int(bad.sum()));continue
+        if float(np.median(tops-(ground[z,x]+1)))<.25:row["status"]="withheld_no_elevated_deck_evidence";continue
+        pts={(int(a),int(b)):float(y) for a,b,y in zip(x,z,tops)}
+        if components(pts)!=1:row["status"]="withheld_disconnected_footprint";continue
+        step=max([abs(y-pts[q]) for (a,b),y in pts.items() for q in ((a+1,b),(a,b+1)) if q in pts] or [0.])
+        if step>.5:row["status"]="withheld_excessive_deck_step";continue
+        anchors=[set(),set()]
+        for (a,b),y in pts.items():
+            t=float((np.array([a+.5,b+.5])-centre)@v[0])
+            for dx,dz in N4:
+                xx,zz=a+dx,b+dz
+                if 0<=xx<w and 0<=zz<h and (xx,zz) not in pts and paths[zz,xx] and abs(y-(ground[zz,xx]+1))<=.5:
+                    if t<=float(d.min())+2:anchors[0].add((xx,zz))
+                    if t>=float(d.max())-2:anchors[1].add((xx,zz))
+        existing=layers["bridge_y"][z,x]!=EMPTY
+        if np.any(existing&((layers["bridge_y"][z,x]!=ys)|(layers["bridge_half"][z,x]!=half))):row["status"]="withheld_overlapping_deck_conflict";continue
+        layers["bridge_y"][z,x]=ys;layers["bridge_half"][z,x]=half
+        row.update(status="placed_DSM_deck_candidate",placed_cells=int(len(x)),height_method=method,deck_top_range=[float(tops.min()),float(tops.max())],max_adjacent_step_m=float(step),approach_anchor_counts=[len(v) for v in anchors],both_approaches_connected=bool(all(anchors)))
+    return layers,{"features":rows,"counts_by_kind":dict(Counter(r["kind"] for r in rows)),"statuses":dict(Counter(r["status"] for r in rows)),"layer_columns":{k:int((a!=EMPTY).sum()) for k,a in layers.items() if k!="bridge_half"},"bridge_footprint_columns":int(bridge_mask.sum()),"bridges_with_both_approaches":sum(r.get("both_approaches_connected",False) for r in rows),"limitations":["Unclassified obstructing lines are not assumed to be fences.","Heights are bounded DSM/DTM or explicit proxy estimates; source gaps and conflicts are audited rather than invented.","Decks are provisional DSM surfaces; no hidden supports or unmapped entrance ramps."]}

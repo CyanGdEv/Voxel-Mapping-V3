@@ -90,6 +90,7 @@ def strict_derivative(packed,source,output):
     for k in ("wall_top","boundary_top","canopy_y","trunk_top"):a[k][:]=-32768
     a["seam_low"][:]=-32768;a["seam_low"][eligible]=a["roof_y"][eligible]
     a["step_slabs"][:]=False;a["lowcover"][:]=0
+    for k in ("fence_top","rock_top","retaining_top","unknown_boundary_top","bridge_y","bridge_half"):a.pop(k,None)
     for k in list(a):
         if k.startswith(("forest_","style_","detail_","opening_","material_","measured_")):del a[k]
     output.mkdir(parents=True,exist_ok=False);np.savez_compressed(output/"park.npz",**a)

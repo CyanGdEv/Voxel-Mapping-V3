@@ -74,6 +74,8 @@ def prepare(source,output):
         l,b,r,t=g.bounds;x0=max(0,int(np.floor(l-tf.c))-1);z0=max(0,int(np.floor(tf.f-t))-1);x1=min(w,int(np.ceil(r-tf.c))+1);z1=min(h,int(np.ceil(tf.f-b))+1)
         if x1<=x0 or z1<=z0:return np.array([],int),np.array([],int)
         mask=rasterize([(mapping(g),1)],out_shape=(z1-z0,x1-x0),transform=tf*Affine.translation(x0,z0),all_touched=boundary,dtype='uint8');z,x=np.where(mask);return z+z0,x+x0
+    from voxel_mapper.park_structures import is_water,build as build_structures
+    water_rows=[]
     # Provider polygons take precedence; no centreline widening or image materials.
     for f in areas:
         p=f['properties'];g=shape(f['geometry'])
@@ -84,13 +86,27 @@ def prepare(source,output):
         if is_bridge_feature(p):
             row['status']='bridge_requires_layered_deck_and_approach_solution';rows.append(row);continue
         if 'Building' in group:buildings[z,x]=True;material[z,x]=ID['stone'];row['status']='building_footprint'
-        elif 'Inland Water' in group:
+        elif is_water(p):
             water[z,x]=True;material[z,x]=ID['water'];classes[z,x]=5;row['status']='water_DTM_surface_no_depth_inference'
         elif 'Path' in group or 'Road Or Track' in group or ('General Surface' in group and made=='Manmade') or ('Roadside' in group and made=='Manmade'):
             code=3 if 'Road Or Track' in group else 4;paths[z,x]=True;classes[z,x]=code;row['status']='OS_class_paving_recipe'
         elif 'Natural Environment' in group:
             woods[z,x]=any(k in term for k in ('Trees','Scrub','Heath'));row['status']='mapped_vegetation_context'
         rows.append(row)
+    # Supplement exact mapped open water, including narrow water polygons,
+    # while preserving OS paving and other building footprints.
+    for f in areas:
+        p=f['properties'];geom=shape(f['geometry'])
+        if not is_water(p) or not geom.is_valid or geom.is_empty:continue
+        z,x=cells(geom,True);use=~buildings[z,x]&~paths[z,x]
+        water[z[use],x[use]]=True
+        water_rows.append({'id':p['TOID'],'source':'OS','touched_cells':int(len(x)),'accepted_cells':int(use.sum())})
+    extra=source/'tiger-water.geojson'
+    if extra.exists():
+        for f in json.loads(extra.read_text())['features']:
+            geom=shape(f['geometry']);z,x=cells(geom,True);use=~(paths[z,x]|buildings[z,x]|water[z,x])
+            water[z[use],x[use]]=True
+            water_rows.append({'id':f['properties']['TOID'],'source':'OSM','touched_cells':int(len(x)),'new_cells':int(use.sum())})
     # Polygon precedence is independent of feature order. Natural woodland
     # context must never recolour a mapped hard surface or building/water.
     paths &= ~(buildings | water)
@@ -133,17 +149,13 @@ def prepare(source,output):
         for (a,b),y in lookup.items():
             low=min([lookup.get(n,y) for n in ((a-1,b),(a+1,b),(a,b-1),(a,b+1))]);seam[b,a]=max(int(ground[b,a])+1,low)
         building_rows.append({'TOID':p['TOID'],'status':'complete_inferred_envelope','cells':len(x),'OS_height_attributes':{k:p.get(k) for k in ('AbsHMin','AbsH2','AbsHMax','BHAConf','BHAProcessDate')},'height_proxy_cells':int(proxy.sum()),'roof_half_slabs':int(rhalf.sum())})
-    for layer,f in [('line',f) for f in lines]+[('area',f) for f in areas]:
-        p=f['properties'];g=shape(f['geometry']);group=str(p.get('DescriptiveGroup'));term=str(p.get('DescriptiveTerm'))
-        if not g.is_valid or g.is_empty:continue
-        if 'Step' in term:
-            z,x=cells(g,True);steps[z,x]=True
-        if layer=='area':continue
-        if p.get('PhysicalPresence')!='Obstructing' or any(k in group for k in ('Building','Closing','Water')) or 'Division' in term:continue
-        z,x=cells(g,True);allowed=~(buildings[z,x]|paths[z,x]|water[z,x]);z,x=z[allowed],x[allowed];boundary[z,x]=ground[z,x]+1
-    # Join boundary height steps on mapped adjacent cells without blocking paths.
-    for dz,dx in [(1,0),(-1,0),(0,1),(0,-1)]:
-        other=np.roll(ground,(dz,dx),(0,1));present=np.roll(boundary!=-32768,(dz,dx),(0,1));use=(boundary!=-32768)&present;boundary[use]=np.maximum(boundary[use],np.minimum(other[use]+1,ground[use]+4))
+    for f in lines+areas:
+        if 'Step' in str(f['properties'].get('DescriptiveTerm')):
+            geom=shape(f['geometry'])
+            if geom.is_valid and not geom.is_empty:
+                z,x=cells(geom,True);steps[z,x]=True
+    structural_layers,structural_report=build_structures(areas,lines,cells,ground,terrain,surface,offset,paths,buildings,water,wall)
+    boundary=np.maximum.reduce([structural_layers[k] for k in ("fence_top","rock_top","retaining_top","unknown_boundary_top")])
     # Walkable half-height transition previews on moderate path slopes.
     rise=np.zeros((h,w),bool)
     for dz,dx in [(1,0),(-1,0),(0,1),(0,-1)]:rise|=(np.roll(ground,(dz,dx),(0,1))-ground==1)&np.roll(paths,(dz,dx),(0,1))
@@ -162,10 +174,14 @@ def prepare(source,output):
     canopy_mask,overhang_candidates=canopy_extent(woods,terrain,surface,paths,canopy_protected,max_overhang=4)
     canopy=np.full((h,w),-32768,np.int16);canopy[canopy_mask]=height_indices(surface,offset)[canopy_mask]
     trunks=np.full((h,w),-32768,np.int16);maxima=canopy_mask&(surface==maximum_filter(np.where(canopy_mask,surface,-1000),size=7))&~binary_dilation(paths,iterations=1)&(rng<70);trunks[maxima]=canopy[maxima]-2
+    forest_settings=config.get('forest_generation',{'enabled':True})
+    if not forest_settings.get('enabled',True):
+        canopy[:]=-32768;trunks[:]=-32768
     lowcover=~paths&~buildings&~water&(boundary==-32768)&(rng<5);cover=np.where(lowcover,np.where(woods,ID['fern'],ID['short_grass']),0).astype(np.uint8)
     # Spawn on a mapped path near the park centre, with clear headroom.
     z,x=np.where(paths&~buildings&~water&(wall==-32768)&(canopy==-32768));i=np.argmin((x-850)**2+(z-750)**2);sx,sz=int(x[i]),int(z[i]);spawn=[sx,int(ground[sz,sx])+3,sz]
     arrays={'ground_y':ground,'ground_material':material,'surface_classes':classes,'roof_y':roof,'roof_half':half,'wall_top':wall,'seam_low':seam,'boundary_top':boundary,'step_slabs':step_slabs,'canopy_y':canopy,'trunk_top':trunks,'lowcover':cover}
+    arrays.update(structural_layers)
     style_report=None
     if config.get('building_material_styles',True):
         from voxel_mapper.building_styles import build_styles
@@ -174,7 +190,7 @@ def prepare(source,output):
     forest_settings=config.get('forest_generation',{'enabled':True});forest_report=None
     vertical_guide=None;vegetation_report=None
     evidence=source/'vegetation-evidence'
-    if evidence.exists():
+    if evidence.exists() and forest_settings.get('enabled',True):
         from voxel_mapper.park_vegetation import load,guide
         profiles,receipt=load(evidence,config['bounds_bng'])
         vertical_guide,vegetation_report=guide(profiles,terrain,surface,canopy_mask,canopy_protected,paths,offset)
@@ -190,6 +206,12 @@ def prepare(source,output):
         forest_report=integrate(arrays,terrain,surface,vertical_offset=offset,block_ids=ID,max_trees=forest_settings.get('max_trees'),seed=forest_settings.get('seed',7310),protected_mask=protected,observed_bottom=vertical_guide,renderer=forest_settings.get("renderer","hybrid"))
     output.mkdir(parents=True,exist_ok=True);np.savez_compressed(output/'park.npz',**arrays)
     metadata={'park':config['park'],'shape':[h,w],'crs':str(crs),'grid_transform':list(tf)[:6],'bounds_bng':config['bounds_bng'],'vertical_offset_m':offset,'native_palette':NAMES,'ground_base_y':int(ground.min())-12,'spawn_xyz':spawn,'payload_sha256':sha(output/'park.npz'),'source_hashes':{str(p):sha(p) for p in [source/'ea-dtm.tif',source/'ea-dsm.tif',*paths_by_role.values()]},'building_features':building_rows,'area_features':rows,'counts':{'terrain_cells':h*w,'path_and_paving_cells':int(paths.sum()),'water_cells':int(water.sum()),'roof_cells':int((roof!=-32768).sum()),'wall_columns':int((wall!=-32768).sum()),'boundary_columns':int((boundary!=-32768).sum()),'canopy_columns':int((arrays['canopy_y']!=-32768).sum()),'procedural_trunks':int((arrays['trunk_top']!=-32768).sum()),'step_slab_cells':int(step_slabs.sum())},'model_inference':False,'geometry_inference':True,'limitations':['Reuses deterministic surveyed reconstruction rules and user palettes, not a newly trained model.','Roof/wall skins and OS class materials are inferred; OS polygons remain authoritative.','EA composite DSM/DTM have differing historical observation dates; recent attractions may be absent.','DSM vegetation shells and procedural trunks are not measured individual-tree reconstructions or raw point-cloud meshes.','OS generic obstructing boundaries are pattern height proxies, not verified fences.','Ponds retain DTM surface and no new depth; no engineered bridge decks or ride geometry fabricated.','Solid support beneath terrain is artificial backing, not measured geology.','Step slabs improve one-metre path rises; steeper jumps are not certified walkable.'],'minecraft_client_tested':False}
+    metadata['structures']=structural_report
+    metadata['trees_enabled']=bool(forest_settings.get('enabled',True))
+    metadata['water_features']=water_rows
+    if (source/'tiger-water-receipt.json').exists():metadata['tiger_water_source']=json.loads((source/'tiger-water-receipt.json').read_text())
+    metadata['limitations']=[v for v in metadata['limitations'] if 'OS generic obstructing boundaries' not in v and 'no engineered bridge decks' not in v and 'DSM vegetation shells' not in v]
+    metadata['limitations']+=structural_report['limitations']+['Water surfaces follow mapped polygons and quantized DTM; actual depth and hidden channels are not measured.']
     if forest_report is not None:
         metadata['forest_generation']=forest_report
         metadata['canopy_context']={'mapped_woodland_columns':int((canopy_mask&~overhang_candidates).sum()),'contextual_DSM_path_overhang_columns':int(overhang_candidates.sum()),'overhang_semantic_identity_verified':False,'maximum_context_distance_m':4}
@@ -207,7 +229,8 @@ def chunk_volume(a,cx,cz,base):
     """Compose ground, structures, then vegetation; roofs have final structural priority."""
     from voxel_mapper.retaining_walls import wall_block
     sl=(slice(cz*16,cz*16+16),slice(cx*16,cx*16+16));g=a['ground_y'][sl].T;roof=a['roof_y'][sl].T;wall=a['wall_top'][sl].T;bound=a['boundary_top'][sl].T;canopy=a['canopy_y'][sl].T;trunk=a['trunk_top'][sl].T
-    maximum=int(max(g.max()+2,roof.max(),wall.max(),bound.max(),canopy.max()));
+    maximum=int(max(g.max()+2,roof.max(),wall.max(),bound.max(),canopy.max()))
+    if 'bridge_y' in a:maximum=max(maximum,int(a['bridge_y'][sl].max()))
     if 'forest_chunk_offsets'in a:
         index=cz*(a['ground_y'].shape[1]//16)+cx;lo,hi=a['forest_chunk_offsets'][index:index+2]
         if hi>lo:maximum=max(maximum,int(a['forest_xyz'][lo:hi,1].max()))
@@ -221,8 +244,18 @@ def chunk_volume(a,cx,cz,base):
     v[(y>=base)&(y<=g[:,None,:])]=ID['stone']
     x,z=np.indices((16,16));v[x,g-start,z]=a['ground_material'][sl].T
     v[(y>g[:,None,:])&(y<wall[:,None,:])]=ID['gray_wool']
-    for lx,lz in zip(*np.where(bound!=-32768)):
-        for yy in range(int(g[lx,lz])+1,int(bound[lx,lz])+1):v[lx,yy-start,lz]=ID[wall_block(cx*16+lx,yy,cz*16+lz)]
+    if 'fence_top' in a:
+        for key in ('unknown_boundary_top','retaining_top','rock_top'):
+            tops=a[key][sl].T
+            for lx,lz in zip(*np.where(tops!=-32768)):
+                for yy in range(int(g[lx,lz])+1,int(tops[lx,lz])+1):
+                    v[lx,yy-start,lz]=ID[wall_block(cx*16+lx,yy,cz*16+lz)] if key!='rock_top' else ID[('stone','andesite','cobblestone')[(cx*16+lx+yy+cz*16+lz)%3]]
+        f=a['fence_top'][sl].T;foundation=np.maximum.reduce([g,a['rock_top'][sl].T,a['retaining_top'][sl].T])
+        for lx,lz in zip(*np.where(f!=-32768)):
+            for yy in range(int(foundation[lx,lz])+1,int(f[lx,lz])+1):v[lx,yy-start,lz]=ID['oak_fence']
+    else:
+        for lx,lz in zip(*np.where(bound!=-32768)):
+            for yy in range(int(g[lx,lz])+1,int(bound[lx,lz])+1):v[lx,yy-start,lz]=ID[wall_block(cx*16+lx,yy,cz*16+lz)]
     steps=a['step_slabs'][sl].T;v[x[steps],g[steps]+1-start,z[steps]]=ID['normal_stone_slab']
     cover=a['lowcover'][sl].T;use=(cover!=0)&(wall==-32768)&(bound==-32768);v[x[use],g[use]+1-start,z[use]]=cover[use]
     for lx,lz in zip(*np.where(trunk!=-32768)):
@@ -241,6 +274,12 @@ def chunk_volume(a,cx,cz,base):
     seam=a['seam_low'][sl].T
     for lx,lz in zip(*np.where(roof!=-32768)):
         yy=int(roof[lx,lz]);low=int(seam[lx,lz]);v[lx,low-start:yy-start,lz]=ID['white_wool'];v[lx,yy-start,lz]=ID['white_wool_slab'] if a['roof_half'][sl].T[lx,lz] else ID['white_wool']
+    if 'bridge_y' in a:
+        deck=a['bridge_y'][sl].T;bh=a['bridge_half'][sl].T
+        for lx,lz in zip(*np.where(deck!=-32768)):
+            yy=int(deck[lx,lz]);v[lx,yy-start,lz]=ID['normal_stone_slab'] if bh[lx,lz] else ID['stone_bricks']
+            for dy in (1,2):
+                if yy+dy-start<v.shape[1] and v[lx,yy+dy-start,lz] in (ID['fern'],ID['short_grass']):v[lx,yy+dy-start,lz]=0
     if 'style_wall' in a:
         from voxel_mapper.building_styles import apply_styles
         apply_styles(v,a,sl,start,ID)

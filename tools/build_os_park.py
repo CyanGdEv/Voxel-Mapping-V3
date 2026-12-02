@@ -48,6 +48,7 @@ def acquire_os(root,bounds):
 def path_audit(packed,source):
     """Measure OS polygon path coverage directly, not merely file presence."""
     import rasterio.features
+    from voxel_mapper.park_structures import is_water
     from affine import Affine
     from shapely.geometry import shape,mapping
     from tools.generate_surveyed_park import is_bridge_feature
@@ -60,7 +61,7 @@ def path_audit(packed,source):
     for f in rows:
         p=f["properties"];g=shape(f["geometry"]);group=str(p.get("DescriptiveGroup"))
         if not g.is_valid or g.is_empty or is_bridge_feature(p):continue
-        if "Building" in group or "Inland Water" in group:protected.append((mapping(g),1))
+        if "Building" in group or is_water(p):protected.append((mapping(g),1))
         elif "Path" in group or "Road Or Track" in group or ("General Surface" in group and p.get("Make")=="Manmade") or ("Roadside" in group and p.get("Make")=="Manmade"):path.append((mapping(g),1))
     if not path:raise ValueError("No OS paving polygons")
     expected=rasterio.features.rasterize(path,out_shape=(h,w),transform=tf,dtype="uint8")>0
@@ -79,7 +80,7 @@ def path_audit(packed,source):
 
 def run(park,source,output,fetch_os=False):
     if output.exists():raise ValueError("Fresh output required")
-    config={**PARKS[park],"geometry_source":"OS","building_material_styles":True,"forest_generation":{"enabled":True,"seed":7310,"renderer":"hybrid"}}
+    config={**PARKS[park],"geometry_source":"OS","building_material_styles":True,"forest_generation":{"enabled":False,"seed":7310,"renderer":"hybrid"}}
     bounds=config["bounds_bng"];source.mkdir(parents=True,exist_ok=True)
     if fetch_os:acquire_os(source/"os",bounds)
     inventory=verify_os(source/"os",bounds)
@@ -96,17 +97,25 @@ def run(park,source,output,fetch_os=False):
     if (source/"config.json").exists():
         existing=json.loads((source/"config.json").read_text())
         if existing.get("bounds_bng")!=bounds or existing.get("park")!=config["park"]:raise ValueError("Source configuration differs")
+    if park=="chessington":
+        from tools.acquire_tiger_water import acquire
+        acquire(source)
     (source/"config.json").write_text(json.dumps(config,indent=2))
     output.mkdir(parents=True);output.chmod(0o700)
     packed=output/"packed";metadata=prepare(source,packed)
     audit=path_audit(packed,source)
-    forest=metadata.get("forest_generation",{})
-    if forest.get("algorithm")!="hybrid_measured_v1" or forest.get("hybrid_trees",0)<=0 or forest.get("hybrid_trees")!=forest.get("generated_trees") or min(forest.get(k,0) for k in ("log_blocks","fence_blocks","slab_blocks"))<=0:
-        raise ValueError("Required hybrid forest generation failed")
+    if metadata.get("trees_enabled") is not False or metadata["counts"]["canopy_columns"] or metadata["counts"]["procedural_trunks"]:
+        raise ValueError("Tree-free inspection required")
+    if not metadata.get("structures",{}).get("layer_columns"):
+        raise ValueError("Separate structure audit required")
     ref=make_reference(output/"native-reference")
     result=export(packed,output/(park+"-os.mcworld"),output/"native",ref)
     report={"os_inventory":inventory,"paving_audit":audit,"archive_roundtrip_passed":result["archive_roundtrip_passed"],
             "chunks":result["chunks"],"output_sha256":result["output_sha256"],"limitations":result["limitations"]}
+    report["structures"]=metadata["structures"]
+    report["trees_enabled"]=metadata["trees_enabled"]
+    report["water_features"]=metadata["water_features"]
+    report["tiger_water_source"]=metadata.get("tiger_water_source",{})
     report["raw_vegetation_guide"]=metadata.get("raw_vegetation_guide",{})
     report["canopy_context"]=metadata.get("canopy_context",{})
     (output/"private-export-report.json").write_text(json.dumps(report,indent=2))
