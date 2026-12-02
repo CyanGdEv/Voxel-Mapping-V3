@@ -1,4 +1,4 @@
-name: Phase 53 Alton Towers LiDAR calibration export
+name: Phase 54 Alton Towers material recovery export
 on:
   push:
     branches: ['codex/evidence-aware-environment-detail']
@@ -67,7 +67,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install '.[gis,bedrock,structure-train]' 'cryptography>=44,<48' 'overturemaps==2.1.1'
+      - run: python -m pip install '.[gis,bedrock,structure-train]' 'cryptography>=44,<48' 'overturemaps==2.1.1' 'duckdb>=1.4,<2'
       - name: Verify export and encryption
         run: |
           python -m unittest discover -s tests -p test_public_park_native.py -v
@@ -104,6 +104,8 @@ jobs:
           python -m unittest discover -s tests -p test_lidar_survey_expansion.py -v
           python -m unittest discover -s tests -p test_connected_materials.py -v
           python -m unittest discover -s tests -p test_lidar_calibration.py -v
+          python -m unittest discover -s tests -p test_explicit_material_areas.py -v
+          python -m unittest discover -s tests -p test_phase54_overture.py -v
       - name: Set weekly public EA cache key
         id: ea-week
         run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
@@ -126,7 +128,7 @@ jobs:
           PARK: ${{ matrix.park }}
           VOXEL_OS_WORKERS: ${{ inputs.os_workers || '2' }}
           VOXEL_CHUNK_WORKERS: '4'
-        run: python -m tools.run_encrypted_os_park --park "$PARK" --encrypted "encrypted/$PARK.zip.enc" --public-elevation-cache "$RUNNER_TEMP/voxel-public-ea" --lidar-materials --public-lidar-cache "$RUNNER_TEMP/voxel-public-intensity" --extra-material-sources --expanded-lidar --material-completion --connected-materials --lidar-calibration
+        run: python -m tools.run_encrypted_os_park --park "$PARK" --encrypted "encrypted/$PARK.zip.enc" --public-elevation-cache "$RUNNER_TEMP/voxel-public-ea" --lidar-materials --public-lidar-cache "$RUNNER_TEMP/voxel-public-intensity" --extra-material-sources --expanded-lidar --material-completion --connected-materials --lidar-calibration --explicit-material-areas
       - name: Save public EA elevation only
         if: success() && steps.ea-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
