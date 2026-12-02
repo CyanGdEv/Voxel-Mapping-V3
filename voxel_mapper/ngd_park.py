@@ -10,7 +10,7 @@ from voxel_mapper.public_evidence import sha
 BASE="https://api.os.uk/features/ngd/ofa/v1/collections"
 ROLES=("structure","structureline","structurepoint","compoundstructure","fieldboundary",
        "land","landpoint","landform","landformline","landformpoint","roadtrackorpath",
-       "pathlink","water","waterpoint","waterlink","buildingpart","buildingaccesslocation","streetlight")
+       "pathlink","roadlink","water","waterpoint","waterlink","buildingpart","buildingaccesslocation","streetlight")
 PAGE_LIMIT=20
 STRUCTURE_LINE_PAGE_LIMIT=100
 BNG="http://www.opengis.net/def/crs/EPSG/0/27700"

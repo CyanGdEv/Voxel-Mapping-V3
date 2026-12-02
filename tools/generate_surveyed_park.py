@@ -211,6 +211,11 @@ def prepare(source,output):
     # Spawn on a mapped path near the park centre, with clear headroom.
     z,x=np.where(paths&~buildings&~water&(wall==-32768)&(canopy==-32768));i=np.argmin((x-850)**2+(z-750)**2);sx,sz=int(x[i]),int(z[i]);spawn=[sx,int(ground[sz,sx])+3,sz]
     arrays={'ground_y':ground,'ground_material':material,'surface_classes':classes,'roof_y':roof,'roof_half':half,'wall_top':wall,'seam_low':seam,'boundary_top':boundary,'step_slabs':step_slabs,'canopy_y':canopy,'trunk_top':trunks,'lowcover':cover}
+    from voxel_mapper.transport_detail import resolve as resolve_transport
+    transport_protected=buildings|water|(boundary!=-32768)|(structural_layers['bridge_y']!=-32768)|step_slabs|(wall!=-32768)
+    paint,transport_report=resolve_transport(source,tf,ground,paths,classes==3,transport_protected,surface_labels,mode=config.get('transport_detail','basic'),ngd=ngd_layers)
+    arrays['transport_markings']=paint
+    arrays['transport_protected']=transport_protected
     arrays['surface_material_labels']=surface_labels
     arrays.update(structural_layers)
     from voxel_mapper.bathymetry import load_beds
@@ -262,6 +267,7 @@ def prepare(source,output):
     metadata['ngd']={'acquisition':ngd_report,'structural_candidates':ngd_counts,'added_path_cells':int(ngd_path.sum()),'added_water_cells':int(ngd_water.sum()),'land_and_network_policy':'Context only; no precise material or channel width inferred.'}
     metadata['structures']=structural_report
     metadata['material_evidence']=material_report
+    metadata['transport_detail']=transport_report
     metadata['bathymetry']=bathy_report
     if bathy_report['accepted_cells']:
         metadata['ground_base_y']=max(-64,min(metadata['ground_base_y'],int(bathy_bed[bathy_bed!=-32768].min())-12))
@@ -305,6 +311,9 @@ def chunk_volume(a,cx,cz,base):
     top=(maximum//16+1)*16;start=(base//16)*16;y=np.arange(start,top)[None,:,None];v=np.zeros((16,top-start,16),np.uint16)
     v[(y>=base)&(y<=g[:,None,:])]=ID['stone']
     x,z=np.indices((16,16));v[x,g-start,z]=a['ground_material'][sl].T
+    if 'transport_markings' in a:
+        paint=a['transport_markings'][sl].T;use=paint!=0
+        v[x[use],g[use]-start,z[use]]=np.where(paint[use]==8,ID['yellow_wool'],ID['white_concrete'])
     if 'surveyed_bed_y' in a:
         bed=a['surveyed_bed_y'][sl].T
         for lx,lz in zip(*np.where(bed!=-32768)):

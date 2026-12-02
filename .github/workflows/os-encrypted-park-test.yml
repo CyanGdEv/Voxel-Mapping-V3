@@ -1,4 +1,4 @@
-name: Encrypted OS multi-source material evidence
+name: Encrypted OS road markings and parking detail
 on:
   push:
     branches: ['codex/evidence-aware-environment-detail']
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       authorised_private_use:
-        description: 'Confirm authorised private testing and sufficient OS quota (maximum 1610 requests total including NGD)'
+        description: 'Confirm authorised private testing and sufficient OS quota (maximum 1650 requests total including NGD)'
         type: boolean
         required: true
         default: false
@@ -54,6 +54,7 @@ jobs:
           python -m unittest discover -s tests -p test_wall_cross_sections.py -v
           python -m unittest discover -s tests -p test_bathymetry.py -v
           python -m unittest discover -s tests -p test_material_pipeline.py -v
+          python -m unittest discover -s tests -p test_transport_detail.py -v
       - name: Acquire OS data and export encrypted world bundle
         env:
           OS_DATA_HUB_API_KEY: ${{ secrets.OS_DATA_HUB_API_KEY }}

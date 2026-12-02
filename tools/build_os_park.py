@@ -123,6 +123,13 @@ def path_audit(packed,source):
     zz,xx=np.indices((h,w));rng=((xx.astype(np.int64)*73856093)^(zz.astype(np.int64)*19349663)^171)%100
     rendered=np.zeros_like(a["ground_material"]);apply_surface_palettes(rendered,labels,rng,ID)
     if np.any((labels!=0)&(a["ground_material"]!=rendered)):raise ValueError("Material evidence palette overwritten")
+    if "transport_markings" in a:
+        from voxel_mapper.transport_detail import resolve as resolve_transport
+        marks=a["transport_markings"];protected=a["transport_protected"]
+        mode=meta["transport_detail"]["mode"]
+        replay,_=resolve_transport(source,tf,a["ground_y"],actual,a["surface_classes"]==3,protected,labels,mode=mode,ngd=ngd_layers)
+        if not np.array_equal(replay,marks) or np.any((marks!=0)&(~actual|protected)):
+            raise ValueError("Transport markings audit failed")
     marking_mode=meta.get("building_mode")=="markings_2d"
     if marking_mode:
         guide=meta.get("construction_guides",{})
@@ -143,7 +150,7 @@ def path_audit(packed,source):
 
 def run(park,source,output,fetch_os=False):
     if output.exists():raise ValueError("Fresh output required")
-    config={**PARKS[park],"geometry_source":"OS","building_material_styles":False,"building_mode":"markings_2d","forest_generation":{"enabled":False,"seed":7310,"renderer":"hybrid"}}
+    config={**PARKS[park],"geometry_source":"OS","building_material_styles":False,"building_mode":"markings_2d","transport_detail":"advanced","forest_generation":{"enabled":False,"seed":7310,"renderer":"hybrid"}}
     bounds=config["bounds_bng"];source.mkdir(parents=True,exist_ok=True)
     if fetch_os:acquire_os(source/"os",bounds)
     inventory=verify_os(source/"os",bounds)
@@ -188,6 +195,7 @@ def run(park,source,output,fetch_os=False):
     report["ride_guide_source"]=metadata["ride_guide_source"]
     report["structures"]=metadata["structures"]
     report["material_evidence"]=metadata["material_evidence"]
+    report["transport_detail"]=metadata["transport_detail"]
     report["bathymetry"]=metadata["bathymetry"]
     report["ngd"]=metadata["ngd"]
     # Store the independent 2D layers in a compact private companion payload.

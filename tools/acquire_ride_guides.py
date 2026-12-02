@@ -22,6 +22,8 @@ def acquire(source,bounds):
         if root.tag!="osm" or root.find("error") is not None:raise ValueError("Incomplete OSM response")
         nodes={n.attrib["id"]:(float(n.attrib["lon"]),float(n.attrib["lat"])) for n in root.findall("node")}
         transform=backward.transformers[0].transform;features=[];materials=[];missing=0
+        from voxel_mapper.transport_detail import acquire_osm as acquire_transport
+        acquire_transport(root,nodes,transform,bounds,source)
         for way in root.findall("way"):
             tags={t.attrib["k"]:t.attrib["v"] for t in way.findall("tag")}
             p={"TOID":"osm:way:"+way.attrib["id"],"source":"OpenStreetMap","source_tags":tags}
