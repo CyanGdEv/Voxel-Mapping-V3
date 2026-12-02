@@ -161,7 +161,24 @@ def resolve(source,areas,ngd,cells,paths,*,layers=None):
         report['expanded_lidar']=resolve_context(root,settings['bounds_bng'],paths)
     distance=np.full(paths.shape,255,np.uint8);distance[labels!=0]=0
     report['completion']={'status':'disabled','filled_cells':0}
-    if settings.get('material_completion',False):
+    report['connected_completion']={'status':'disabled'}
+    if settings.get('connected_materials',False):
+        import rasterio
+        from rasterio.transform import from_bounds
+        from voxel_mapper.material_fusion import polygon_grid
+        from voxel_mapper.connected_materials import polygon_constraints,propagate
+        polygons=polygon_grid(path_areas,cells,paths)
+        constraints,pairs,network=polygon_constraints(path_areas,ngd,polygons)
+        with rasterio.open(source/'ea-dtm.tif') as ds:
+            if ds.crs is None or ds.crs.to_epsg()!=27700 or ds.shape!=paths.shape or ds.transform!=from_bounds(*settings['bounds_bng'],paths.shape[1],paths.shape[0]):raise ValueError('Connected material terrain grid mismatch')
+            terrain=ds.read(1,masked=True).astype(np.float32).filled(np.nan)
+        original=labels.copy()
+        labels,distance,crossed,ties,completion=propagate(labels,polygons,paths,bad|conflict,constraints,terrain,pairs)
+        provenance[(original==0)&(labels!=0)&~crossed]=5
+        provenance[(original==0)&(labels!=0)&crossed]=6
+        report['connected_completion']={'status':'evaluated',**network,**completion}
+        if layers is not None:layers['material_surface_constraint']=constraints
+    elif settings.get('material_completion',False):
         from voxel_mapper.material_fusion import polygon_grid
         from voxel_mapper.material_completion import complete
         polygons=polygon_grid(path_areas,cells,paths)
@@ -169,7 +186,7 @@ def resolve(source,areas,ngd,cells,paths,*,layers=None):
         labels,distance,ties,completion=complete(labels,polygons,paths,bad|conflict,max_distance=24)
         provenance[(original==0)&(labels!=0)]=5
         report['completion']={'status':'evaluated',**completion}
-    report['provenance_counts']={name:int((paths&(provenance==code)).sum()) for code,name in enumerate(('unresolved','mapped_tag','reviewed','combined_model','intensity_model','polygon_fill'))}
+    report['provenance_counts']={name:int((paths&(provenance==code)).sum()) for code,name in enumerate(('unresolved','mapped_tag','reviewed','combined_model','intensity_model','polygon_fill','connected_fill'))}
     if layers is not None:layers.update(material_provenance=provenance,material_support_distance=distance)
     report.update(assigned_cells=int(np.count_nonzero(labels)),unresolved_cells=int((paths&(labels==0)).sum()),conflict_cells=int((bad|conflict).sum()),assigned_by_material={LABELS[int(k)]:int(n) for k,n in zip(*np.unique(labels[labels!=0],return_counts=True))},independent_material_accuracy_verified=False)
     return labels,report

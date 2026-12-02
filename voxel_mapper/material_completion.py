@@ -38,5 +38,5 @@ def render_preview(path,labels,paths,provenance):
     colors=np.array([(0,0,0),(165,77,56),(137,100,74),(65,68,72),(163,165,160),(111,112,110),(198,197,190),(170,152,122),(146,109,70),(189,155,107),(53,51,55),(148,149,143),(115,115,110),(201,177,130),(135,112,81),(81,133,54),(62,164,65),(132,88,61),(184,188,190),(218,194,143),(153,155,150),(68,74,80),(96,73,51),(163,118,101),(170,171,166),(150,108,77),(186,51,52),(57,86,177),(101,104,102),(127,131,129),(119,88,65)],np.uint8)
     rgb=colors[labels];rgb[paths&(labels==0)]=(230,40,190);rgb[~paths]=(24,30,25)
     # Inferred fills are deliberately darker than their seed appearance.
-    inferred=provenance==5;rgb[inferred]=(rgb[inferred].astype(np.float32)*.72).astype(np.uint8)
+    inferred=np.isin(provenance,[5,6]);rgb[inferred]=(rgb[inferred].astype(np.float32)*.72).astype(np.uint8)
     with rasterio.open(path,"w",driver="PNG",width=labels.shape[1],height=labels.shape[0],count=3,dtype="uint8") as ds:ds.write(np.moveaxis(rgb,-1,0))
