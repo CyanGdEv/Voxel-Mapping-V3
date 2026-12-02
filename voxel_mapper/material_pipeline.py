@@ -119,6 +119,14 @@ def resolve(source,areas,ngd,cells,paths):
             if ss.crs!=ds.crs or ss.shape!=ds.shape or ss.transform!=ds.transform:raise ValueError('LiDAR material survey grid differs')
             values=ds.read(1,masked=True).astype(np.float32).filled(np.nan);ids=ss.read(1)
         if np.any(ids>len(r['tiles'])):raise ValueError('Unknown LiDAR survey index')
+        from voxel_mapper.material_fusion import read_rgb,classify,polygon_grid
+        rgb=read_rgb(root,config['bounds_bng'],paths.shape)
+        report['fusion']={'status':'registered_rgb_missing','assigned_cells':0}
+        if rgb is not None:
+            polygons=polygon_grid(path_areas,cells,paths)
+            fused,fusion_report=classify(rgb,values,ids,reviewed,paths,labels,bad|conflict,polygons)
+            labels[fused!=0]=fused[fused!=0]
+            report['fusion']={'status':'evaluated',**fusion_report}
         inferred,calibration=infer(values,ids,reviewed,paths,labels,bad|conflict)
         labels[inferred!=0]=inferred[inferred!=0]
         report['intensity'].update(status='calibrated_inference' if inferred.any() else 'aligned_uncalibrated',assigned_cells=int(np.count_nonzero(inferred)),calibration=calibration)
