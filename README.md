@@ -2,6 +2,13 @@
 
 Evidence-backed real-world voxel mapping, runnable in GitHub Actions. This initial implementation uses a local metric projection and a default voxel size of one metre. It is a foundation, **not yet a complete high-detail theme park reconstruction system**.
 
+## Voxel Mapper Studio (development milestone)
+
+A local Qt desktop shell now wraps the existing engine with map selection, search,
+layer controls, budgeted acquisition, background jobs and real GPU voxel previews.
+See [setup and validation](docs/STUDIO.md) and [repository audit / architecture](docs/STUDIO-ARCHITECTURE.md).
+This first slice produces voxel evidence artifacts; native Minecraft export is not yet implemented.
+
 ## Run in Actions
 
 Open Actions → Voxel Mapper 3.1 → Run workflow. Supply a committed JSON configuration path and optionally a committed GeoJSON input path. Without GeoJSON, the workflow requests public OpenStreetMap geometry from Overpass. Download the resulting artifact and inspect `quality-report.json` before using the map.

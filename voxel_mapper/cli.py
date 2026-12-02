@@ -22,6 +22,10 @@ def fetch_osm(bounds):
     data = response.json()
     if data.get("remark"):
         raise ValueError("Overpass returned incomplete data: " + data["remark"])
+    return parse_osm(data)
+
+
+def parse_osm(data):
     features, skipped = [], []
     for element in data.get("elements", []):
         tags = element.get("tags", {})

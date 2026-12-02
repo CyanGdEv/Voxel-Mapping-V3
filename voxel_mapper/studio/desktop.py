@@ -1,0 +1,198 @@
+"""Native shell. Run `voxel-mapper-studio` after building frontend assets."""
+import json
+import multiprocessing as mp
+import queue
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from PySide6.QtCore import QObject, QTimer, QUrl, Signal, Slot, QStandardPaths
+from PySide6.QtGui import QDesktopServices
+from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow
+from PySide6.QtWebChannel import QWebChannel
+from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineSettings
+from PySide6.QtWebEngineWidgets import QWebEngineView
+from .acquisition import Acquisition, DEFAULTS
+from .jobs import worker, new_job_id, atomic_json, validate_request
+
+class Bridge(QObject):
+    event = Signal(str)
+    result = Signal(str)
+    def __init__(self, root, parent=None):
+        super().__init__(parent)
+        self.root = Path(root)
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.settings = {**DEFAULTS, **(json.loads((self.root / "settings.json").read_text()) if (self.root / "settings.json").exists() else {})}
+        self.pool = ThreadPoolExecutor(max_workers=1)
+        self.process = None
+        self.ctx = mp.get_context("spawn")
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.drain)
+        self.timer.start(40)
+        prefs = self.root / "preferences.json"
+        preferences = json.loads(prefs.read_text()) if prefs.exists() else {}
+        self.output = Path(preferences.get("output", str(self.root / "worlds")))
+        self.output.mkdir(parents=True, exist_ok=True)
+        self.last_search = 0
+        self.job_dir = None
+
+    def respond(self, call, value=None, error=None):
+        self.result.emit(json.dumps({"id": call, "value": value, "error": error}))
+
+    @Slot(str)
+    def invoke(self, raw):
+        call = json.loads(raw)
+        ident, action, data = call["id"], call["action"], call.get("data", {})
+        try:
+            if action == "init":
+                self.respond(ident, {"settings": self.settings, "output": str(self.output), "history": self.history(), "usage": Acquisition(self.root / "cache", self.settings).usage()})
+            elif action == "search":
+                if time.monotonic() - self.last_search < 1:
+                    raise ValueError("Wait a second before searching again")
+                self.last_search = time.monotonic()
+                def search():
+                    try:
+                        self.respond(ident, Acquisition(self.root / "cache", self.settings).search(data["query"]))
+                    except Exception:
+                        self.respond(ident, error="Search unavailable or request budget reached. Try again or select directly on the map.")
+                self.pool.submit(search)
+            elif action == "choose_output":
+                directory = QFileDialog.getExistingDirectory(None, "Choose reconstruction folder", str(self.output))
+                if directory:
+                    self.output = Path(directory)
+                    atomic_json(self.root / "preferences.json", {"output": directory})
+                self.respond(ident, str(self.output))
+            elif action == "start":
+                if self.process and self.process.is_alive():
+                    raise ValueError("A generation is already running")
+                validate_request(data)
+                self.job_dir = self.output / new_job_id()
+                self.events = self.ctx.Queue(maxsize=128)
+                self.cancel = self.ctx.Event()
+                self.pause = self.ctx.Event()
+                self.terminal = False
+                self.process = self.ctx.Process(target=worker, args=(str(self.root), str(self.job_dir), data, self.events, self.cancel, self.pause, self.settings))
+                self.process.start()
+                self.respond(ident, {"id": self.job_dir.name})
+            elif action in ("pause", "resume", "cancel"):
+                if not self.process or not self.process.is_alive():
+                    raise ValueError("No active generation")
+                if action == "pause": self.pause.set()
+                if action == "resume": self.pause.clear()
+                if action == "cancel": self.cancel.set()
+                self.respond(ident, True)
+            elif action == "settings":
+                updated = {**self.settings, **{key:value for key,value in data.items() if key in DEFAULTS}}
+                for key, maximum in {"generation":10000,"daily":100000,"monthly":1000000,"retries":3,"cache_days":365}.items():
+                    value = updated[key]
+                    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= maximum:
+                        raise ValueError(f"Invalid {key} limit")
+                updated["concurrency"] = 1
+                updated["stop_at_budget"] = True
+                self.settings = updated
+                atomic_json(self.root / "settings.json", updated)
+                self.respond(ident, updated)
+            elif action == "portal":
+                portals = {"os": "https://osdatahub.os.uk/", "osm": "https://www.openstreetmap.org/copyright"}
+                if data.get("provider") not in portals:
+                    raise ValueError("Unknown official portal")
+                QDesktopServices.openUrl(QUrl(portals[data["provider"]]))
+                self.respond(ident, True)
+            elif action == "save_key":
+                import keyring
+                backend = keyring.get_keyring()
+                if backend.priority < 1 or not any(name in type(backend).__module__ for name in ("Windows", "macOS", "SecretService", "kwallet")):
+                    raise ValueError("Native credential vault unavailable. No key was saved.")
+                key = data["key"].strip()
+                if not 8 <= len(key) <= 500:
+                    raise ValueError("Enter a valid key")
+                keyring.set_password("VoxelMapperStudio", "os-data-hub", key)
+                self.respond(ident, "Saved in the operating system credential vault. OS acquisition is not yet available.")
+            else:
+                raise ValueError("Unknown desktop action")
+        except Exception as exc:
+            self.respond(ident, error=str(exc) if isinstance(exc, ValueError) else "Desktop operation failed; no credentials were logged.")
+
+    def history(self):
+        jobs = []
+        for path in sorted(self.output.glob("*/job.json"), key=lambda p:p.stat().st_mtime, reverse=True)[:50]:
+            try:
+                item = json.loads(path.read_text())
+                if item["status"] == "running" and (not self.job_dir or path.parent != self.job_dir):
+                    item["status"] = "interrupted"
+                item["path"] = str(path.parent)
+                jobs.append(item)
+            except (ValueError, OSError):
+                continue
+        return jobs
+
+    def drain(self):
+        if not self.process:
+            return
+        for _ in range(8):
+            try:
+                event = self.events.get_nowait()
+                if event["type"] in ("complete", "error", "cancelled"):
+                    self.terminal = True
+                self.event.emit(json.dumps(event))
+            except queue.Empty:
+                break
+        if not self.process.is_alive() and not self.terminal:
+            # Queue feeder can lag process exit; a dead worker with no terminal event
+            # is reported after the event queue has drained on a subsequent tick.
+            if getattr(self, "exit_seen", None) == self.process.pid:
+                self.event.emit(json.dumps({"type":"error", "message":"Worker interrupted. Restart from World Library; cached acquisition is retained."}))
+                self.terminal = True
+            self.exit_seen = self.process.pid
+
+    def close(self):
+        if self.process and self.process.is_alive():
+            self.cancel.set()
+            self.process.join(2)
+            if self.process.is_alive():
+                self.process.terminate()
+                self.process.join(2)
+        self.pool.shutdown(wait=False, cancel_futures=True)
+
+class LocalPage(QWebEnginePage):
+    def acceptNavigationRequest(self, url, kind, main):
+        return url.scheme() in ("file", "qrc", "about")
+
+class Window(QMainWindow):
+    def __init__(self, root, assets):
+        super().__init__()
+        self.setWindowTitle("Voxel Mapper Studio")
+        self.resize(1440, 960)
+        self.view = QWebEngineView()
+        self.page = LocalPage(self.view)
+        self.view.setPage(self.page)
+        self.view.settings().setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls, True)
+        self.view.settings().setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessFileUrls, True)
+        self.view.settings().setAttribute(QWebEngineSettings.WebAttribute.JavascriptEnabled, True)
+        self.channel = QWebChannel(self.page)
+        self.bridge = Bridge(root, self)
+        self.channel.registerObject("desktop", self.bridge)
+        self.page.setWebChannel(self.channel)
+        self.setCentralWidget(self.view)
+        self.view.load(QUrl.fromLocalFile(str(assets / "index.html")))
+
+    def closeEvent(self, event):
+        self.bridge.close()
+        event.accept()
+
+def main():
+    mp.freeze_support()
+    app = QApplication(sys.argv)
+    app.setApplicationName("VoxelMapperStudio")
+    assets = Path(__file__).parent / "web"
+    if not (assets / "index.html").exists():
+        assets = Path(__file__).resolve().parents[2] / "studio/frontend/dist"
+    if not (assets / "index.html").exists():
+        raise SystemExit("Build frontend first: cd studio/frontend && npm ci && npm run build")
+    root = Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppLocalDataLocation))
+    window = Window(root, assets)
+    window.show()
+    sys.exit(app.exec())
+
+if __name__ == "__main__":
+    main()

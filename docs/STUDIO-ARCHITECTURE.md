@@ -10,7 +10,7 @@ and strict accuracy checks remain supported. No surveyed accuracy is claimed.
 
 * `voxel_mapper.cli.build`: existing reconstruction; optional batch event callback
   and cooperative cancellation are additive. World scale remains one metre.
-* `voxel_mapper.studio.acquisition`: public provider access, SQLite request budgets,
+* `voxel_mapper.studio.acquisition`: OSM Map API / Overpass / Nominatim access, SQLite request budgets,
   cache and attribution. Counters are local attempts, never provider quota balances.
 * `voxel_mapper.studio.jobs`: spawn workers, durable job manifests/event journals,
   generation and bounded preview batches. No credentials cross the worker boundary.
@@ -41,6 +41,6 @@ Public OSM works without keys. Approximate drafts preserve assumptions in report
 Licensing remains source-specific: OSM attribution and ODbL obligations must be
 reviewed before redistribution. OS premium data is not acquired by this milestone.
 
-Preview meshes use chunk/material instancing, bounding-sphere frustum culling and a
+Preview meshes use chunk/feature-kind instancing, bounding-sphere frustum culling and a
 100,000-block sample cap. Full-world meshing/LOD and million-block benchmarks remain
 work; no claim of production readiness is made for this first slice.

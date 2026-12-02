@@ -5,3 +5,6 @@ node_modules/
 studio/frontend/dist/
 output/
 *.pyc
+voxel_mapper/studio/web/
+build/
+dist/
