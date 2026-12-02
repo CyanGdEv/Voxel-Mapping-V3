@@ -216,6 +216,16 @@ def resolve(source,areas,ngd,cells,paths,*,layers=None):
         from voxel_mapper.material_fusion import polygon_grid
         from voxel_mapper.explicit_material_areas import apply as apply_explicit
         report['explicit_area_corrections']=apply_explicit(path_areas,cells,paths,polygon_grid(path_areas,cells,paths),settings,labels,provenance,distance,bad|conflict)
+    if settings.get('bounds_bng') and settings.get('material_completion',False):
+        from voxel_mapper.lidar_surface_features import read_features,unresolved_audit
+        from voxel_mapper.material_fusion import polygon_grid
+        from voxel_mapper.connected_materials import polygon_constraints
+        polygons=polygon_grid(path_areas,cells,paths)
+        constraints,_,_=polygon_constraints(path_areas,ngd,polygons)
+        features=read_features(root,settings['bounds_bng'],paths.shape)
+        density,roughness,_=features if features is not None else (None,None,None)
+        gap,report['unresolved_material_audit']=unresolved_audit(labels,paths,polygons,constraints,bad|conflict,density,roughness)
+        if layers is not None:layers['material_gap_priority']=gap
     report['provenance_counts']={name:int((paths&(provenance==code)).sum()) for code,name in enumerate(('unresolved','mapped_tag','reviewed','combined_model','intensity_model','polygon_fill','connected_fill','lidar_calibration_candidate','user_area_correction'))}
     if layers is not None:layers.update(material_provenance=provenance,material_support_distance=distance)
     report.update(assigned_cells=int(np.count_nonzero(labels)),unresolved_cells=int((paths&(labels==0)).sum()),conflict_cells=int((bad|conflict).sum()),assigned_by_material={LABELS[int(k)]:int(n) for k,n in zip(*np.unique(labels[labels!=0],return_counts=True))},independent_material_accuracy_verified=False)
