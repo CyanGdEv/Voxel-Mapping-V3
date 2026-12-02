@@ -4,12 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "voxel-mapper"
-version = "3.2.0.dev0"
+version = "3.2.0.dev1"
 requires-python = ">=3.11"
-dependencies = ["pyproj>=3.6,<4", "shapely>=2,<3", "requests>=2.32,<3"]
+dependencies = ["pyproj>=3.6,<4", "shapely>=2,<3", "requests>=2.32,<3", "nbtlib>=2.0.4,<3"]
 
 [project.scripts]
 voxel-mapper = "voxel_mapper.cli:main"
+voxel-mapper-export = "voxel_mapper.studio.export_cli:main"
 voxel-mapper-studio = "voxel_mapper.studio.desktop:main"
 
 [tool.setuptools.packages.find]

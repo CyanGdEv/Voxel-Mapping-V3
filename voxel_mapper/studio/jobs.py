@@ -4,6 +4,7 @@ import math
 import os
 import time
 import uuid
+from dataclasses import asdict
 from pathlib import Path
 from voxel_mapper.cli import build
 from .acquisition import Acquisition
@@ -33,6 +34,11 @@ def validate_request(request):
         raise ValueError("Choose Java or Bedrock")
     if not request.get("layers") or not set(request["layers"]).issubset(LAYERS):
         raise ValueError("Choose at least one available reconstruction layer")
+    export_format = request.get("export_format", "voxels")
+    if export_format not in ("voxels", "java-folder", "java-zip"):
+        raise ValueError("This build supports Java native export or voxel evidence only; Bedrock export is unavailable")
+    if export_format.startswith("java-") and request["edition"] != "java":
+        raise ValueError("Java export requires the Java edition target")
     return area
 
 def worker(root, job_dir, request, events, cancel, pause, settings, fixture=None):
@@ -98,8 +104,32 @@ def worker(root, job_dir, request, events, cancel, pause, settings, fixture=None
         checkpoint()
         if not report["voxel_records"]:
             raise ValueError("No blocks were reconstructed from this selection")
-        manifest.update(status="completed", report=report, blocks=report["voxel_records"], elapsed=round(time.monotonic()-started,2))
-        emit("complete", stage="Voxel reconstruction complete", report=report, path=str(job_dir), native_export=False)
+        native_export = False
+        export_info = None
+        export_format = request.get("export_format", "voxels")
+        if export_format != "voxels":
+            from .java_export import JavaExporter
+            from .block_store import voxel_blocks
+            from .exporters import export_validated
+            emit("stage", stage="Composing Java blocks and writing Anvil chunks")
+            metadata = {"accuracy_findings":len(report["issues"]), "limitations":report["limitations"],
+                        "source_voxel_sha256":report["sha256"], "skipped_osm_relations":len(skipped),
+                        "sources":[{"id":source["id"], "license":source["license"]} for source in sources]}
+            def progress(**counts):
+                emit("export", **counts)
+            def validated(validation):
+                nonlocal export_info
+                export_info = asdict(validation)
+            exporter = JavaExporter(manifest["name"], metadata, checkpoint, progress)
+            destination = job_dir / ("java-world.zip" if export_format == "java-zip" else "java-world")
+            artifact = export_validated(exporter, voxel_blocks(job_dir/"voxels.jsonl",metadata,checkpoint), destination, validated)
+            export_info.update(path=str(artifact), edition="java", target_version="1.20.4", format=export_format)
+            atomic_json(job_dir/"export-validation.json", export_info)
+            native_export = True
+        manifest.update(status="completed", report=report, blocks=report["voxel_records"], export=export_info,
+                        elapsed=round(time.monotonic()-started,2))
+        emit("complete", stage="Java export validated" if native_export else "Voxel reconstruction complete",
+             report=report, path=str(job_dir), native_export=native_export, export=export_info)
     except Cancelled:
         manifest["status"] = "cancelled"
         emit("cancelled", stage="Cancelled; cached source data retained")

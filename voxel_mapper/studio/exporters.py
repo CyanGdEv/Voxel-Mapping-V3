@@ -2,6 +2,8 @@
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
+import tempfile
+import os
 
 @dataclass(frozen=True)
 class Block:
@@ -12,6 +14,7 @@ class Block:
     states: tuple[tuple[str, str], ...] = ()
     source: str = ""
     confidence: str = "unresolved"
+    priority: int = 0
 
 @dataclass(frozen=True)
 class Validation:
@@ -19,6 +22,7 @@ class Validation:
     chunks_read_back: int
     block_states_ok: bool
     errors: tuple[str, ...] = ()
+    blocks_read_back: int = 0
 
     @property
     def valid(self):
@@ -35,6 +39,9 @@ REGISTRY = {
 }
 
 def translate(block, edition):
+    if edition == "java":
+        from .palette import java_state
+        return java_state(block.name, block.states)
     if block.states or block.name not in REGISTRY or edition not in REGISTRY[block.name]:
         raise ValueError(f"Unverified block translation: {block.name} ({edition})")
     return REGISTRY[block.name][edition]
@@ -51,9 +58,23 @@ class PendingNativeExporter:
     def validate(self, destination):
         return Validation(False, 0, False, ("Native exporter unavailable",))
 
-def export_validated(exporter, blocks, destination):
-    artifact = exporter.write(blocks, destination)
-    result = exporter.validate(artifact)
-    if not result.valid:
-        raise ValueError("Export validation failed: " + "; ".join(result.errors))
-    return artifact
+def export_validated(exporter, blocks, destination, on_validated=None):
+    """Publish only a validated result. Existing destinations are never replaced."""
+    destination = Path(destination)
+    if destination.exists():
+        raise FileExistsError("Export destination already exists; choose a new name")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".voxel-export-", dir=destination.parent) as temp:
+        staging = Path(temp) / destination.name
+        artifact = exporter.write(blocks, staging)
+        result = exporter.validate(artifact)
+        if not result.valid:
+            raise ValueError("Export validation failed: " + "; ".join(result.errors))
+        getattr(exporter, "checkpoint", lambda: None)()
+        if destination.exists():
+            raise FileExistsError("Export destination was created during validation")
+        # Both paths are on the same filesystem. Consumers never see partial chunks.
+        os.rename(artifact, destination)
+        if on_validated:
+            on_validated(result)
+    return destination

@@ -139,3 +139,44 @@ class PauseTests(unittest.TestCase):
             finally:
                 if process.is_alive():process.terminate();process.join(5)
                 q.close()
+
+
+class NativeJobTests(unittest.TestCase):
+    def test_java_export_is_completed_only_after_native_readback(self):
+        from voxel_mapper.studio.java_export import JavaExporter
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);fixture=root/'fixture.json';fixture.write_text(json.dumps(sample()))
+            q=queue.Queue();ctx=mp.get_context('spawn')
+            worker(root,root/'job',{**request(),'export_format':'java-zip'},q,ctx.Event(),ctx.Event(),{},fixture)
+            events=[]
+            while not q.empty():events.append(q.get())
+            final=events[-1]
+            self.assertEqual(final['type'],'complete',final)
+            self.assertTrue(final['native_export'])
+            self.assertTrue(final['export']['block_states_ok'])
+            self.assertGreater(final['export']['chunks_read_back'],0)
+            self.assertGreater(final['export']['blocks_read_back'],0)
+            self.assertTrue(JavaExporter().validate(Path(final['export']['path'])).valid)
+            manifest=json.loads((root/'job/job.json').read_text())
+            self.assertEqual(manifest['status'],'completed')
+            self.assertEqual(manifest['export'],final['export'])
+
+    def test_bedrock_native_request_rejected_before_network(self):
+        with self.assertRaises(ValueError):validate_request({**request(),'edition':'bedrock','export_format':'bedrock'})
+        with self.assertRaises(ValueError):validate_request({**request(),'edition':'bedrock','export_format':'java-zip'})
+
+    def test_validation_failure_keeps_evidence_without_publishing_world(self):
+        from unittest.mock import patch
+        from voxel_mapper.studio.exporters import Validation
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);fixture=root/'fixture.json';fixture.write_text(json.dumps(sample()))
+            q=queue.Queue();ctx=mp.get_context('spawn')
+            with patch('voxel_mapper.studio.java_export.JavaExporter.validate',return_value=Validation(False,0,False,('Readback failed',))):
+                worker(root,root/'job',{**request(),'export_format':'java-zip'},q,ctx.Event(),ctx.Event(),{},fixture)
+            events=[]
+            while not q.empty():events.append(q.get())
+            self.assertEqual(events[-1]['type'],'error')
+            self.assertFalse(any(e['type']=='complete' for e in events))
+            self.assertFalse((root/'job/java-world.zip').exists())
+            self.assertTrue((root/'job/quality-report.json').exists())
+            self.assertEqual(json.loads((root/'job/job.json').read_text())['status'],'failed')
