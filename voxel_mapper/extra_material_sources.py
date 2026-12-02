@@ -98,7 +98,7 @@ def duckdb_overture(bbox,path):
     """Bounded alternate official cloud GeoParquet query in a timed child."""
     import sys
     release="2026-11-18.0"
-    script="""
+    script=r"""
 import sys,json,duckdb
 from pathlib import Path
 bounds=json.loads(sys.argv[1]);out=Path(sys.argv[2]);release=sys.argv[3]
