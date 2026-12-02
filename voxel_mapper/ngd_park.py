@@ -1,0 +1,172 @@
+"""Bounded OS NGD discovery, acquisition and conservative park overlays."""
+import json,os,re
+from pathlib import Path
+from collections import Counter
+import numpy as np
+import requests
+from shapely.geometry import shape,box,mapping
+from voxel_mapper.os_survey import safe_ngd_next_params
+from voxel_mapper.public_evidence import sha
+BASE="https://api.os.uk/features/ngd/ofa/v1/collections"
+ROLES=("structure","structureline","structurepoint","compoundstructure","fieldboundary",
+       "land","landpoint","landform","landformline","landformpoint","roadtrackorpath",
+       "pathlink","water","waterpoint","waterlink","buildingpart","buildingaccesslocation","streetlight")
+PAGE_LIMIT=20
+BNG="http://www.opengis.net/def/crs/EPSG/0/27700"
+
+def select_collections(entries):
+    choices={}
+    for entry in entries:
+        ident=str(entry.get("id",""))
+        m=re.fullmatch(r"[a-z]+-[a-z]+-([a-z]+)-(\d+)",ident)
+        if not m or m[1] not in ROLES:continue
+        if m[1] not in choices or int(m[2])>choices[m[1]][0]:
+            choices[m[1]]=(int(m[2]),ident)
+    return {role:v[1] for role,v in choices.items()}
+
+def acquire(source,bounds,*,key=None,get=None,max_pages=PAGE_LIMIT):
+    key=key or os.environ.get("OS_DATA_HUB_API_KEY")
+    get=get or requests.get
+    if not 1<=max_pages<=PAGE_LIMIT:raise ValueError("NGD page budget exceeded")
+    root=source/"ngd";root.mkdir(exist_ok=True);root.chmod(0o700)
+    report={"bounds_bng":list(bounds),"collections":{},"requests":0,
+            "request_limit":1+len(ROLES)*max_pages,"lineage":"Ordnance Survey; shared MasterMap lineage",
+            "licence":"Premium OS terms; encrypted private outputs only"}
+    def request(url,params):
+        report["requests"]+=1
+        try:r=get(url,params={**params,"key":key},timeout=(10,45),allow_redirects=False)
+        except requests.RequestException:raise ValueError("network_error") from None
+        if r.status_code!=200:raise ValueError("HTTP_"+str(r.status_code))
+        return r.json()
+    try:
+        if not key:raise ValueError("missing_credential")
+        catalogue=request(BASE,{});choices=select_collections(catalogue["collections"])
+        report["catalogue_status"]="available"
+    except Exception as exc:
+        report["catalogue_status"]=str(exc) if str(exc).startswith("HTTP_") else type(exc).__name__
+        choices={}
+    extent=box(*bounds)
+    for role in ROLES:
+        ident=choices.get(role);row={"collection":ident,"status":"not_listed","features":0};report["collections"][role]=row
+        if not ident:continue
+        endpoint=BASE+"/"+ident+"/items";params={"bbox":",".join(map(str,bounds)),"bbox-crs":BNG,"crs":BNG,"limit":100}
+        seen=set();pages=set();features=[];matched=None;rejected=0
+        try:
+            complete=False
+            for i in range(max_pages):
+                token=json.dumps(params,sort_keys=True)
+                if token in pages:raise ValueError("pagination_loop")
+                pages.add(token);data=request(endpoint,params)
+                if data.get("type")!="FeatureCollection":raise ValueError("invalid_feature_collection")
+                if isinstance(data.get("numberMatched"),int):
+                    if matched is not None and matched!=data["numberMatched"]:raise ValueError("inventory_changed")
+                    matched=data["numberMatched"]
+                for f in data["features"]:
+                    p=f.get("properties",{});fid=str(p.get("osid") or f.get("id") or "")
+                    if not fid or fid in seen:raise ValueError("duplicate_or_missing_osid")
+                    seen.add(fid)
+                    if not f.get("geometry"):rejected+=1;continue
+                    g=shape(f["geometry"])
+                    if not g.is_valid or g.is_empty:rejected+=1;continue
+                    # Native BNG output only; a geographic response cannot be
+                    # mistaken for metres or silently transformed.
+                    if not g.intersects(extent):
+                        if abs(g.bounds[0])<=180 and abs(g.bounds[1])<=90:raise ValueError("unexpected_geographic_crs")
+                        rejected+=1;continue
+                    clipped=g.intersection(extent)
+                    if clipped.is_empty:rejected+=1;continue
+                    features.append({"type":"Feature","id":fid,"geometry":mapping(clipped),"properties":p})
+                next_link=next((l["href"] for l in data.get("links",[]) if l.get("rel")=="next"),None)
+                if not next_link:
+                    complete=True;break
+                nxt=safe_ngd_next_params(endpoint,next_link)
+                # Keep the bounded query and explicit CRS even if the server
+                # returns only an offset in its pagination link.
+                fixed={"bbox":",".join(map(str,bounds)),"bbox-crs":BNG,"crs":BNG,"limit":"100"}
+                if any(k in nxt and str(nxt[k])!=v for k,v in fixed.items()):
+                    raise ValueError("pagination_query_changed")
+                params={**nxt,**fixed}
+            row.update(returned=len(seen),rejected=rejected,number_matched=matched)
+            if not complete or (matched is not None and len(seen)!=matched):
+                row["status"]="incomplete";continue
+            path=root/(role+".geojson")
+            # No links or request URLs are retained in private data payloads.
+            path.write_text(json.dumps({"type":"FeatureCollection","features":features}).replace(key,"[REDACTED]"));path.chmod(0o600)
+            row.update(status="complete",features=len(features),sha256=sha(path),description_counts=dict(Counter(str(f["properties"].get("description","")) for f in features)))
+        except Exception as exc:
+            row["status"]=str(exc) if str(exc).startswith("HTTP_") else type(exc).__name__
+    (root/"report.json").write_text(json.dumps(report,indent=2));return report
+
+def load(source):
+    root=source/"ngd"
+    if not (root/"report.json").exists():return {},{"catalogue_status":"not_acquired"}
+    report=json.loads((root/"report.json").read_text());layers={}
+    for role,r in report["collections"].items():
+        if r["status"]!="complete":continue
+        path=root/(role+".geojson")
+        if sha(path)!=r["sha256"]:raise ValueError("NGD source hash mismatch")
+        layers[role]=json.loads(path.read_text())["features"]
+    return layers,report
+
+def structural_features(layers,areas,lines):
+    from voxel_mapper.park_structures import kind
+    from shapely.ops import unary_union
+    # Exact existing same-kind geometry is retained; classify overlapping
+    # generic obstruction lines with explicit wall evidence at cell level.
+    existing={}
+    for layer,features in (("area",areas),("line",lines)):
+        for f in features:
+            k=kind(f["properties"],layer)
+            if k in ("bridge","wall","rock","fence","unknown") and f.get("geometry"):
+                g=shape(f["geometry"])
+                if g.is_valid and not g.is_empty:existing.setdefault((layer,k),[]).append(g)
+    union={k:unary_union(v) for k,v in existing.items()}
+    out={"area":[],"line":[],"point":[]};counts=Counter()
+    for role in ("structure","structureline","fieldboundary","structurepoint","landform","landformline","landformpoint","buildingaccesslocation"):
+        for f in layers.get(role,[]):
+            p=f["properties"];desc=str(p.get("description","")).lower();g=shape(f["geometry"])
+            if role=="fieldboundary" and desc!="wall":continue
+            if role=="buildingaccesslocation":term="Entrance"
+            elif desc in ("wall","retaining wall","sea wall"):term="Wall"
+            elif desc in ("fence","railing"):term="Fence"
+            elif desc in ("rock","boulder","cliff","rock outcrop","scree"):term="Rock"
+            elif desc in ("footbridge","bridge") and "path" in str(p.get("networkover","")).lower():term="Footbridge"
+            elif desc=="footbridge":term="Footbridge"
+            elif desc=="built obstruction" and role=="structureline":term="Built Obstruction"
+            elif desc in ("gate","stile","entrance","opening"):term=desc.title()
+            else:continue
+            layer="area" if g.geom_type in ("Polygon","MultiPolygon") else "line" if g.geom_type in ("LineString","MultiLineString") else "point" if g.geom_type in ("Point","MultiPoint") else None
+            if not layer:continue
+            prop={"TOID":"ngd:"+str(f["id"]),"DescriptiveTerm":term,"DescriptiveGroup":"Structure","source":"OS NGD","ngd_role":role,"ngd_description":desc,"networkover":p.get("networkover"),"networkunder":p.get("networkunder")}
+            if term=="Built Obstruction":prop["PhysicalPresence"]="Obstructing"
+            k=kind(prop,layer)
+            old=union.get((layer,k))
+            if old is not None and k:
+                # Avoid re-adding same geometry, especially bridge polygons.
+                if layer=="area" and g.area>0 and g.intersection(old).area/g.area>.75:counts["matched_existing"]+=1;continue
+                if layer=="line" and g.length>0 and g.intersection(old.buffer(.5)).length/g.length>.9:counts["matched_existing"]+=1;continue
+            if term=="Footbridge" and layer!="area":continue
+            if k is None and term not in ("Entrance","Gate","Stile","Opening"):continue
+            out[layer].append({"type":"Feature","geometry":mapping(g),"properties":prop});counts[term]+=1
+    return out,dict(counts)
+
+def surface_masks(layers,cells,paths,buildings,water,bridge):
+    """Add only explicit surface polygons on unclaimed terrain, never width buffers."""
+    ngd_path=np.zeros_like(paths);ngd_water=np.zeros_like(paths)
+    for f in layers.get("water",[]):
+        g=shape(f["geometry"])
+        if g.geom_type not in ("Polygon","MultiPolygon"):continue
+        z,x=cells(g,False);ngd_water[z,x]=True
+    ngd_water&=~(paths|buildings|water)
+    for f in layers.get("roadtrackorpath",[]):
+        p=f["properties"];d=str(p.get("description","")).lower()
+        # No blanket road/curtilage, ford, roofed path or unmade track promotion.
+        if d not in ("path","path and steps","pavement","pavement and steps","cycle way","towing path"):continue
+        if str(p.get("status","")).lower() in ("under construction","proposed"):continue
+        cover=str(p.get("landcovera","")).lower()
+        if cover and not any(v in cover for v in ("made","artificial")):continue
+        g=shape(f["geometry"])
+        if g.geom_type not in ("Polygon","MultiPolygon"):continue
+        z,x=cells(g,False);ngd_path[z,x]=True
+    ngd_path&=~(paths|buildings|water|ngd_water|bridge)
+    return ngd_path,ngd_water

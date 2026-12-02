@@ -85,6 +85,26 @@ def path_audit(packed,source):
         if not np.array_equal(corrected,a.get("tiger_water_reclassified",np.zeros_like(corrected))) or not np.all(a["ground_material"][corrected]==ID["water"]):
             raise ValueError("Tiger Rock water conflict audit failed")
         expected &= ~corrected
+    # Replay the supplement from complete hashed NGD sources on otherwise
+    # unclaimed cells. MasterMap paving is still a strict required baseline.
+    from voxel_mapper.ngd_park import load as load_ngd,structural_features,surface_masks
+    ngd_layers,_=load_ngd(source)
+    if ngd_layers:
+        def cells(g,touched=False):
+            return np.where(rasterio.features.rasterize([(mapping(g),1)],out_shape=(h,w),transform=tf,dtype="uint8",all_touched=touched)>0)
+        raster=lambda geoms,touched=False:rasterio.features.rasterize(geoms,out_shape=(h,w),transform=tf,dtype="uint8",all_touched=touched)>0 if geoms else np.zeros((h,w),bool)
+        op=raster(path);bm=raster(building);wet=raster(oswater)
+        wet|=raster(oswater,True)&~bm&~op
+        if extra.exists():wet|=raster([(f["geometry"],1) for f in json.loads(extra.read_text())["features"]],True)&~op&~bm
+        wet|=corrected
+        op|=np.zeros_like(op) # retain original MasterMap path mask for conflict checks
+        oslines=json.loads((source/"os/Topography_TopographicLine.geojson").read_text())["features"]
+        st,_=structural_features(ngd_layers,rows,oslines)
+        bridge=raster([(f["geometry"],1) for f in rows+st["area"] if is_bridge_feature(f["properties"]) and shape(f["geometry"]).is_valid and not shape(f["geometry"]).is_empty],True)
+        npth,nwat=surface_masks(ngd_layers,cells,op,bm,wet,bridge)
+        if not np.array_equal(npth,a["ngd_path_added"]) or not np.array_equal(nwat,a["ngd_water_added"]) or not np.all(a["ground_material"][nwat]==ID["water"]):
+            raise ValueError("NGD surface overlay audit failed")
+        expected|=npth
     actual=np.isin(a["surface_classes"],[3,4])
     if not expected.any() or not np.array_equal(actual,expected):
         raise ValueError("OS paving polygon coverage mismatch")
@@ -131,6 +151,8 @@ def run(park,source,output,fetch_os=False):
     if park=="chessington":
         from tools.acquire_tiger_water import acquire
         acquire(source)
+    from voxel_mapper.ngd_park import acquire as acquire_ngd
+    acquire_ngd(source,bounds)
     from tools.acquire_ride_guides import acquire as acquire_ride_guides
     acquire_ride_guides(source,bounds)
     (source/"config.json").write_text(json.dumps(config,indent=2))
@@ -148,6 +170,7 @@ def run(park,source,output,fetch_os=False):
     report["construction_guides"]=metadata["construction_guides"]
     report["ride_guide_source"]=metadata["ride_guide_source"]
     report["structures"]=metadata["structures"]
+    report["ngd"]=metadata["ngd"]
     # Store the independent 2D layers in a compact private companion payload.
     # Independent building and ride masks retain any withheld overlaps.
     with np.load(packed/"park.npz",allow_pickle=False) as a:

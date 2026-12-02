@@ -80,6 +80,9 @@ def prepare(source,output):
         if x1<=x0 or z1<=z0:return np.array([],int),np.array([],int)
         mask=rasterize([(mapping(g),1)],out_shape=(z1-z0,x1-x0),transform=tf*Affine.translation(x0,z0),all_touched=boundary,dtype='uint8');z,x=np.where(mask);return z+z0,x+x0
     from voxel_mapper.park_structures import is_water,build as build_structures
+    from voxel_mapper.ngd_park import load as load_ngd,structural_features,surface_masks
+    ngd_layers,ngd_report=load_ngd(source) if not public_mapping else ({},{'catalogue_status':'not_acquired'})
+    ngd_structures,ngd_counts=structural_features(ngd_layers,areas,lines) if ngd_layers else ({'area':[],'line':[],'point':[]},{})
     water_rows=[];road_mask=np.zeros_like(paths);tiger_water_core=np.zeros_like(paths);tiger_water_reclassified=np.zeros_like(paths)
     # Provider polygons take precedence; no centreline widening or image materials.
     for f in areas:
@@ -118,6 +121,14 @@ def prepare(source,output):
         from voxel_mapper.tiger_channel import channel_conflicts
         tiger_water_reclassified=channel_conflicts(tiger_water_core,paths,road_mask,buildings,water,terrain)
         water[tiger_water_reclassified]=True
+    ngd_bridge_mask=np.zeros_like(paths)
+    for f in areas+ngd_structures['area']:
+        if is_bridge_feature(f['properties']):
+            geom=shape(f['geometry'])
+            if geom.is_valid and not geom.is_empty:
+                bz,bx=cells(geom,True);ngd_bridge_mask[bz,bx]=True
+    ngd_path,ngd_water=surface_masks(ngd_layers,cells,paths,buildings,water,ngd_bridge_mask)
+    paths|=ngd_path;classes[ngd_path]=4;water|=ngd_water
     mapped_approaches=paths.copy()
     # Polygon precedence is independent of feature order. Natural woodland
     # context must never recolour a mapped hard surface or building/water.
@@ -169,7 +180,7 @@ def prepare(source,output):
             geom=shape(f['geometry'])
             if geom.is_valid and not geom.is_empty:
                 z,x=cells(geom,True);steps[z,x]=True
-    structural_layers,structural_report=build_structures(areas,lines,cells,ground,terrain,surface,offset,paths,buildings,water,wall,approach_paths=mapped_approaches,points=points)
+    structural_layers,structural_report=build_structures(areas+ngd_structures['area'],lines+ngd_structures['line'],cells,ground,terrain,surface,offset,paths,buildings,water,wall,approach_paths=mapped_approaches,points=points+ngd_structures['point'])
     boundary=np.maximum.reduce([structural_layers[k] for k in ("fence_top","rock_top","retaining_top","unknown_boundary_top")])
     # Walkable half-height transition previews on moderate path slopes.
     rise=np.zeros((h,w),bool)
@@ -198,6 +209,7 @@ def prepare(source,output):
     arrays={'ground_y':ground,'ground_material':material,'surface_classes':classes,'roof_y':roof,'roof_half':half,'wall_top':wall,'seam_low':seam,'boundary_top':boundary,'step_slabs':step_slabs,'canopy_y':canopy,'trunk_top':trunks,'lowcover':cover}
     arrays.update(structural_layers)
     arrays['tiger_water_reclassified']=tiger_water_reclassified
+    arrays['ngd_path_added']=ngd_path;arrays['ngd_water_added']=ngd_water
     guide_report=None
     if config.get('building_mode')=='markings_2d':
         from voxel_mapper.construction_guides import build as build_guides
@@ -239,6 +251,7 @@ def prepare(source,output):
         metadata['ride_guide_source']=json.loads((source/'ride-guide-receipt.json').read_text()) if (source/'ride-guide-receipt.json').exists() else {'status':'not_acquired'}
         metadata['limitations']=[v for v in metadata['limitations'] if 'Roof/wall skins' not in v]
         metadata['limitations']+=guide_report['limitations']
+    metadata['ngd']={'acquisition':ngd_report,'structural_candidates':ngd_counts,'added_path_cells':int(ngd_path.sum()),'added_water_cells':int(ngd_water.sum()),'land_and_network_policy':'Context only; no precise material or channel width inferred.'}
     metadata['structures']=structural_report
     metadata['trees_enabled']=bool(forest_settings.get('enabled',True))
     metadata['water_features']=water_rows
