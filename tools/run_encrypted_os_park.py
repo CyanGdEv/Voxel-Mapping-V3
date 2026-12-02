@@ -11,7 +11,8 @@ def quiet_build(park,source,output,**kwargs):
     stdout=os.dup(1);stderr=os.dup(2)
     started=time.monotonic()
     allowed={'base_acquisition','base_acquisition_complete','supplement_acquisition','supplement_acquisition_complete','reconstruction','source_audit','native_reference','native_compose_encode','archive_roundtrip','full_voxel_readback','verified'}
-    sources={'os_mastermap','ea_dtm','ea_dsm','os_ngd','material_evidence','bathymetry','osm_guides'}
+    from voxel_mapper.ngd_park import ROLES
+    sources={'os_mastermap','ea_dtm','ea_dsm','os_ngd','material_evidence','bathymetry','osm_guides'}|{'ngd_'+role for role in ROLES}
     allowed.update(name+suffix for name in sources for suffix in ('_start','_end'))
     allowed.update({'native_chunks_checkpoint','readback_chunks_checkpoint'})
     stop=threading.Event();lock=threading.Lock();active=set();last=['starting']

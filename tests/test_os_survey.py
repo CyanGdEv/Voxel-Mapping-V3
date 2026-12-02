@@ -104,3 +104,15 @@ class SurveyEnvelopeTests(unittest.TestCase):
                 acquire_gardens(root,key='fake',max_pages=1,bounds=(100,200,300,400))
             self.assertEqual(get.call_args.kwargs['params']['bbox'],'100,200,300,400,EPSG:27700')
             with self.assertRaises(ValueError):acquire_gardens(root,key='fake',bounds=(101,200,300,400))
+
+
+class SurveyCompletenessTests(unittest.TestCase):
+    def test_short_page_cannot_claim_complete_inventory(self):
+        class Response:
+            status_code=200
+            def json(self):return {'type':'FeatureCollection','features':[{'properties':{'TOID':'a'}}],'numberMatched':2}
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);kind='Topography_TopographicArea'
+            (root/'advertised-types.json').write_text(json.dumps([kind]))
+            report=acquire_gardens(root,key='fake',request_get=lambda *a,**kw:Response())
+            self.assertFalse(report['layers'][0]['complete']);self.assertEqual(report['layers'][0]['status'],'failed')

@@ -36,7 +36,9 @@ def acquire_os(root,bounds,*,workers=1):
     tiles=[(x0,y0,mx,my),(mx,y0,x1,my),(x0,my,mx,y1),(mx,my,x1,y1)]
     def acquire_tile(pair):
         i,tile=pair
-        r=acquire_gardens(root/("tile-"+str(i)),bounds=tile,max_pages=30)
+        import requests
+        with requests.Session() as session:
+            r=acquire_gardens(root/("tile-"+str(i)),bounds=tile,max_pages=30,request_get=session.get)
         if len(r["layers"])!=3 or not all(v["complete"] for v in r["layers"]):
             raise ValueError("OS tile incomplete; preserve cache for review, no partial export")
         return r
@@ -217,7 +219,7 @@ def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_rep
                 acquire(source)
             acquire_ride_guides(source,bounds)
         with ThreadPoolExecutor(max_workers=4) as pool:
-            jobs=[pool.submit(timed_task,'os_ngd',acquire_ngd,source,bounds,workers=acquisition_workers),
+            jobs=[pool.submit(timed_task,'os_ngd',acquire_ngd,source,bounds,workers=acquisition_workers,progress=emit),
                   pool.submit(timed_task,'material_evidence',collect_materials,source,park),
                   pool.submit(timed_task,'bathymetry',wet_catalogue),pool.submit(timed_task,'osm_guides',osm_sources)]
             for f in jobs:f.result()
