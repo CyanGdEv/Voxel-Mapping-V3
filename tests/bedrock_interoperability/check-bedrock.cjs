@@ -48,7 +48,7 @@ async function main(){
    const rows=[[],[]];
    for(const sy of expected.sections){
     const suffix=Buffer.from([0x2f,sy&255]);const encoded=await db.get(Buffer.concat([prefix,suffix]));assert(encoded,'Missing subchunk');
-    const sub=new SubChunk(registry,Block,{y:sy});sub.decode(0,encoded);assert.equal(sub.y,sy);
+    const sub=new SubChunk(registry,Block,{y:sy});sub.decode(0,encoded);assert.equal((sub.y<<24)>>24,sy); // Reader exposes the stored signed byte as unsigned.
     for(let layer=0;layer<sub.palette.length;layer++){
      for(const value of sub.palette[layer])assert(catalog.has(key(value.name,value.states)),'Unknown game state: '+key(value.name,value.states));
      for(let x=0;x<16;x++)for(let y=0;y<16;y++)for(let z=0;z<16;z++){

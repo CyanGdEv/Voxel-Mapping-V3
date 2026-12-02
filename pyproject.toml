@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "voxel-mapper"
-version = "3.2.0.dev1"
+version = "3.2.0.dev2"
 requires-python = ">=3.11"
 dependencies = ["pyproj>=3.6,<4", "shapely>=2,<3", "requests>=2.32,<3", "nbtlib>=2.0.4,<3"]
 

@@ -21,11 +21,16 @@ and strict accuracy checks remain supported. No surveyed accuracy is claimed.
 * `voxel_mapper.studio.exporters`: canonical blocks and edition adapter contract.
   Java 1.20.4 serialization and validated publication now live in `java_export.py`.
   `block_store.py` composes overlaps on disk; `palette.py` validates canonical Java
-  states and records feature-kind materials as inferred. Bedrock remains disabled.
+  states and records feature-kind materials as inferred. `bedrock_export.py`,
+  `bedrock_codec.py` and `bedrock_palette.py` implement the separate Bedrock
+  1.20.50 LevelDB/.mcworld path. Its optional BSD/zlib storage component is a
+  separate platform wheel under `native/bedrock_storage`, accessed through
+  `bedrock_storage.py`. Capability checks gate Bedrock before acquisition.
   A voxel artifact alone is never called a Minecraft world.
 
 Qt WebEngine supplies hardware accelerated Chromium on Windows, macOS and Linux.
-Windows packaging/signing and Bedrock export remain subsequent work. Java import
+Windows packaging/signing and actual Minecraft client import testing remain
+subsequent work. Java import
 and material/coordinate policies are documented in JAVA-EXPORT.md.
 Generation runs in a spawned process; the Qt event loop only drains bounded batches.
 Visualization sampling is independent of the full voxel artifact. Pause is cooperative

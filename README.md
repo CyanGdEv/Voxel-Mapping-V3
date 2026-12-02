@@ -8,7 +8,8 @@ A local Qt desktop shell now wraps the existing engine with map selection, searc
 layer controls, budgeted acquisition, background jobs and real GPU voxel previews.
 See [setup and validation](docs/STUDIO.md) and [repository audit / architecture](docs/STUDIO-ARCHITECTURE.md).
 Native Java 1.20.4 world folders and ZIP exports now pass chunk/block readback validation.
-See [Java export and import instructions](docs/JAVA-EXPORT.md). Bedrock export is still under development.
+See [Java export and import instructions](docs/JAVA-EXPORT.md). Native Bedrock 1.20.50 LevelDB/.mcworld export is also available with the optional
+storage component; see [Bedrock setup and validation](docs/BEDROCK-EXPORT.md).
 
 ## Run in Actions
 
@@ -45,7 +46,7 @@ Missing height, elevation, and line width produce warnings. OSM height tags are 
 - `quality-report.json`: assumptions, invalid features, skipped OSM relations, source records, CRS, counts, and voxel file checksum.
 - `input.geojson` and `osm-raw.json` when applicable: retained input evidence.
 
-The reconstruction engine extrudes footprints and buffered lines. Java worlds can be created through Studio or `voxel-mapper-export`; Bedrock native export remains unavailable. The engine does not reconstruct meshes or coaster track, ingest raster terrain/LiDAR, discover planning applications, or independently compare multiple datasets. It does not guarantee all real-world features are present. Strict success establishes the implemented checks passed; it does not certify survey accuracy or completeness. Projection distortion and voxel quantisation limit accuracy, and feature edges are sampled at voxel centres.
+The reconstruction engine extrudes footprints and buffered lines. Java worlds can be created through Studio or `voxel-mapper-export`; Bedrock worlds use the optional native storage component described above. The engine does not reconstruct meshes or coaster track, ingest raster terrain/LiDAR, discover planning applications, or independently compare multiple datasets. It does not guarantee all real-world features are present. Strict success establishes the implemented checks passed; it does not certify survey accuracy or completeness. Projection distortion and voxel quantisation limit accuracy, and feature edges are sampled at voxel centres.
 
 Area and voxel budgets limit Actions resource consumption. Large locations should be divided into smaller areas. Input antimeridian areas must be split. Network outages fail the run rather than silently substituting fabricated geometry.
 

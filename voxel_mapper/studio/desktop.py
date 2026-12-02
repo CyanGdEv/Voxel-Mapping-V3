@@ -14,6 +14,7 @@ from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from .acquisition import Acquisition, DEFAULTS
+from .bedrock_storage import available as bedrock_available
 from .jobs import worker, new_job_id, atomic_json, validate_request
 
 class Bridge(QObject):
@@ -46,7 +47,7 @@ class Bridge(QObject):
         ident, action, data = call["id"], call["action"], call.get("data", {})
         try:
             if action == "init":
-                self.respond(ident, {"settings": self.settings, "output": str(self.output), "history": self.history(), "usage": Acquisition(self.root / "cache", self.settings).usage()})
+                self.respond(ident, {"capabilities": {"bedrock_export": bedrock_available()}, "settings": self.settings, "output": str(self.output), "history": self.history(), "usage": Acquisition(self.root / "cache", self.settings).usage()})
             elif action == "search":
                 if time.monotonic() - self.last_search < 1:
                     raise ValueError("Wait a second before searching again")

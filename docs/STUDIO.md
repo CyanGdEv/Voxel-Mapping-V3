@@ -2,7 +2,8 @@
 
 This is a working desktop development milestone, not a production release. It runs
 real reconstruction locally and preserves the existing CLI. Native Java 1.20.4 folder/ZIP export is now available with readback validation.
-Bedrock native export remains unavailable. See [Java export](JAVA-EXPORT.md) for
+Bedrock 1.20.50 native export is available with the optional storage component; see
+[Bedrock setup](BEDROCK-EXPORT.md). See [Java export](JAVA-EXPORT.md) for
 import steps, material assumptions and validation limits. Minecraft game-client
 testing and Windows distribution validation remain outstanding.
 
@@ -45,7 +46,8 @@ Do not disable the Chromium sandbox for normal desktop use.
    Minecraft world. `quality-report.json` preserves projection, assumptions, source
    licensing and checksum. Raw geometry and input evidence are retained too.
    Java output additionally publishes `java-world.zip` or `java-world/` after readback
-   validation, with results recorded in `export-validation.json`.
+   validation, with results recorded in `export-validation.json`. Bedrock native
+   output similarly publishes `bedrock-world.mcworld` or `bedrock-world/`.
 7. World Library → Reconfigure restores an earlier selection, provider, edition and
    layer settings. Restart an interrupted/failed job using cached source data.
    There is no exact continuation from an interrupted voxel-writing position yet.

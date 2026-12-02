@@ -1,6 +1,16 @@
 # Validation · 2 December 2026
 
-## Current Java export milestone
+## Current Bedrock export milestone
+
+All 54 tests pass with native storage installed. The actual Qt map-to-Bedrock flow
+produced a native .mcworld with 21,464 blocks across 69 chunks. An independent
+Node LevelDB / Prismarine reader matched every chunk and typed state digest. A
+separate synthetic fixture checked 84 non-air blocks and 24 secondary liquid cells.
+The optional storage package built from BSD LevelDB and bundled zlib sources. It
+contains no Amulet runtime dependency. Actual Bedrock import and Windows builds
+remain unverified. See [BEDROCK-EXPORT.md](BEDROCK-EXPORT.md).
+
+## Previous Java export milestone
 
 All 35 automated tests pass. Native Java 1.20.4 folder and ZIP export now pass
 archive integrity, chunk readback and block-state/digest checks. The real desktop

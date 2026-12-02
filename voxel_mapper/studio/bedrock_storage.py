@@ -4,7 +4,6 @@ No system LevelDB fallback: vanilla LevelDB cannot read Minecraft's compression.
 The optional package pins and ships the correct native library beside its licences.
 """
 import ctypes as C
-import os
 from functools import lru_cache
 from pathlib import Path
 

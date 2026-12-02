@@ -35,10 +35,15 @@ def validate_request(request):
     if not request.get("layers") or not set(request["layers"]).issubset(LAYERS):
         raise ValueError("Choose at least one available reconstruction layer")
     export_format = request.get("export_format", "voxels")
-    if export_format not in ("voxels", "java-folder", "java-zip"):
-        raise ValueError("This build supports Java native export or voxel evidence only; Bedrock export is unavailable")
+    if export_format not in ("voxels", "java-folder", "java-zip", "bedrock-folder", "bedrock-mcworld"):
+        raise ValueError("Unsupported world export format")
     if export_format.startswith("java-") and request["edition"] != "java":
         raise ValueError("Java export requires the Java edition target")
+    if export_format.startswith("bedrock-"):
+        if request["edition"] != "bedrock":
+            raise ValueError("Bedrock export requires the Bedrock edition target")
+        from .bedrock_storage import require_storage
+        require_storage()
     return area
 
 def worker(root, job_dir, request, events, cancel, pause, settings, fixture=None):
@@ -108,10 +113,10 @@ def worker(root, job_dir, request, events, cancel, pause, settings, fixture=None
         export_info = None
         export_format = request.get("export_format", "voxels")
         if export_format != "voxels":
-            from .java_export import JavaExporter
             from .block_store import voxel_blocks
             from .exporters import export_validated
-            emit("stage", stage="Composing Java blocks and writing Anvil chunks")
+            edition = request["edition"]
+            emit("stage", stage="Composing " + edition.title() + " blocks and writing native chunks")
             metadata = {"accuracy_findings":len(report["issues"]), "limitations":report["limitations"],
                         "source_voxel_sha256":report["sha256"], "skipped_osm_relations":len(skipped),
                         "sources":[{"id":source["id"], "license":source["license"]} for source in sources]}
@@ -120,16 +125,24 @@ def worker(root, job_dir, request, events, cancel, pause, settings, fixture=None
             def validated(validation):
                 nonlocal export_info
                 export_info = {**asdict(validation), "errors": list(validation.errors)}
-            exporter = JavaExporter(manifest["name"], metadata, checkpoint, progress, lambda stage: emit("stage",stage=stage))
-            destination = job_dir / ("java-world.zip" if export_format == "java-zip" else "java-world")
+            if edition == "java":
+                from .java_export import JavaExporter as Exporter
+                target_version = "1.20.4"
+                filename = "java-world.zip" if export_format == "java-zip" else "java-world"
+            else:
+                from .bedrock_export import BedrockExporter as Exporter
+                target_version = "1.20.50"
+                filename = "bedrock-world.mcworld" if export_format == "bedrock-mcworld" else "bedrock-world"
+            exporter = Exporter(manifest["name"], metadata, checkpoint, progress, lambda stage: emit("stage",stage=stage))
+            destination = job_dir / filename
             artifact = export_validated(exporter, voxel_blocks(job_dir/"voxels.jsonl",metadata,checkpoint), destination, validated)
-            export_info.update(path=str(artifact), edition="java", target_version="1.20.4", format=export_format)
+            export_info.update(path=str(artifact), edition=edition, target_version=target_version, format=export_format)
             atomic_json(job_dir/"export-validation.json", export_info)
             native_export = True
         manifest.update(status="completed", report=report, blocks=report["voxel_records"], export=export_info,
                         elapsed=round(time.monotonic()-started,2))
         atomic_json(job_dir / "job.json", manifest)
-        emit("complete", stage="Java export validated" if native_export else "Voxel reconstruction complete",
+        emit("complete", stage=request["edition"].title()+" export validated" if native_export else "Voxel reconstruction complete",
              report=report, path=str(job_dir), native_export=native_export, export=export_info)
     except Cancelled:
         manifest["status"] = "cancelled"

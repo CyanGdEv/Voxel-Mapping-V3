@@ -145,3 +145,60 @@ class BedrockNativeTests(unittest.TestCase):
         def cancel():raise InterruptedError('Cancelled')
         with self.assertRaises(InterruptedError):export_validated(BedrockExporter(checkpoint=cancel),[Block(0,64,0,'stone')],self.root/'cancelled.mcworld')
         self.assertFalse((self.root/'cancelled.mcworld').exists())
+
+class BedrockPreflightTests(unittest.TestCase):
+    def test_missing_storage_is_reported_before_acquisition(self):
+        from voxel_mapper.studio.jobs import validate_request
+        request={'bbox':[0,0,.0005,.0005],'layers':['building'],'edition':'bedrock','export_format':'bedrock-mcworld'}
+        with patch('voxel_mapper.studio.bedrock_storage.require_storage',side_effect=StorageError('Native component unavailable')):
+            with self.assertRaisesRegex(StorageError,'unavailable'):validate_request(request)
+        with self.assertRaises(ValueError):validate_request({**request,'edition':'java'})
+
+@unittest.skipUnless(HAS_STORAGE,'Install native/bedrock_storage for native worker checks')
+class BedrockWorkerTests(unittest.TestCase):
+    def test_spawned_worker_exports_native_bedrock_with_real_events(self):
+        import multiprocessing as mp
+        import queue
+        from test_studio import sample,request
+        from voxel_mapper.studio.jobs import worker
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);fixture=root/'fixture.json';fixture.write_text(json.dumps(sample()))
+            ctx=mp.get_context('spawn');events=ctx.Queue();cancel=ctx.Event();pause=ctx.Event()
+            process=ctx.Process(target=worker,args=(d,str(root/'job'),{**request(),'edition':'bedrock','export_format':'bedrock-mcworld'},events,cancel,pause,{},str(fixture)))
+            process.start()
+            try:
+                received=[]
+                while True:
+                    event=events.get(timeout=20);received.append(event)
+                    if event['type'] in ('complete','error','cancelled'):break
+                process.join(10)
+                self.assertEqual(process.exitcode,0)
+                self.assertEqual(event['type'],'complete',event)
+                self.assertEqual(event['export']['edition'],'bedrock')
+                self.assertTrue(event['native_export'])
+                self.assertTrue(any(e['type']=='export' for e in received))
+                self.assertTrue(BedrockExporter().validate(Path(event['export']['path'])).valid)
+                self.assertEqual(json.loads((root/'job/job.json').read_text())['export'],event['export'])
+            finally:
+                if process.is_alive():process.terminate();process.join(5)
+                events.close()
+
+    def test_validation_cancellation_keeps_evidence_without_publishing(self):
+        import multiprocessing as mp
+        import queue
+        from test_studio import sample,request
+        from voxel_mapper.studio.jobs import worker
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);fixture=root/'fixture.json';fixture.write_text(json.dumps(sample()))
+            ctx=mp.get_context('spawn');events=queue.Queue();cancel=ctx.Event();pause=ctx.Event()
+            original=BedrockExporter.validate
+            def cancel_validation(exporter,path):cancel.set();return original(exporter,path)
+            with patch.object(BedrockExporter,'validate',cancel_validation):
+                worker(root,root/'job',{**request(),'edition':'bedrock','export_format':'bedrock-mcworld'},events,cancel,pause,{},fixture)
+            received=[]
+            while not events.empty():received.append(events.get())
+            self.assertEqual(received[-1]['type'],'cancelled')
+            self.assertFalse(any(e['type']=='complete' for e in received))
+            self.assertFalse((root/'job/bedrock-world.mcworld').exists())
+            self.assertTrue((root/'job/voxels.jsonl').exists())
+            self.assertEqual(json.loads((root/'job/job.json').read_text())['status'],'cancelled')

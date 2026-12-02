@@ -2,7 +2,7 @@
 
 Voxel Mapper Studio now writes native **Minecraft Java 1.20.4** worlds (DataVersion
 3700), either as a world folder or a ZIP containing one top-level world folder.
-Bedrock native export remains unavailable. Java output is validated structurally and
+Bedrock native export is now implemented separately; see [Bedrock setup](BEDROCK-EXPORT.md). Java output is validated structurally and
 read back block by block before publication. A Minecraft game launch has not been
 tested; this is a development release rather than a compatibility certification.
 
@@ -12,8 +12,8 @@ Select Java Edition, then choose **Java 1.20.4 · ZIP world** or **World folder*
 Output format. The default is ZIP. Generation keeps the existing source evidence,
 then composes blocks, writes Anvil chunks, validates the output and publishes it.
 The live native chunk/block counters originate from actual writer/readback events.
-**Voxel evidence only** skips native export. Bedrock selection permits only that
-mode and explains the native exporter is unavailable.
+**Voxel evidence only** skips native export. Bedrock selection now offers native
+output when its optional storage component is installed; see the Bedrock guide.
 
 The result is `java-world.zip` or `java-world/` inside the reconstruction directory.
 Use **Open output folder** in Generation Studio or **Files** in World Library.
@@ -120,10 +120,9 @@ independent Prismarine reader both matched all chunk digests. Desktop WebGL and 
 QWebChannel worker integration passed with no JavaScript console errors. The same
 source evidence retained 122 accuracy findings and four skipped OSM relations.
 
-## Remaining edition work
+## Bedrock follow-up
 
-Bedrock needs its own edition state translation, LevelDB subchunk writer, world
-metadata, .mcworld packaging and independent chunk readback. The Java writer is not
-reused as a falsely labelled .mcworld. Windows LevelDB dependencies and an actual
-Bedrock import must be validated before enabling that export target. Windows native
-installer/signing and game-client testing are also still outstanding.
+Native Bedrock 1.20.50 export, .mcworld packaging, independent state translation and
+readback now exist behind an optional native storage component. See
+[BEDROCK-EXPORT.md](BEDROCK-EXPORT.md). Actual client imports, Windows build
+verification, native installer/signing and million-block benchmarks remain work.
