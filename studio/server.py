@@ -13,6 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 from studio.geography import plan, provider_config, search, setup_datum
 from studio.custom_area import resolve_plan
+from studio import budget, credentials
 
 ROOT = Path(__file__).resolve().parents[1]
 STATIC = Path(__file__).resolve().parent
@@ -72,6 +73,7 @@ def worker(job_id, park, selection=None):
             command=[sys.executable,"-m","studio.custom_area","--output",str(root),
                      "--bounds",json.dumps(selection["bounds_wgs84"]),
                      "--expected-grid",json.dumps(selection["bounds_bng"])]
+        command=[sys.executable,'-m','studio.metered_worker',job_id,command[2],*command[3:]]
         result = subprocess.run(command,cwd=ROOT,env=env,stdout=subprocess.DEVNULL,
                                 stderr=subprocess.DEVNULL,timeout=3600)
         if result.returncode != 0:
@@ -84,8 +86,11 @@ def worker(job_id, park, selection=None):
             JOBS[job_id].update(status="complete", chunks=summary.get("chunks"),
                                 checked_voxels=summary.get("full_volume_voxels_checked"))
     except Exception:
+        try:usage=budget.job_usage(job_id)
+        except Exception:usage=None
+        message="Request budget reached. Increase limits only if your provider allowance permits." if usage and usage["blocked"] else "Build or verification failed. Check the GIS/Bedrock dependencies and public data availability."
         with LOCK:
-            JOBS[job_id].update(status="failed", message="Build or verification failed. Check the GIS/Bedrock dependencies and public data availability.")
+            JOBS[job_id].update(status="failed", message=message)
     finally:
         with LOCK:
             JOBS[job_id]["finished"] = time.time()
@@ -102,6 +107,7 @@ def start_job(body):
         if any(j["status"] in ("queued", "running") for j in JOBS.values()):
             raise ValueError("A local generation is already running.")
         job_id = uuid.uuid4().hex
+        budget.begin_generation(job_id)
         JOBS[job_id] = {"id": job_id, "park": park, "status": "queued", "started": time.time(), "selection": selection}
     threading.Thread(target=worker, args=(job_id, park, selection), daemon=True).start()
     return job_id
@@ -136,11 +142,16 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply({"parks": [{"id": k, "name": v, "bounds": DISPLAY_BOUNDS[k]} for k,v in PARKS.items()],
                                "premium_env_present": bool(os.environ.get("OS_DATA_HUB_API_KEY")),
                                "editions": ["bedrock"], "custom_bounds": True, **provider_config()})
+        if path == "/api/settings":
+            try:return self.reply({"usage":budget.snapshot(),"credential":credentials.status()})
+            except Exception:return self.reply({"error":"Local usage database unavailable."},503)
         if path == "/api/jobs":
             with LOCK:
                 data = [dict(j) for j in JOBS.values()]
             for job in data:
                 root=OUTPUT/job['id']
+                try:job['requests']=budget.job_usage(job['id'])
+                except Exception:job['requests']=None
                 job['preview_ready']=(root/'preview.json').is_file()
                 job['preview_unavailable']=(root/'preview-unavailable').is_file()
                 if job.get('selection') is not None and job['status']=='running':
@@ -180,13 +191,22 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.valid_host() or self.headers.get("Origin") not in (f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}"):
             return self.reply({"error": "Local same-origin request required"}, 403)
-        if self.path not in ("/api/jobs", "/api/plan", "/api/search", "/api/datum"):
+        if self.path not in ("/api/jobs", "/api/plan", "/api/search", "/api/datum", "/api/limits", "/api/key/save", "/api/key/remove", "/api/key/test"):
             return self.reply({"error": "Not found"}, 404)
         try:
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 < length <= 8192 or self.headers.get_content_type() != "application/json":
                 raise ValueError("Invalid request")
             body = json.loads(self.rfile.read(length))
+            if self.path == "/api/limits":
+                budget.save_limits(body)
+                return self.reply(budget.snapshot())
+            if self.path == "/api/key/save":
+                return self.reply(credentials.store(body.get("key") if isinstance(body,dict) else None))
+            if self.path == "/api/key/remove":
+                return self.reply(credentials.remove())
+            if self.path == "/api/key/test":
+                return self.reply(credentials.test_connection())
             if self.path == "/api/datum":
                 return self.reply(setup_datum())
             if self.path == "/api/plan":

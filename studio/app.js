@@ -9,6 +9,7 @@ function show(page) {
   document.querySelectorAll(".page").forEach(p => p.hidden = p.id !== page);
   if(page==="create") requestAnimationFrame(drawMap);
   if(page==="library") refresh();
+  if(page==="settings"||page==="create")readSettings();
   if(page==="print"&&realView)requestAnimationFrame(()=>realView?.draw(realView.count));
   if(page==="home") requestAnimationFrame(()=>drawTerrain($("heroCanvas"),1));
 }
@@ -111,7 +112,7 @@ function startPrint(job=null){
   cancelAnimationFrame(animation);clearView();activeJob=job;previewLoading=false;previewAttempted=false;skipRequested=false;
   show("print");$("printTitle").textContent=job?"Generating world · local build":"World printing demo";
   $("actualStatus").textContent=job?"Waiting for actual reconstructed geometry.":"Illustrative terrain — not reconstructed geography.";
-  $("download").hidden=true;$("printCanvas").hidden=!!job;$("realCanvas").hidden=true;$("previewWaiting").hidden=!job;
+  $("download").hidden=true;$("requestCount").textContent="";$("printCanvas").hidden=!!job;$("realCanvas").hidden=true;$("previewWaiting").hidden=!job;
   $("previewWaiting").textContent="Preparing your location…";$("previewDetail").textContent=job?"The 16-second reveal begins when the real chunk sample is ready.":"Procedural demonstration; not a generated world.";
   $("count").textContent="0";$("countLabel").textContent=job?" rendered sample blocks":" demonstration blocks";$("printProgress").value=0;$("printStage").textContent=job?"WAITING FOR GEOMETRY":"DEMO TERRAIN";
   $("skip").disabled=!!job;$("replay").disabled=!!job;if(!job)replay();else refresh();
@@ -157,11 +158,25 @@ function downloadLink(j){return "/api/jobs/"+encodeURIComponent(j.id)+"/download
 async function refresh(){
   try{let r=await fetch("/api/jobs");if(!r.ok)throw Error("Local server unavailable");let jobs=await r.json();$("jobs").replaceChildren();for(let j of jobs.reverse()){let a=document.createElement("div");a.className="world";let info=document.createElement("div");let name=config.parks.find(p=>p.id===j.park)?.name||j.park;info.textContent=name+" — "+j.status+(j.message?" · "+j.message:"");a.append(info);if(j.status==="complete"){let link=document.createElement("a");link.className="download primary";link.href=downloadLink(j);link.textContent="Export";a.append(link)}$("jobs").append(a)}
     if(!jobs.length)$("jobs").textContent="No worlds generated this session.";
-    let j=jobs.find(x=>x.id===activeJob);if(j){if(j.preview_ready&&!$("print").hidden)loadRealPreview(j);else if((j.preview_unavailable||j.status==="failed"||j.status==="complete")&&!realView&&!previewLoading&&!j.preview_ready){$("previewWaiting").textContent="No real preview available for this build.";$("previewDetail").textContent="Export status is separate from visualization."}$("actualStatus").textContent=j.status==="complete"?"Verified Bedrock export ready · "+JSON.stringify(j.chunks)+" chunks":j.status==="failed"?j.message:"Actual generation: "+(j.stage?j.stage.replaceAll("_"," "):j.status)+" · exact block progress not available.";$("download").hidden=j.status!=="complete";if(j.status==="complete")$("download").href=downloadLink(j)}
+    let j=jobs.find(x=>x.id===activeJob);if(j){$("requestCount").textContent=j.requests?j.requests.used+" / "+j.requests.cap+" HTTP attempts reserved for generation":"";if(j.preview_ready&&!$("print").hidden)loadRealPreview(j);else if((j.preview_unavailable||j.status==="failed"||j.status==="complete")&&!realView&&!previewLoading&&!j.preview_ready){$("previewWaiting").textContent="No real preview available for this build.";$("previewDetail").textContent="Export status is separate from visualization."}$("actualStatus").textContent=j.status==="complete"?"Verified Bedrock export ready · "+JSON.stringify(j.chunks)+" chunks":j.status==="failed"?j.message:"Actual generation: "+(j.stage?j.stage.replaceAll("_"," "):j.status)+" · exact block progress not available.";$("download").hidden=j.status!=="complete";if(j.status==="complete")$("download").href=downloadLink(j)}
   }catch(e){if(activeJob)$("actualStatus").textContent="Cannot read local build status. Check the server."}
 }
-$("keyStatus").textContent=config.premium_env_present?"OS key environment variable present (not validated).":"No OS key environment variable detected.";
-for(let id of ["budget","daily"]){let v=localStorage.getItem("studio-draft-"+id);if(v!==null)$(id).value=v}
-$("save").onclick=()=>{if(["budget","daily"].every(id=>$(id).checkValidity()&&Number($(id).value)>0)){for(let id of ["budget","daily"])localStorage.setItem("studio-draft-"+id,$(id).value);$("saved").textContent="Draft limits saved locally. Not enforced yet."}else $("saved").textContent="Enter positive whole-number request limits."};
+async function readSettings(){
+ try{
+  let r=await fetch("/api/settings");if(!r.ok)throw Error("Local settings unavailable");let data=await r.json(),u=data.usage;
+  $("budget").value=u.limits.generation;$("daily").value=u.limits.daily;$("monthly").value=u.limits.monthly;
+  $("usageTotals").textContent=u.today+" / "+u.limits.daily+" today · "+u.month+" / "+u.limits.monthly+" this month";
+  $("usageBar").value=Math.min(100,100*u.today/u.limits.daily);
+  $("usageProviders").textContent=Object.entries(u.today_by_provider).map(([k,v])=>k+": "+v).join(" · ")||"No counted attempts today.";
+  $("requestEstimate").textContent="Public acquisition: normally 5–6 initial HTTP requests (redirects may add more). "+u.available+" attempts available under your current limits.";
+  let c=data.credential;$("keyStatus").textContent=!c.vault_available?"System credential vault unavailable. Install the Studio extra.":c.stored?"Key stored in system credential vault.":"No stored key.";
+  $("keySave").disabled=!c.vault_available;$("keyTest").disabled=!c.stored;$("keyRemove").disabled=!c.stored;
+ }catch(err){$("saved").textContent=err.message;$("requestEstimate").textContent="Unable to read local request budget."; $("keySave").disabled=true;$("keyTest").disabled=true;$("keyRemove").disabled=true}
+}
+$("save").onclick=async()=>{try{if(!["budget","daily","monthly"].every(id=>$(id).checkValidity()))throw Error("Enter valid limits.");await post("/api/limits",{generation:Number($("budget").value),daily:Number($("daily").value),monthly:Number($("monthly").value)});$("saved").textContent="Limits saved and enforced by the backend.";await readSettings()}catch(err){$("saved").textContent=err.message}};
+$("keyForm").onsubmit=async e=>{e.preventDefault();let key=$("apiKey").value;$("apiKey").value="";$("keySave").disabled=true;try{await post("/api/key/save",{key});$("keyResult").textContent="Key saved to system vault."}catch(err){$("keyResult").textContent=err.message}finally{await readSettings()}};
+$("keyTest").onclick=async()=>{$("keyTest").disabled=true;$("keyResult").textContent="Checking OS WFS capabilities…";try{let p=await post("/api/key/test",{});$("keyResult").textContent=p.message}catch(err){$("keyResult").textContent=err.message}finally{await readSettings()}};
+$("keyRemove").onclick=async()=>{if(!confirm("Remove the stored OS key from this device?"))return;try{await post("/api/key/remove",{});$("keyResult").textContent="Saved key removed."}catch(err){$("keyResult").textContent=err.message}finally{await readSettings()}};
+readSettings();
 window.addEventListener("resize",()=>{drawMap();if(!$("home").hidden)drawTerrain($("heroCanvas"),1);if(realView&&!$("print").hidden)realView.draw(realView.count)});
 preset();show("home");refresh();setInterval(refresh,3000);
