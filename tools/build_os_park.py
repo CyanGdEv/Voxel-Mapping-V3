@@ -27,16 +27,21 @@ def verify_os(root,bounds):
     if min(counts.values())<=0:raise ValueError("Empty OS layer")
     return counts
 
-def acquire_os(root,bounds):
+def acquire_os(root,bounds,*,workers=1):
+    from concurrent.futures import ThreadPoolExecutor
+    if not 1<=workers<=4:raise ValueError('OS workers must be 1..4')
     if not os.environ.get("OS_DATA_HUB_API_KEY"):raise ValueError("OS_DATA_HUB_API_KEY missing; no public substitution")
     x0,y0,x1,y1=bounds;mx=(x0+x1)//2;my=(y0+y1)//2
     root.mkdir(parents=True,exist_ok=False);root.chmod(0o700)
-    reports=[]
-    for i,tile in enumerate([(x0,y0,mx,my),(mx,y0,x1,my),(x0,my,mx,y1),(mx,my,x1,y1)]):
+    tiles=[(x0,y0,mx,my),(mx,y0,x1,my),(x0,my,mx,y1),(mx,my,x1,y1)]
+    def acquire_tile(pair):
+        i,tile=pair
         r=acquire_gardens(root/("tile-"+str(i)),bounds=tile,max_pages=30)
         if len(r["layers"])!=3 or not all(v["complete"] for v in r["layers"]):
             raise ValueError("OS tile incomplete; preserve cache for review, no partial export")
-        reports.append(r)
+        return r
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        reports=list(pool.map(acquire_tile,enumerate(tiles)))
     (root/"tile-reports.json").write_text(json.dumps(reports,indent=2))
     summary=merge(root)
     if not summary["complete"]:raise ValueError("Incomplete merged OS inventory")
@@ -149,17 +154,29 @@ def path_audit(packed,source):
             "material_accuracy_verified":False,"geometry_accuracy_verified":False}
 
 def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_report=None,prior_world=None,prior_report=None):
+    from concurrent.futures import ThreadPoolExecutor
+    started=time.perf_counter();timings={}
+    acquisition_workers=int(os.environ.get('VOXEL_OS_WORKERS','2'))
+    if not 1<=acquisition_workers<=4:raise ValueError('OS workers must be 1..4')
     if output.exists():raise ValueError("Fresh output required")
     config={**PARKS[park],"geometry_source":"OS","building_material_styles":False,"building_mode":"markings_2d","transport_detail":"advanced","forest_generation":{"enabled":False,"seed":7310,"renderer":"hybrid"}}
     bounds=config["bounds_bng"];source.mkdir(parents=True,exist_ok=True)
     if fetch_os and reuse_sources:raise ValueError('Cannot fetch and reuse sources together')
-    if fetch_os:acquire_os(source/"os",bounds)
-    inventory=verify_os(source/"os",bounds)
-    for surface in (False,True):
+    def base_os():
+        if fetch_os:acquire_os(source/"os",bounds,workers=acquisition_workers)
+        return verify_os(source/"os",bounds)
+    def base_elevation(surface):
         path=source/("ea-dsm.tif" if surface else "ea-dtm.tif")
         if not path.exists():
             if reuse_sources:raise ValueError("Cached elevation missing")
             elevation(bounds,source,surface)
+    # One OS task (bounded internal tile workers) and two independent EA tasks.
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        main=pool.submit(base_os)
+        elev=[pool.submit(base_elevation,surface) for surface in (False,True)]
+        inventory=main.result()
+        for f in elev:f.result()
+    timings["base_acquisition_s"]=time.perf_counter()-started
     import rasterio
     from rasterio.transform import from_bounds
     x0,y0,x1,y1=bounds
@@ -170,33 +187,46 @@ def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_rep
     if (source/"config.json").exists():
         existing=json.loads((source/"config.json").read_text())
         if existing.get("bounds_bng")!=bounds or existing.get("park")!=config["park"]:raise ValueError("Source configuration differs")
+    stage=time.perf_counter()
     if not reuse_sources:
-        if park=="chessington":
-            from tools.acquire_tiger_water import acquire
-            acquire(source)
         from voxel_mapper.bathymetry import discover
-        bathy=source/'bathymetry';bathy.mkdir(exist_ok=True)
-        (bathy/'catalogue.json').write_text(json.dumps(discover(bounds),indent=2))
         from voxel_mapper.ngd_park import acquire as acquire_ngd
-        acquire_ngd(source,bounds)
         from voxel_mapper.material_pipeline import collect as collect_materials
-        collect_materials(source,park)
         from tools.acquire_ride_guides import acquire as acquire_ride_guides
-        acquire_ride_guides(source,bounds)
+        def wet_catalogue():
+            bathy=source/'bathymetry';bathy.mkdir(exist_ok=True)
+            (bathy/'catalogue.json').write_text(json.dumps(discover(bounds),indent=2))
+        def osm_sources():
+            # Both OSM calls use the same datum-grid installer; keep them serial.
+            if park=="chessington":
+                from tools.acquire_tiger_water import acquire
+                acquire(source)
+            acquire_ride_guides(source,bounds)
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            jobs=[pool.submit(acquire_ngd,source,bounds,workers=acquisition_workers),
+                  pool.submit(collect_materials,source,park),pool.submit(wet_catalogue),pool.submit(osm_sources)]
+            for f in jobs:f.result()
+    timings["supplement_acquisition_s"]=time.perf_counter()-stage
     (source/"config.json").write_text(json.dumps(config,indent=2))
     output.mkdir(parents=True);output.chmod(0o700)
-    packed=output/"packed";metadata=prepare(source,packed)
-    audit=path_audit(packed,source)
+    stage=time.perf_counter();packed=output/"packed";metadata=prepare(source,packed)
+    timings["reconstruction_s"]=time.perf_counter()-stage
+    stage=time.perf_counter();audit=path_audit(packed,source)
+    timings["source_audit_s"]=time.perf_counter()-stage
     if metadata.get("trees_enabled") is not False or metadata["counts"]["canopy_columns"] or metadata["counts"]["procedural_trunks"]:
         raise ValueError("Tree-free inspection required")
     if not metadata.get("structures",{}).get("layer_columns"):
         raise ValueError("Separate structure audit required")
-    ref=make_reference(output/"native-reference")
+    stage=time.perf_counter();ref=make_reference(output/"native-reference")
+    timings["native_reference_s"]=time.perf_counter()-stage
+    stage=time.perf_counter()
     result=export(packed,output/(park+"-os.mcworld"),output/"native",ref,prior_world=prior_world,prior_report=prior_report)
     report={"os_inventory":inventory,"paving_audit":audit,"archive_roundtrip_passed":result["archive_roundtrip_passed"],
             "chunks":result["chunks"],"output_sha256":result["output_sha256"],"limitations":result["limitations"]}
     report["source_reuse"]=source_cache_report or {"status":"fresh","os_mastermap_requests":json.loads((source/"os/acquisition-report.json").read_text()).get("requests_made"),"ngd_requests":metadata["ngd"]["acquisition"].get("requests")}
+    timings["native_export_s"]=time.perf_counter()-stage
     report["incremental_chunks"]=result["incremental_chunks"]
+    report["performance"]={"acquisition_workers":acquisition_workers,"native":result["performance"],"stages_s":{k:round(v,3) for k,v in timings.items()}}
     for key in ("park","shape","bounds_bng","grid_transform","vertical_offset_m"):report[key]=result[key]
     report["construction_guides"]=metadata["construction_guides"]
     report["ride_guide_source"]=metadata["ride_guide_source"]
@@ -217,6 +247,7 @@ def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_rep
     report["tiger_water_source"]=metadata.get("tiger_water_source",{})
     report["raw_vegetation_guide"]=metadata.get("raw_vegetation_guide",{})
     report["canopy_context"]=metadata.get("canopy_context",{})
+    report["performance"]["total_s"]=round(time.perf_counter()-started,3)
     (output/"private-export-report.json").write_text(json.dumps(report,indent=2))
     return report
 

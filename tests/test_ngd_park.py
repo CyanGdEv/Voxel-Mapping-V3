@@ -25,6 +25,10 @@ class NGDTests(unittest.TestCase):
             self.assertEqual(r["collections"]["fieldboundary"]["status"],"complete")
             self.assertEqual(r["collections"]["water"]["status"],"incomplete")
             layers,_=load(Path(d));self.assertEqual(set(layers),{"fieldboundary"});self.assertEqual(len(calls),3)
+        calls.clear()
+        with tempfile.TemporaryDirectory() as d:
+            parallel=acquire(Path(d),(400000,300000,400016,300016),key="test-secret",get=get,workers=2)
+            self.assertEqual(parallel,r);self.assertEqual(len(calls),3)
     def test_classification_and_protected_surfaces(self):
         layers={"fieldboundary":[feature(LineString([(1,1),(4,1)]),"Wall"),feature(LineString([(1,2),(4,2)]),"Other",id="b")],
                 "water":[feature(box(2,2,5,5),"Water")],"roadtrackorpath":[feature(box(4,4,8,8),"Path"),feature(box(8,8,12,12),"Transport Curtilage",id="c")]}

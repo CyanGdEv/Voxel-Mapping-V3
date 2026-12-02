@@ -16,8 +16,12 @@ class PublicParkNativeTests(unittest.TestCase):
                 roof_half=np.zeros((16,16),bool),step_slabs=np.zeros((16,16),bool),lowcover=np.zeros((16,16),np.uint16))
             np.savez_compressed(packed/"park.npz",**a)
             (packed/"park.json").write_text(json.dumps({"park":"Native smoke test","shape":[16,16],"ground_base_y":58,"spawn_xyz":[8,73,8],"native_palette":NAMES,"payload_sha256":sha(packed/"park.npz")}))
-            out=export(packed,p/"smoke.mcworld",p/"world",ref)
+            out=export(packed,p/"smoke.mcworld",p/"world",ref,chunk_workers=1)
             self.assertEqual(out["chunks"],1);self.assertTrue(out["archive_roundtrip_passed"])
+            parallel=export(packed,p/"parallel.mcworld",p/"parallel-world",ref,chunk_workers=4)
+            from voxel_mapper.bedrock_patch import snapshot
+            self.assertEqual(snapshot(p/"world"),snapshot(p/"parallel-world"))
+            self.assertEqual(parallel["performance"]["composed_chunks"],1)
             warm=export(packed,p/"warm.mcworld",p/"warm-world",ref,prior_world=p/"smoke.mcworld",prior_report=p/"smoke.json")
             self.assertEqual(warm["incremental_chunks"]["reused_chunks"],1);self.assertTrue(warm["archive_roundtrip_passed"])
             a["ground_material"][0,0]=ID["stone"];np.savez_compressed(packed/"park.npz",**a)

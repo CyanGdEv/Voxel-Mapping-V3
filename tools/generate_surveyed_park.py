@@ -404,7 +404,10 @@ def chunk_volume(a,cx,cz,base):
     return v,start
 
 
-def export(packed,output,work,template_native,*,prior_world=None,prior_report=None):
+def export(packed,output,work,template_native,*,prior_world=None,prior_report=None,chunk_workers=None):
+    import time
+    from voxel_mapper.performance import ordered_bounded,worker_count,index_palette,ExpectedVolumes
+    started=time.perf_counter();timings={};workers=worker_count(chunk_workers)
     import amulet,leveldb
     from amulet.level.formats.leveldb_world.format import LevelDBFormat
     from amulet.level.formats.leveldb_world.interface.chunk.base_leveldb_interface import BaseLevelDBInterface
@@ -428,52 +431,63 @@ def export(packed,output,work,template_native,*,prior_world=None,prior_report=No
     identity=codec_identity(NAMES,native_block_spec,version,biomes)
     prior,previous_hashes,reuse_status=prior_records(prior_world,prior_report,work.with_name(work.name+'-previous'),meta,identity)
     hashes={};reused=0
-    db=leveldb.LevelDB(str(work/'db'),create_if_missing=False);written=0
-    try:
+    timings['initialisation_s']=time.perf_counter()-started
+    phase_start=time.perf_counter()
+    def compose(pair):
+        cx,cz=pair;v,start=chunk_volume(a,cx,cz,meta['ground_base_y']);return cx,cz,v,start
+    coords=((cx,cz) for cz in range(h//16) for cx in range(w//16))
+    with ExpectedVolumes(work.parent) as expected_volumes:
+        db=leveldb.LevelDB(str(work/'db'),create_if_missing=False);written=0
+        try:
+            for cx,cz,v,start in ordered_bounded(compose,coords,workers):
+                    prefix=struct.pack('<ii',cx,cz);expected_volumes.put(v,start)
+                    key_id=f'{cx},{cz}';current=digest(v,start);hashes[key_id]=current
+                    cached=reusable(prior,prefix,v,start,previous_hashes.get(key_id),current)
+                    if cached is not None:
+                        for key,raw in cached.items():db.put(key,raw)
+                        written+=1;reused+=1;continue
+                    for i in range(0,v.shape[1],16):
+                        section=v[:,i:i+16,:]
+                        if not section.any():continue
+                        unique,inverse=index_palette(section,len(palette));cy=(start+i)//16;raw=b'\x09\x01'+struct.pack('b',cy)+codec._save_palette_subchunk(inverse,[palette[int(n)] for n in unique]);db.put(prefix+b'\x2f'+struct.pack('b',cy),raw)
+                    top=np.max(np.where(v!=0,np.arange(v.shape[1])[None,:,None]+start,-65),axis=1);db.put(prefix+b'\x2b',(top.T+65).astype('<i2').tobytes()+biomes);db.put(prefix+b'\x2c',b'\x2a');db.put(prefix+b'\x36',struct.pack('<i',2));written+=1
+                    if written%1024==0:print('Native chunks',written,flush=True)
+            db.compact()
+        finally:db.close()
+        timings['compose_encode_write_s']=time.perf_counter()-phase_start;phase_start=time.perf_counter()
+        output.parent.mkdir(parents=True,exist_ok=True)
+        with zipfile.ZipFile(output,'x',zipfile.ZIP_DEFLATED,compresslevel=6) as archive:
+            for f in sorted(work.rglob('*')):
+                if f.is_file() and not f.name.endswith('.lock'):archive.write(f,f.relative_to(work))
+        check=work.with_name(work.name+'-check');extract_archive(output,check);records=snapshot(check)
+        if records!=snapshot(work):raise ValueError('Native archive roundtrip differs')
+        timings['archive_roundtrip_s']=time.perf_counter()-phase_start;phase_start=time.perf_counter()
+        checked=0;roof_count=0;wall_count=0
+        expected_volumes.rewind()
+        # Full-volume comparison catches missing walls, wrong slabs and palette/state
+        # corruption, including cells unchanged by any incremental repair recipe.
         for cz in range(h//16):
             for cx in range(w//16):
-                v,start=chunk_volume(a,cx,cz,meta['ground_base_y']);prefix=struct.pack('<ii',cx,cz)
-                key_id=f'{cx},{cz}';current=digest(v,start);hashes[key_id]=current
-                cached=reusable(prior,prefix,v,start,previous_hashes.get(key_id),current)
-                if cached is not None:
-                    for key,raw in cached.items():db.put(key,raw)
-                    written+=1;reused+=1;continue
+                v,start=expected_volumes.read(hashes[f'{cx},{cz}']);prefix=struct.pack('<ii',cx,cz)
                 for i in range(0,v.shape[1],16):
-                    section=v[:,i:i+16,:]
-                    if not section.any():continue
-                    unique,inverse=np.unique(section,return_inverse=True);cy=(start+i)//16;raw=b'\x09\x01'+struct.pack('b',cy)+codec._save_palette_subchunk(inverse.reshape(section.shape).astype(np.uint32),[palette[int(n)] for n in unique]);db.put(prefix+b'\x2f'+struct.pack('b',cy),raw)
-                top=np.max(np.where(v!=0,np.arange(v.shape[1])[None,:,None]+start,-65),axis=1);db.put(prefix+b'\x2b',(top.T+65).astype('<i2').tobytes()+biomes);db.put(prefix+b'\x2c',b'\x2a');db.put(prefix+b'\x36',struct.pack('<i',2));written+=1
-                if written%1024==0:print('Native chunks',written,flush=True)
-        db.compact()
-    finally:db.close()
-    output.parent.mkdir(parents=True,exist_ok=True)
-    with zipfile.ZipFile(output,'x',zipfile.ZIP_DEFLATED,compresslevel=6) as archive:
-        for f in sorted(work.rglob('*')):
-            if f.is_file() and not f.name.endswith('.lock'):archive.write(f,f.relative_to(work))
-    check=work.with_name(work.name+'-check');extract_archive(output,check);records=snapshot(check)
-    if records!=snapshot(work):raise ValueError('Native archive roundtrip differs')
-    checked=0;roof_count=0;wall_count=0
-    # Full-volume comparison catches missing walls, wrong slabs and palette/state
-    # corruption, including cells unchanged by any incremental repair recipe.
-    for cz in range(h//16):
-        for cx in range(w//16):
-            v,start=chunk_volume(a,cx,cz,meta['ground_base_y']);prefix=struct.pack('<ii',cx,cz)
-            for i in range(0,v.shape[1],16):
-                expected=v[:,i:i+16,:];key=prefix+b'\x2f'+struct.pack('b',(start+i)//16)
-                if key not in records:
-                    if expected.any():raise ValueError('Missing subchunk')
-                    continue
-                values,pal,tail=codec._load_palette_blocks(records[key][3:]);mapping_ids=[]
-                for entry in pal:
-                    matches=[i for i,p in enumerate(palette)if entry.compound==p.compound]
-                    if len(matches)!=1:raise ValueError('Native block name/states differ or ambiguous alias')
-                    mapping_ids.append(matches[0])
-                actual=np.asarray(mapping_ids)[values]
-                if not np.array_equal(actual,expected):raise ValueError('Full native voxel readback differs')
-                checked+=expected.size;roof_count+=int(np.count_nonzero(np.isin(expected,[ID['white_wool'],ID['white_wool_slab']])));wall_count+=int(np.count_nonzero(expected==ID['gray_wool']))
-            top=np.max(np.where(v!=0,np.arange(v.shape[1])[None,:,None]+start,-65),axis=1)
-            if not np.array_equal(np.frombuffer(records[prefix+b'\x2b'][:512],'<i2').reshape(16,16),top.T+65):raise ValueError('Native heightmap differs')
-    result={**meta,'output_sha256':sha(output),'output_bytes':output.stat().st_size,'chunks':written,'full_volume_voxels_checked':checked,'roof_blocks_checked':roof_count,'gray_wall_blocks_checked':wall_count,'native_heightmap_columns_checked':h*w,'archive_roundtrip_passed':True,'source_park_chunks_copied':reused,'incremental_chunks':{'schema':SCHEMA,'codec_identity':identity,'reuse_status':reuse_status,'content_hashes':hashes,'reused_chunks':reused,'encoded_chunks':written-reused,'full_readback_retained':True}}
+                    expected=v[:,i:i+16,:];key=prefix+b'\x2f'+struct.pack('b',(start+i)//16)
+                    if key not in records:
+                        if expected.any():raise ValueError('Missing subchunk')
+                        continue
+                    values,pal,tail=codec._load_palette_blocks(records[key][3:]);mapping_ids=[]
+                    for entry in pal:
+                        matches=[i for i,p in enumerate(palette)if entry.compound==p.compound]
+                        if len(matches)!=1:raise ValueError('Native block name/states differ or ambiguous alias')
+                        mapping_ids.append(matches[0])
+                    actual=np.asarray(mapping_ids)[values]
+                    if not np.array_equal(actual,expected):raise ValueError('Full native voxel readback differs')
+                    checked+=expected.size;roof_count+=int(np.count_nonzero((expected==ID['white_wool'])|(expected==ID['white_wool_slab'])));wall_count+=int(np.count_nonzero(expected==ID['gray_wool']))
+                top=np.max(np.where(v!=0,np.arange(v.shape[1])[None,:,None]+start,-65),axis=1)
+                if not np.array_equal(np.frombuffer(records[prefix+b'\x2b'][:512],'<i2').reshape(16,16),top.T+65):raise ValueError('Native heightmap differs')
+        timings['full_voxel_readback_s']=time.perf_counter()-phase_start
+        timings['native_export_total_s']=time.perf_counter()-started
+        perf={'workers':workers,'composed_chunks':expected_volumes.count,'expected_spool_bytes':expected_volumes.bytes,'timings_s':{k:round(v,3) for k,v in timings.items()},'full_readback_retained':True}
+        result={**meta,'performance':perf,'output_sha256':sha(output),'output_bytes':output.stat().st_size,'chunks':written,'full_volume_voxels_checked':checked,'roof_blocks_checked':roof_count,'gray_wall_blocks_checked':wall_count,'native_heightmap_columns_checked':h*w,'archive_roundtrip_passed':True,'source_park_chunks_copied':reused,'incremental_chunks':{'schema':SCHEMA,'codec_identity':identity,'reuse_status':reuse_status,'content_hashes':hashes,'reused_chunks':reused,'encoded_chunks':written-reused,'full_readback_retained':True}}
     output.with_suffix('.json').write_text(json.dumps(result,indent=2));print({k:result[k] for k in ['output_bytes','chunks','full_volume_voxels_checked','roof_blocks_checked','gray_wall_blocks_checked']},flush=True)
     return result
 

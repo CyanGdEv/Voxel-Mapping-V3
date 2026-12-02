@@ -1,5 +1,6 @@
 """Bounded OS NGD discovery, acquisition and conservative park overlays."""
-import json,os,re
+import json,os,re,threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from collections import Counter
 import numpy as np
@@ -25,7 +26,9 @@ def select_collections(entries):
             choices[m[1]]=(int(m[2]),ident)
     return {role:v[1] for role,v in choices.items()}
 
-def acquire(source,bounds,*,key=None,get=None,max_pages=PAGE_LIMIT):
+def acquire(source,bounds,*,key=None,get=None,max_pages=PAGE_LIMIT,workers=1):
+    if not 1<=workers<=4:raise ValueError('NGD workers must be 1..4')
+    lock=threading.Lock()
     key=key or os.environ.get("OS_DATA_HUB_API_KEY")
     get=get or requests.get
     if not 1<=max_pages<=PAGE_LIMIT:raise ValueError("NGD page budget exceeded")
@@ -34,7 +37,7 @@ def acquire(source,bounds,*,key=None,get=None,max_pages=PAGE_LIMIT):
             "request_limit":1+(len(ROLES)-1)*max_pages+STRUCTURE_LINE_PAGE_LIMIT,"lineage":"Ordnance Survey; shared MasterMap lineage",
             "licence":"Premium OS terms; encrypted private outputs only"}
     def request(url,params):
-        report["requests"]+=1
+        with lock:report["requests"]+=1
         try:r=get(url,params={**params,"key":key},timeout=(10,45),allow_redirects=False)
         except requests.RequestException:raise ValueError("network_error") from None
         if r.status_code!=200:raise ValueError("HTTP_"+str(r.status_code))
@@ -47,9 +50,9 @@ def acquire(source,bounds,*,key=None,get=None,max_pages=PAGE_LIMIT):
         report["catalogue_status"]=str(exc) if str(exc).startswith("HTTP_") else type(exc).__name__
         choices={}
     extent=box(*bounds)
-    for role in ROLES:
-        ident=choices.get(role);row={"collection":ident,"status":"not_listed","features":0};report["collections"][role]=row
-        if not ident:continue
+    def collect_role(role):
+        ident=choices.get(role);row={"collection":ident,"status":"not_listed","features":0}
+        if not ident:return role,row
         endpoint=BASE+"/"+ident+"/items";params={"bbox":",".join(map(str,bounds)),"bbox-crs":BNG,"crs":BNG,"limit":100}
         seen=set();pages=set();features=[];matched=None;rejected=0
         try:
@@ -90,13 +93,16 @@ def acquire(source,bounds,*,key=None,get=None,max_pages=PAGE_LIMIT):
                 params={**nxt,**fixed}
             row.update(returned=len(seen),rejected=rejected,number_matched=matched)
             if not complete or (matched is not None and len(seen)!=matched):
-                row["status"]="incomplete";continue
+                row["status"]="incomplete";return role,row
             path=root/(role+".geojson")
             # No links or request URLs are retained in private data payloads.
             path.write_text(json.dumps({"type":"FeatureCollection","features":features}).replace(key,"[REDACTED]"));path.chmod(0o600)
             row.update(status="complete",features=len(features),sha256=sha(path),description_counts=dict(Counter(str(f["properties"].get("description","")) for f in features)))
         except Exception as exc:
             row["status"]=str(exc) if str(exc).startswith("HTTP_") else type(exc).__name__
+        return role,row
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        report["collections"]=dict(pool.map(collect_role,ROLES))
     (root/"report.json").write_text(json.dumps(report,indent=2));return report
 
 def load(source):
