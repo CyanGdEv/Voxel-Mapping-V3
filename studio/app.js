@@ -1,3 +1,4 @@
+import {VoxelView} from "/voxel-view.js";
 const $ = id => document.getElementById(id);
 const config = await fetch("/api/config").then(r => r.json());
 const parkSelect = $("park");
@@ -8,6 +9,7 @@ function show(page) {
   document.querySelectorAll(".page").forEach(p => p.hidden = p.id !== page);
   if(page==="create") requestAnimationFrame(drawMap);
   if(page==="library") refresh();
+  if(page==="print"&&realView)requestAnimationFrame(()=>realView?.draw(realView.count));
   if(page==="home") requestAnimationFrame(()=>drawTerrain($("heroCanvas"),1));
 }
 document.querySelectorAll("[data-page]").forEach(b=>b.onclick=()=>show(b.dataset.page));
@@ -103,20 +105,63 @@ function drawTerrain(c,progress){
   }
   return blocks
 }
-function startPrint(job=null){activeJob=job;show("print");$("printTitle").textContent=job?"Generating world · local build":"World printing preview";$("actualStatus").textContent=job?"Real build runs separately. Animation uses illustrative geometry.":"Illustrative terrain — not reconstructed geography.";$("download").hidden=true;replay()}
-function frame(t){let p=Math.min(1,(t-printStart)/16000);let eased=p*p*(3-2*p);$("count").textContent=drawTerrain($("printCanvas"),eased).toLocaleString();$("printProgress").value=p*100;$("printStage").textContent=p===1?"DEMO PREVIEW COMPLETE":"DEMO · PRINTING VOXEL TERRAIN";if(p<1&&!$("print").hidden)animation=requestAnimationFrame(frame)}
-function replay(){cancelAnimationFrame(animation);printStart=performance.now();if(matchMedia("(prefers-reduced-motion: reduce)").matches){frame(printStart+16000)}else animation=requestAnimationFrame(frame)}
+let realView=null, previewLoading=false, previewAttempted=false, skipRequested=false;
+function clearView(){if(realView){realView.dispose();realView=null}}
+function startPrint(job=null){
+  cancelAnimationFrame(animation);clearView();activeJob=job;previewLoading=false;previewAttempted=false;skipRequested=false;
+  show("print");$("printTitle").textContent=job?"Generating world · local build":"World printing demo";
+  $("actualStatus").textContent=job?"Waiting for actual reconstructed geometry.":"Illustrative terrain — not reconstructed geography.";
+  $("download").hidden=true;$("printCanvas").hidden=!!job;$("realCanvas").hidden=true;$("previewWaiting").hidden=!job;
+  $("previewWaiting").textContent="Preparing your location…";$("previewDetail").textContent=job?"The 16-second reveal begins when the real chunk sample is ready.":"Procedural demonstration; not a generated world.";
+  $("count").textContent="0";$("countLabel").textContent=job?" rendered sample blocks":" demonstration blocks";$("printProgress").value=0;$("printStage").textContent=job?"WAITING FOR GEOMETRY":"DEMO TERRAIN";
+  $("skip").disabled=!!job;$("replay").disabled=!!job;if(!job)replay();else refresh();
+}
+function frame(t){
+  let p=Math.max(0,Math.min(1,(t-printStart)/16000));let eased=p*p*(3-2*p);
+  if(realView){
+    try{
+      const reveal=Math.min(1,eased/0.88),count=Math.floor(realView.p.rendered_blocks*reveal);
+      let angle=.78+Math.max(0,(p-.75)/.25)*.50;
+      $("count").textContent=realView.draw(count,angle).toLocaleString();
+      $("printStage").textContent=p===1?"REAL GEOMETRY · PREVIEW COMPLETE":"PRINTING ACTUAL SAMPLE";
+    }catch(err){$("previewDetail").textContent=err.message;cancelAnimationFrame(animation);return}
+  }else if(!activeJob){
+    $("count").textContent=drawTerrain($("printCanvas"),eased).toLocaleString();
+    $("printStage").textContent=p===1?"DEMO PREVIEW COMPLETE":"DEMO · PRINTING VOXEL TERRAIN";
+  }else return;
+  $("printProgress").value=p*100;
+  if(p<1&&!$("print").hidden)animation=requestAnimationFrame(frame)
+}
+function replay(){
+  if(activeJob&&!realView)return;
+  cancelAnimationFrame(animation);printStart=performance.now();
+  if(matchMedia("(prefers-reduced-motion: reduce)").matches||skipRequested){frame(printStart+16000);skipRequested=false}else animation=requestAnimationFrame(frame)
+}
+async function loadRealPreview(job){
+  if(previewAttempted||previewLoading||activeJob!==job.id)return;
+  previewLoading=true;previewAttempted=true;
+  try{
+    let r=await fetch("/api/jobs/"+encodeURIComponent(job.id)+"/preview");if(!r.ok)throw Error("Real preview unavailable.");let p=await r.json();
+    if(activeJob!==job.id)return;
+    realView=new VoxelView($("realCanvas"),p);
+    $("realCanvas").hidden=false;$("previewWaiting").hidden=true;$("printCanvas").hidden=true;
+    $("previewDetail").textContent="Real composed sample · "+p.sample_chunks+" of "+p.total_chunks+" chunks · "+p.size[0]+" × "+p.size[2]+" m · "+p.sample_non_air_blocks.toLocaleString()+" non-air blocks in sample; "+p.rendered_blocks.toLocaleString()+" exposed blocks animated. Colours and block shapes simplified.";
+    $("skip").disabled=false;$("replay").disabled=false;
+    if(!$("print").hidden)replay();
+  }catch(err){if(activeJob===job.id){$("previewWaiting").hidden=false;$("previewWaiting").textContent=err.message;$("previewDetail").textContent="World generation is independent of preview rendering."}}
+  finally{if(activeJob===job.id)previewLoading=false}
+}
 $("demo").onclick=()=>startPrint();$("replay").onclick=replay;$("skip").onclick=()=>{cancelAnimationFrame(animation);frame(printStart+16000)};
 $("generate").onclick=async()=>{let b=$("generate");b.disabled=true;try{let r=await fetch("/api/jobs",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({park:parkSelect.value,edition:$("edition").value,custom_bounds:custom,default_layers:defaultLayers(),public_only:true,bounds:selected,expected_grid:validated?.bounds_bng,experimental_ack:$("experimentalAck").checked})});let j=await r.json();if(!r.ok)throw Error(j.error);startPrint(j.id)}catch(e){$("createError").textContent=e.message}finally{enableGenerate()}};
 function downloadLink(j){return "/api/jobs/"+encodeURIComponent(j.id)+"/download"}
 async function refresh(){
   try{let r=await fetch("/api/jobs");if(!r.ok)throw Error("Local server unavailable");let jobs=await r.json();$("jobs").replaceChildren();for(let j of jobs.reverse()){let a=document.createElement("div");a.className="world";let info=document.createElement("div");let name=config.parks.find(p=>p.id===j.park)?.name||j.park;info.textContent=name+" — "+j.status+(j.message?" · "+j.message:"");a.append(info);if(j.status==="complete"){let link=document.createElement("a");link.className="download primary";link.href=downloadLink(j);link.textContent="Export";a.append(link)}$("jobs").append(a)}
     if(!jobs.length)$("jobs").textContent="No worlds generated this session.";
-    let j=jobs.find(x=>x.id===activeJob);if(j){$("actualStatus").textContent=j.status==="complete"?"Verified Bedrock export ready · "+JSON.stringify(j.chunks)+" chunks":j.status==="failed"?j.message:"Actual generation: "+(j.stage?j.stage.replaceAll("_"," "):j.status)+" · exact block progress not available.";$("download").hidden=j.status!=="complete";if(j.status==="complete")$("download").href=downloadLink(j)}
+    let j=jobs.find(x=>x.id===activeJob);if(j){if(j.preview_ready&&!$("print").hidden)loadRealPreview(j);else if((j.preview_unavailable||j.status==="failed"||j.status==="complete")&&!realView&&!previewLoading&&!j.preview_ready){$("previewWaiting").textContent="No real preview available for this build.";$("previewDetail").textContent="Export status is separate from visualization."}$("actualStatus").textContent=j.status==="complete"?"Verified Bedrock export ready · "+JSON.stringify(j.chunks)+" chunks":j.status==="failed"?j.message:"Actual generation: "+(j.stage?j.stage.replaceAll("_"," "):j.status)+" · exact block progress not available.";$("download").hidden=j.status!=="complete";if(j.status==="complete")$("download").href=downloadLink(j)}
   }catch(e){if(activeJob)$("actualStatus").textContent="Cannot read local build status. Check the server."}
 }
 $("keyStatus").textContent=config.premium_env_present?"OS key environment variable present (not validated).":"No OS key environment variable detected.";
 for(let id of ["budget","daily"]){let v=localStorage.getItem("studio-draft-"+id);if(v!==null)$(id).value=v}
 $("save").onclick=()=>{if(["budget","daily"].every(id=>$(id).checkValidity()&&Number($(id).value)>0)){for(let id of ["budget","daily"])localStorage.setItem("studio-draft-"+id,$(id).value);$("saved").textContent="Draft limits saved locally. Not enforced yet."}else $("saved").textContent="Enter positive whole-number request limits."};
-window.addEventListener("resize",()=>{drawMap();if(!$("home").hidden)drawTerrain($("heroCanvas"),1)});
+window.addEventListener("resize",()=>{drawMap();if(!$("home").hidden)drawTerrain($("heroCanvas"),1);if(realView&&!$("print").hidden)realView.draw(realView.count)});
 preset();show("home");refresh();setInterval(refresh,3000);

@@ -60,6 +60,9 @@ def run(root,bounds,expected):
         meta["payload_sha256"]!=sha(root/"packed/park.npz") or
         meta["strict_public_inspection"]["source_receipt_sha256"]!=sha(source/"source-receipt.json")):
         raise ValueError("Packed extent or source checksum mismatch.")
+    stage("preparing real voxel preview")
+    from studio.world_preview import optional_preview
+    optional_preview(root/"packed",root)
     stage("encoding and validating Bedrock chunks")
     start=time.monotonic()
     ref=make_reference(root/"native-reference")

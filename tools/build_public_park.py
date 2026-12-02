@@ -133,11 +133,12 @@ def make_reference(path):
     if not any(len(k)==10 and k[8]==47 and k[:8]+b"\x2b" in records for k in records):raise ValueError("Native reference generation failed")
     return path
 
-def run(park,root):
+def run(park,root,*,preview_callback=None):
     if root.exists():raise ValueError("Fresh output root required")
     root.mkdir(parents=True);source=root/"source"
     times={};start=time.monotonic();acquire(park,source);times["acquisition_s"]=time.monotonic()-start
     start=time.monotonic();prepare(source,root/"staging");strict_derivative(root/"staging",source,root/"packed");times["prepare_s"]=time.monotonic()-start
+    if preview_callback is not None:preview_callback(root/"packed",root)
     return resume(park,root,times)
 
 def resume(park,root,times=None):

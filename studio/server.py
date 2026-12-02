@@ -67,7 +67,7 @@ def worker(job_id, park, selection=None):
             env.pop(k, None)
         with LOCK:
             JOBS[job_id]["status"] = "running"
-        command=[sys.executable,"-m","tools.build_public_park","--park",park,"--output",str(root)]
+        command=[sys.executable,"-m","studio.preset_build","--park",park,"--output",str(root)]
         if selection is not None:
             command=[sys.executable,"-m","studio.custom_area","--output",str(root),
                      "--bounds",json.dumps(selection["bounds_wgs84"]),
@@ -127,6 +127,7 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         assets = {"/": ("index.html", "text/html; charset=utf-8"),
                   "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+                  "/voxel-view.js": ("voxel-view.js", "text/javascript; charset=utf-8"),
                   "/style.css": ("style.css", "text/css; charset=utf-8")}
         if path in assets:
             name, mime = assets[path]
@@ -139,6 +140,9 @@ class Handler(BaseHTTPRequestHandler):
             with LOCK:
                 data = [dict(j) for j in JOBS.values()]
             for job in data:
+                root=OUTPUT/job['id']
+                job['preview_ready']=(root/'preview.json').is_file()
+                job['preview_unavailable']=(root/'preview-unavailable').is_file()
                 if job.get('selection') is not None and job['status']=='running':
                     try:
                         stage=json.loads((OUTPUT/job['id']/'stage.json').read_text(encoding='utf-8')).get('stage')
@@ -146,6 +150,14 @@ class Handler(BaseHTTPRequestHandler):
                     except (OSError,ValueError,TypeError):pass
             return self.reply(data)
         parts = path.split("/")
+        if len(parts)==5 and parts[1:3]==["api","jobs"] and parts[4]=="preview":
+            with LOCK:
+                job=dict(JOBS.get(parts[3],{}))
+            if not job:return self.reply({"error":"Unknown job"},404)
+            file=OUTPUT/job["id"]/"preview.json"
+            if not file.is_file():return self.reply({"error":"Preview not ready"},404)
+            if file.stat().st_size>8_000_000:return self.reply({"error":"Preview exceeds payload limit"},422)
+            return self.reply(file.read_bytes())
         if len(parts) == 5 and parts[1:3] == ["api", "jobs"] and parts[4] == "download":
             with LOCK:
                 job = dict(JOBS.get(parts[3], {}))
