@@ -153,9 +153,10 @@ def path_audit(packed,source):
             "wall_columns":meta["counts"]["wall_columns"],"roof_cells":meta["counts"]["roof_cells"],"forest_generation":meta.get("forest_generation"),
             "material_accuracy_verified":False,"geometry_accuracy_verified":False}
 
-def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_report=None,prior_world=None,prior_report=None):
+def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_report=None,prior_world=None,prior_report=None,progress=None):
     from concurrent.futures import ThreadPoolExecutor
     started=time.perf_counter();timings={}
+    emit=progress or (lambda stage:None)
     acquisition_workers=int(os.environ.get('VOXEL_OS_WORKERS','2'))
     if not 1<=acquisition_workers<=4:raise ValueError('OS workers must be 1..4')
     if output.exists():raise ValueError("Fresh output required")
@@ -170,6 +171,7 @@ def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_rep
         if not path.exists():
             if reuse_sources:raise ValueError("Cached elevation missing")
             elevation(bounds,source,surface)
+    emit('base_acquisition')
     # One OS task (bounded internal tile workers) and two independent EA tasks.
     with ThreadPoolExecutor(max_workers=3) as pool:
         main=pool.submit(base_os)
@@ -177,6 +179,7 @@ def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_rep
         inventory=main.result()
         for f in elev:f.result()
     timings["base_acquisition_s"]=time.perf_counter()-started
+    emit('base_acquisition_complete')
     import rasterio
     from rasterio.transform import from_bounds
     x0,y0,x1,y1=bounds
@@ -187,7 +190,7 @@ def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_rep
     if (source/"config.json").exists():
         existing=json.loads((source/"config.json").read_text())
         if existing.get("bounds_bng")!=bounds or existing.get("park")!=config["park"]:raise ValueError("Source configuration differs")
-    stage=time.perf_counter()
+    stage=time.perf_counter();emit('supplement_acquisition')
     if not reuse_sources:
         from voxel_mapper.bathymetry import discover
         from voxel_mapper.ngd_park import acquire as acquire_ngd
@@ -207,20 +210,21 @@ def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_rep
                   pool.submit(collect_materials,source,park),pool.submit(wet_catalogue),pool.submit(osm_sources)]
             for f in jobs:f.result()
     timings["supplement_acquisition_s"]=time.perf_counter()-stage
+    emit("supplement_acquisition_complete")
     (source/"config.json").write_text(json.dumps(config,indent=2))
     output.mkdir(parents=True);output.chmod(0o700)
-    stage=time.perf_counter();packed=output/"packed";metadata=prepare(source,packed)
+    stage=time.perf_counter();emit("reconstruction");packed=output/"packed";metadata=prepare(source,packed)
     timings["reconstruction_s"]=time.perf_counter()-stage
-    stage=time.perf_counter();audit=path_audit(packed,source)
+    stage=time.perf_counter();emit("source_audit");audit=path_audit(packed,source)
     timings["source_audit_s"]=time.perf_counter()-stage
     if metadata.get("trees_enabled") is not False or metadata["counts"]["canopy_columns"] or metadata["counts"]["procedural_trunks"]:
         raise ValueError("Tree-free inspection required")
     if not metadata.get("structures",{}).get("layer_columns"):
         raise ValueError("Separate structure audit required")
-    stage=time.perf_counter();ref=make_reference(output/"native-reference")
+    stage=time.perf_counter();emit("native_reference");ref=make_reference(output/"native-reference")
     timings["native_reference_s"]=time.perf_counter()-stage
     stage=time.perf_counter()
-    result=export(packed,output/(park+"-os.mcworld"),output/"native",ref,prior_world=prior_world,prior_report=prior_report)
+    result=export(packed,output/(park+"-os.mcworld"),output/"native",ref,prior_world=prior_world,prior_report=prior_report,progress=emit)
     report={"os_inventory":inventory,"paving_audit":audit,"archive_roundtrip_passed":result["archive_roundtrip_passed"],
             "chunks":result["chunks"],"output_sha256":result["output_sha256"],"limitations":result["limitations"]}
     report["source_reuse"]=source_cache_report or {"status":"fresh","os_mastermap_requests":json.loads((source/"os/acquisition-report.json").read_text()).get("requests_made"),"ngd_requests":metadata["ngd"]["acquisition"].get("requests")}
@@ -247,6 +251,7 @@ def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_rep
     report["tiger_water_source"]=metadata.get("tiger_water_source",{})
     report["raw_vegetation_guide"]=metadata.get("raw_vegetation_guide",{})
     report["canopy_context"]=metadata.get("canopy_context",{})
+    emit("verified")
     report["performance"]["total_s"]=round(time.perf_counter()-started,3)
     (output/"private-export-report.json").write_text(json.dumps(report,indent=2))
     return report

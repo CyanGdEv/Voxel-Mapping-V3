@@ -1,4 +1,4 @@
-name: Encrypted OS road markings and parking detail
+name: Phase 41 optimised Alton Towers export
 on:
   push:
     branches: ['codex/evidence-aware-environment-detail']
@@ -6,20 +6,53 @@ on:
   workflow_dispatch:
     inputs:
       authorised_private_use:
-        description: 'Confirm authorised private testing and sufficient OS quota (maximum 1650 requests total including NGD)'
+        description: 'Confirm authorised private testing and sufficient OS quota (maximum 825 requests for Alton Towers)'
         type: boolean
         required: true
         default: false
 permissions:
   contents: read
   actions: read
+concurrency:
+  group: os-park-export-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
+  retire-old-exports:
+    if: github.event_name == 'push' || inputs.authorised_private_use
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Cancel specifically superseded Phase 38 and 39 runs
+        run: |
+          for id in 46801322396 46802388808; do
+            status=$(gh run view "$id" --repo "$GITHUB_REPOSITORY" --json status --jq .status)
+            if [ "$status" != completed ]; then
+              gh run cancel "$id" --repo "$GITHUB_REPOSITORY"
+            fi
+          done
+          for i in $(seq 1 30); do
+            pending=0
+            for id in 46801322396 46802388808; do
+              status=$(gh run view "$id" --repo "$GITHUB_REPOSITORY" --json status --jq .status)
+              if [ "$status" != completed ]; then pending=1; fi
+            done
+            if [ "$pending" = 0 ]; then exit 0; fi
+            sleep 5
+          done
+          echo 'Superseded exports have not stopped; refusing overlapping acquisition.'
+          exit 1
   export:
+    needs: retire-old-exports
     if: github.event_name == 'push' || inputs.authorised_private_use
     strategy:
       fail-fast: false
       matrix:
-        park: [alton-towers, chessington]
+        park: [alton-towers]
     runs-on: ubuntu-latest
     timeout-minutes: 80
     steps:
@@ -55,11 +88,15 @@ jobs:
           python -m unittest discover -s tests -p test_bathymetry.py -v
           python -m unittest discover -s tests -p test_material_pipeline.py -v
           python -m unittest discover -s tests -p test_transport_detail.py -v
+          python -m unittest discover -s tests -p test_performance.py -v
+          python -m unittest discover -s tests -p test_optimisation_cache.py -v
       - name: Acquire OS data and export encrypted world bundle
         env:
           OS_DATA_HUB_API_KEY: ${{ secrets.OS_DATA_HUB_API_KEY }}
           OS_WORLD_EXPORT_PASSPHRASE: ${{ secrets.OS_WORLD_EXPORT_PASSPHRASE }}
           PARK: ${{ matrix.park }}
+          VOXEL_OS_WORKERS: '2'
+          VOXEL_CHUNK_WORKERS: '4'
         run: python -m tools.run_encrypted_os_park --park "$PARK" --encrypted "encrypted/$PARK.zip.enc"
       - uses: actions/upload-artifact@v4
         with:

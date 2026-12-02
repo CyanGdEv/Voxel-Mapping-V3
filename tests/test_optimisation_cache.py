@@ -1,9 +1,10 @@
-import json,tempfile,unittest,struct
+import json,tempfile,unittest,struct,importlib.util
 from pathlib import Path
 import numpy as np
 from voxel_mapper.park_source_cache import create,restore,REQUIRED
 from voxel_mapper.incremental_chunks import digest,reusable
 class CacheTests(unittest.TestCase):
+    @unittest.skipUnless(importlib.util.find_spec('cryptography'),'optional encryption runtime; required in dedicated encrypted workflow')
     def test_encrypted_source_identity(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);source=root/"source";source.mkdir()

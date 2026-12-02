@@ -1,5 +1,5 @@
 """Run an authorised OS test without exposing premium data on public CI."""
-import argparse,os,sys,tempfile,zipfile,io,shutil
+import argparse,os,sys,tempfile,zipfile,io,shutil,time
 from pathlib import Path
 from tools.build_os_park import PARKS,run
 from tools.os_export_crypto import encrypt,MAX_BYTES
@@ -9,11 +9,16 @@ def quiet_build(park,source,output,**kwargs):
     # Public CI only emits controlled status; never include exceptions/URLs.
     sys.stdout.flush();sys.stderr.flush()
     stdout=os.dup(1);stderr=os.dup(2)
+    started=time.monotonic()
+    allowed={'base_acquisition','base_acquisition_complete','supplement_acquisition','supplement_acquisition_complete','reconstruction','source_audit','native_reference','native_compose_encode','archive_roundtrip','full_voxel_readback','verified'}
+    def progress(stage):
+        if stage not in allowed:raise ValueError('Unknown progress stage')
+        os.write(stdout,('Stage: '+stage+' | elapsed '+str(int(time.monotonic()-started))+'s\n').encode('ascii'))
     try:
         with open(os.devnull,"wb") as null:
             os.dup2(null.fileno(),1);os.dup2(null.fileno(),2)
             try:
-                return run(park,source,output,**kwargs)
+                return run(park,source,output,progress=progress,**kwargs)
             finally:
                 sys.stdout.flush();sys.stderr.flush()
     finally:

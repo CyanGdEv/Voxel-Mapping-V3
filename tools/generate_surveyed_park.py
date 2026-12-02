@@ -404,10 +404,11 @@ def chunk_volume(a,cx,cz,base):
     return v,start
 
 
-def export(packed,output,work,template_native,*,prior_world=None,prior_report=None,chunk_workers=None):
+def export(packed,output,work,template_native,*,prior_world=None,prior_report=None,chunk_workers=None,progress=None):
     import time
     from voxel_mapper.performance import ordered_bounded,worker_count,index_palette,ExpectedVolumes
     started=time.perf_counter();timings={};workers=worker_count(chunk_workers)
+    emit=progress or (lambda stage:None)
     import amulet,leveldb
     from amulet.level.formats.leveldb_world.format import LevelDBFormat
     from amulet.level.formats.leveldb_world.interface.chunk.base_leveldb_interface import BaseLevelDBInterface
@@ -436,6 +437,7 @@ def export(packed,output,work,template_native,*,prior_world=None,prior_report=No
     def compose(pair):
         cx,cz=pair;v,start=chunk_volume(a,cx,cz,meta['ground_base_y']);return cx,cz,v,start
     coords=((cx,cz) for cz in range(h//16) for cx in range(w//16))
+    emit('native_compose_encode')
     with ExpectedVolumes(work.parent) as expected_volumes:
         db=leveldb.LevelDB(str(work/'db'),create_if_missing=False);written=0
         try:
@@ -455,6 +457,7 @@ def export(packed,output,work,template_native,*,prior_world=None,prior_report=No
             db.compact()
         finally:db.close()
         timings['compose_encode_write_s']=time.perf_counter()-phase_start;phase_start=time.perf_counter()
+        emit('archive_roundtrip')
         output.parent.mkdir(parents=True,exist_ok=True)
         with zipfile.ZipFile(output,'x',zipfile.ZIP_DEFLATED,compresslevel=6) as archive:
             for f in sorted(work.rglob('*')):
@@ -463,6 +466,7 @@ def export(packed,output,work,template_native,*,prior_world=None,prior_report=No
         if records!=snapshot(work):raise ValueError('Native archive roundtrip differs')
         timings['archive_roundtrip_s']=time.perf_counter()-phase_start;phase_start=time.perf_counter()
         checked=0;roof_count=0;wall_count=0
+        emit('full_voxel_readback')
         expected_volumes.rewind()
         # Full-volume comparison catches missing walls, wrong slabs and palette/state
         # corruption, including cells unchanged by any incremental repair recipe.
