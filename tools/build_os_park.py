@@ -98,6 +98,9 @@ def path_audit(packed,source):
             raise ValueError("Invalid 2D building guide export")
         if np.any(a["guide_block"][actual]) or np.any(a["guide_block"][a["surface_classes"]==5]):
             raise ValueError("Construction guide overwrites paving or water")
+        ride=a["guide_ride_y"]!=-32768
+        if guide.get("roof_profiles_enabled") is not False or "guide_roof_height_half_m" in a or not np.all(a["guide_ride_y"][ride]==a["ground_y"][ride]+10) or np.any(ride&~a["guide_ride_mask"]):
+            raise ValueError("Invalid raised ride guide")
     if meta.get("strict_public_inspection") or "wall_columns" not in meta["counts"] or (not marking_mode and meta["counts"]["wall_columns"]<=0):
         raise ValueError("Unexpected diagnostic-only geometry")
     return {"expected_os_paving_cells":int(expected.sum()),"actual_paving_cells":int(actual.sum()),"missing_os_paving_cells":0,"extra_paving_cells":0,"evidence_reclassified_water_cells":int(corrected.sum()),
@@ -144,10 +147,9 @@ def run(park,source,output,fetch_os=False):
     report["ride_guide_source"]=metadata["ride_guide_source"]
     report["structures"]=metadata["structures"]
     # Store the independent 2D layers in a compact private companion payload.
-    # Exact local heights and overlaps are available even where the in-world
-    # markings cannot be painted without hiding existing water or paving.
+    # Independent building and ride masks retain any withheld overlaps.
     with np.load(packed/"park.npz",allow_pickle=False) as a:
-        np.savez_compressed(output/"construction-guides.npz",building=a["guide_building_block"],roof_height_half_m=a["guide_roof_height_half_m"],ride=a["guide_ride_mask"],visible=a["guide_block"])
+        np.savez_compressed(output/"construction-guides.npz",building=a["guide_building_block"],ride=a["guide_ride_mask"],ride_y=a["guide_ride_y"],visible=a["guide_block"])
     guide_meta={"shape":metadata["shape"],"grid_transform":metadata["grid_transform"],"crs":metadata["crs"],"palette":metadata["native_palette"],"legend":metadata["construction_guides"]["legend"],"payload_sha256":sha(output/"construction-guides.npz")}
     (output/"construction-guides.json").write_text(json.dumps(guide_meta,indent=2))
     report["trees_enabled"]=metadata["trees_enabled"]

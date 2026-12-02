@@ -1,4 +1,4 @@
-name: Encrypted OS 2D construction guides
+name: Encrypted OS simplified footprints and raised ride guides
 on:
   push:
     branches: ['codex/evidence-aware-environment-detail']

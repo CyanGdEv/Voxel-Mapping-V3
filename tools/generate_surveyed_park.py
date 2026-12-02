@@ -136,6 +136,9 @@ def prepare(source,output):
         if is_bridge_feature(p) or 'Building' not in str(p.get('DescriptiveGroup')) or not g.is_valid or g.is_empty:continue
         z,x=cells(g)
         if not len(x):continue
+        if config.get('building_mode')=='markings_2d':
+            building_rows.append({'TOID':p['TOID'],'status':'footprint_marking_only','cells':len(x)})
+            continue
         eaves=p.get('AbsH2');maximum=p.get('AbsHMax');base=p.get('AbsHMin');valid=np.isfinite(surface[z,x])&(surface[z,x]-terrain[z,x]>=2)&(surface[z,x]-terrain[z,x]<=50)
         bha=all(isinstance(v,(int,float)) and np.isfinite(v) for v in (eaves,maximum,base)) and base<eaves<=maximum
         if bha:valid&=(surface[z,x]>=eaves-1)&(surface[z,x]<=maximum+1)
@@ -197,11 +200,9 @@ def prepare(source,output):
         from voxel_mapper.construction_guides import build as build_guides
         ride_features=list(lines)
         if (source/'ride-guide.geojson').exists():ride_features+=json.loads((source/'ride-guide.geojson').read_text())['features']
-        guides,guide_report=build_guides(buildings,roof,half,ground,ride_features,cells,ID,paths|water|(structural_layers['bridge_y']!=-32768)|(boundary!=-32768))
+        guides,guide_report=build_guides(buildings,ground,ride_features,cells,ID,paths|water|(structural_layers['bridge_y']!=-32768)|(boundary!=-32768),boundary=boundary,bridge=structural_layers['bridge_y'])
         arrays.update(guides)
-        for row in building_rows:
-            if row['status']=='complete_inferred_envelope':row['status']='roof_height_guide_only'
-        # Remove all shell geometry after preserving the roof profile.
+        # Explicitly ensure no shell or roof-profile blocks are emitted.
         for key in ('roof_y','wall_top','seam_low'):arrays[key][:]=-32768
         arrays['roof_half'][:]=False
         arrays['lowcover'][guides['guide_block']!=0]=0
@@ -261,6 +262,7 @@ def chunk_volume(a,cx,cz,base):
     sl=(slice(cz*16,cz*16+16),slice(cx*16,cx*16+16));g=a['ground_y'][sl].T;roof=a['roof_y'][sl].T;wall=a['wall_top'][sl].T;bound=a['boundary_top'][sl].T;canopy=a['canopy_y'][sl].T;trunk=a['trunk_top'][sl].T
     maximum=int(max(g.max()+2,roof.max(),wall.max(),bound.max(),canopy.max()))
     if 'bridge_y' in a:maximum=max(maximum,int(a['bridge_y'][sl].max()))
+    if 'guide_ride_y' in a:maximum=max(maximum,int(a['guide_ride_y'][sl].max()))
     if 'forest_chunk_offsets'in a:
         index=cz*(a['ground_y'].shape[1]//16)+cx;lo,hi=a['forest_chunk_offsets'][index:index+2]
         if hi>lo:maximum=max(maximum,int(a['forest_xyz'][lo:hi,1].max()))
@@ -340,6 +342,13 @@ def chunk_volume(a,cx,cz,base):
             if not 0<=local[1]<v.shape[1] or v[local]!=0 or not 0<int(code)<len(NAMES):
                 raise ValueError('Measured placement must add approved blocks to air only')
             v[local]=code
+    if 'guide_ride_y' in a:
+        ride_y=a['guide_ride_y'][sl].T
+        for lx,lz in zip(*np.where(ride_y!=-32768)):
+            yy=int(ride_y[lx,lz])-start
+            if not 0<=yy<v.shape[1] or v[lx,yy,lz]!=0:
+                raise ValueError("Raised ride marker conflicts with composed world")
+            v[lx,yy,lz]=ID['yellow_wool']
     return v,start
 
 
