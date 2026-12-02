@@ -6,6 +6,8 @@ enabled in v0.6. The guard is ready for explicitly authorised WFS pages only.
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from urllib.parse import urlsplit,parse_qs
+import os
+import re
 
 RATE=19
 ALLOWANCE=100000
@@ -13,6 +15,10 @@ DEFAULT_CAP=2500
 DEFAULT_BUFFER=5000
 PRICE_SOURCE="https://osdatahub.os.uk/support/plans"
 PRICE_CHECKED="2026-12-02"
+MAX_PREMIUM_ATTEMPTS=825
+
+def enabled():
+    return os.environ.get("VOXEL_STUDIO_ENABLE_PREMIUM")=="1" and os.environ.get("GITHUB_ACTIONS")!="true"
 
 def month():
     return datetime.now(ZoneInfo("Europe/London")).strftime("%Y-%m")
@@ -58,10 +64,19 @@ def state(c):
             "safe_remaining_pence":max(0,ALLOWANCE-s["buffer"]-used) if used is not None else None,
             "allowance_pence":ALLOWANCE,"rate_pence":RATE,"price_source":PRICE_SOURCE,
             "price_checked":PRICE_CHECKED,"cap_pence":s["cap"],"buffer_pence":s["buffer"],
-            "premium_enabled":False,"basis":"Manual account-wide amount plus all local premium reserves this month; may double count."}
+            "premium_enabled":enabled(),"basis":"Manual account-wide amount plus all local premium reserves this month; may double count."}
 
-def begin(c,job):
-    c.execute("INSERT INTO money_jobs(id,cap) VALUES (?,?)",(job,settings(c)["cap"]))
+def begin(c,job,approved_pence=None):
+    cap=settings(c)["cap"]
+    if approved_pence is not None:
+        valid_pence(approved_pence,ALLOWANCE)
+        info=state(c)
+        if not enabled() or info["safe_remaining_pence"] is None:
+            raise ValueError("Premium mode requires opt-in and a current manual account balance.")
+        if not RATE<=approved_pence<=min(cap,info["safe_remaining_pence"]):
+            raise ValueError("Approved premium cap exceeds current safe limits or is below one request.")
+        cap=approved_pence
+    c.execute("INSERT INTO money_jobs(id,cap) VALUES (?,?)",(job,cap))
 
 def job_state(c,job):
     row=c.execute("SELECT cap,reserved FROM money_jobs WHERE id=?",(job,)).fetchone()
@@ -70,18 +85,37 @@ def job_state(c,job):
 def classify(url,method="GET"):
     p=urlsplit(url)
     if p.hostname!="api.os.uk":return 0
-    if p.scheme!="https" or p.port not in (None,443) or p.path!="/features/v1/wfs" or method!="GET":
+    if p.scheme!="https" or p.port not in (None,443) or p.username or p.password or method!="GET":
         raise ValueError("Unpriced OS operation blocked.")
-    q={k.lower():v for k,v in parse_qs(p.query).items()}
-    op=q.get("request",[])
-    if len(op)!=1:raise ValueError("Unknown OS operation blocked.")
-    if op[0].lower() in ("getcapabilities","describefeaturetype"):return 0
-    if op[0].lower()!="getfeature":raise ValueError("Unknown OS operation blocked.")
-    count=q.get("count",[])
-    if len(count)!=1 or not count[0].isdigit() or not 1<=int(count[0])<=100:
-        raise ValueError("Unpriced feature page size blocked.")
-    # Charge a worst-case premium reserve even if it fails or returns OpenData.
-    return RATE
+    raw=parse_qs(p.query,keep_blank_values=True)
+    q={}
+    for k,v in raw.items():
+        if k.lower() in q or len(v)!=1:raise ValueError("Ambiguous OS query blocked.")
+        q[k.lower()]=v[0]
+    if p.path=="/features/v1/wfs":
+        op=q.get("request","").lower()
+        if op in ("getcapabilities","describefeaturetype"):return 0
+        if op!="getfeature" or not q.get("count","").isdigit() or not 1<=int(q["count"])<=100 or "maxfeatures" in q:
+            raise ValueError("Unpriced WFS operation or page size blocked.")
+        return RATE
+    prefix="/features/ngd/ofa/v1/collections"
+    if p.path==prefix:return 0
+    if re.fullmatch(re.escape(prefix)+r"/[a-z]+-[a-z]+-[a-z]+-\d+/items",p.path):
+        if not q.get("limit","").isdigit() or not 1<=int(q["limit"])<=100:
+            raise ValueError("Unpriced NGD page size blocked.")
+        return RATE
+    raise ValueError("Unpriced OS operation blocked.")
+
+def premium_quote(c,available_attempts):
+    s=state(c)
+    safe=s["safe_remaining_pence"]
+    max_cost=MAX_PREMIUM_ATTEMPTS*RATE
+    allowed=0 if safe is None else min(max_cost,s["cap_pence"],safe,max(0,available_attempts)*RATE)
+    allowed=(allowed//RATE)*RATE
+    return {"enabled":enabled(),"maximum_os_attempts":MAX_PREMIUM_ATTEMPTS,
+            "maximum_reserve_pence":max_cost,"approved_limit_pence":allowed,
+            "remaining_pence":s["remaining_pence"],"account_month":s["month"],
+            "basis":"Conservative upper bound for MasterMap (364) and NGD (461) HTTP attempts, including metadata. Actual usage may be lower; public requests also consume the HTTP budget. A smaller cap may stop the build without an export."}
 
 def can_reserve(c,job,pence):
     if not pence:return True

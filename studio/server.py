@@ -58,7 +58,10 @@ def verify_export(path, summary):
         if z.testzip() is not None:
             raise ValueError("Corrupt export")
 
-def worker(job_id, park, selection=None):
+def world_file(root,park,premium=False):
+    return root/'world'/(park+'-os.mcworld') if premium else root/(park+'.mcworld')
+
+def worker(job_id, park, selection=None, premium=False):
     root = OUTPUT / job_id
     try:
         OUTPUT.mkdir(parents=True, exist_ok=True)
@@ -69,7 +72,9 @@ def worker(job_id, park, selection=None):
         with LOCK:
             JOBS[job_id]["status"] = "running"
         command=[sys.executable,"-m","studio.preset_build","--park",park,"--output",str(root)]
-        if selection is not None:
+        if premium:
+            command=[sys.executable,"-m","studio.premium_build","--park",park,"--output",str(root)]
+        elif selection is not None:
             command=[sys.executable,"-m","studio.custom_area","--output",str(root),
                      "--bounds",json.dumps(selection["bounds_wgs84"]),
                      "--expected-grid",json.dumps(selection["bounds_bng"])]
@@ -82,7 +87,8 @@ def worker(job_id, park, selection=None):
         if result.returncode != 0:
             raise ValueError("Public builder failed. Check dependencies and data availability.")
         summary = json.loads((root / "summary.json").read_text())
-        verify_export(root / (park + ".mcworld"), summary)
+        verify_export(world_file(root,park,premium), summary)
+        if premium and summary.get("private_use_only") is not True:raise ValueError("Private export marker missing.")
         if selection is not None and (summary.get("selection",{}).get("bounds_bng")!=selection["bounds_bng"] or summary.get("chunks")!=selection["chunks"]):
             raise ValueError("Custom extent verification failed.")
         with LOCK:
@@ -100,7 +106,18 @@ def worker(job_id, park, selection=None):
 
 def start_job(body):
     selection=None
-    if isinstance(body,dict) and body.get('custom_bounds') is True:
+    premium=isinstance(body,dict) and body.get("premium") is True
+    approved=None
+    if premium:
+        if not costs.enabled():raise ValueError("Experimental premium mode is not enabled locally.")
+        if body.get("park") not in PARKS or body.get("custom_bounds") is not False or body.get("edition")!="bedrock" or body.get("default_layers") is not True or body.get("public_only") is not False:
+            raise ValueError("Premium mode supports named Bedrock presets with default layers only.")
+        if body.get("private_use_ack") is not True or body.get("cost_ack") is not True:
+            raise ValueError("Confirm private licence entitlement and the authorised spending cap.")
+        approved=costs.valid_pence(body.get("approved_pence"),costs.MAX_PREMIUM_ATTEMPTS*costs.RATE)
+        if not credentials.status().get("stored"):raise ValueError("Store an OS credential first.")
+        park=body["park"]
+    elif isinstance(body,dict) and body.get('custom_bounds') is True:
         if body.get('edition')!='bedrock' or body.get('default_layers') is not True or body.get('public_only') is not True or body.get('experimental_ack') is not True:
             raise ValueError('Custom-area inspection requires Bedrock, default layers, public sources and acknowledgement.')
         selection=resolve_plan(body.get('bounds'),body.get('expected_grid'))
@@ -110,9 +127,9 @@ def start_job(body):
         if any(j["status"] in ("queued", "running") for j in JOBS.values()):
             raise ValueError("A local generation is already running.")
         job_id = uuid.uuid4().hex
-        budget.begin_generation(job_id)
-        JOBS[job_id] = {"id": job_id, "park": park, "status": "queued", "started": time.time(), "selection": selection}
-    threading.Thread(target=worker, args=(job_id, park, selection), daemon=True).start()
+        budget.begin_generation(job_id,approved)
+        JOBS[job_id] = {"id": job_id, "park": park, "status": "queued", "started": time.time(), "selection": selection,"premium":premium}
+    threading.Thread(target=worker, args=(job_id, park, selection, premium), daemon=True).start()
     return job_id
 
 class Handler(BaseHTTPRequestHandler):
@@ -144,7 +161,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/config":
             return self.reply({"parks": [{"id": k, "name": v, "bounds": DISPLAY_BOUNDS[k]} for k,v in PARKS.items()],
                                "premium_env_present": bool(os.environ.get("OS_DATA_HUB_API_KEY")),
-                               "editions": ["bedrock"], "custom_bounds": True, **provider_config()})
+                               "editions": ["bedrock"], "custom_bounds": True, "premium_enabled":costs.enabled(), **provider_config()})
         if path == "/api/settings":
             try:
                 with budget.db() as c:money=costs.state(c)
@@ -161,7 +178,7 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception:job['requests']=None
                 job['preview_ready']=(root/'preview.json').is_file()
                 job['preview_unavailable']=(root/'preview-unavailable').is_file()
-                if job.get('selection') is not None and job['status']=='running':
+                if (job.get('selection') is not None or job.get('premium')) and job['status']=='running':
                     try:
                         stage=json.loads((OUTPUT/job['id']/'stage.json').read_text(encoding='utf-8')).get('stage')
                         if isinstance(stage,str) and len(stage)<=120:job['stage']=stage
@@ -181,7 +198,7 @@ class Handler(BaseHTTPRequestHandler):
                 job = dict(JOBS.get(parts[3], {}))
             if job.get("status") != "complete":
                 return self.reply({"error": "No verified export"}, 404)
-            file = OUTPUT / job["id"] / (job["park"] + ".mcworld")
+            file = world_file(OUTPUT/job["id"],job["park"],job.get("premium",False))
             if not file.is_file():
                 return self.reply({"error": "Export missing"}, 404)
             self.send_response(200)
@@ -198,13 +215,17 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.valid_host() or self.headers.get("Origin") not in (f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}"):
             return self.reply({"error": "Local same-origin request required"}, 403)
-        if self.path not in ("/api/jobs", "/api/plan", "/api/search", "/api/datum", "/api/limits", "/api/key/save", "/api/key/remove", "/api/key/test", "/api/money/settings", "/api/money/sync", "/api/money/estimate"):
+        if self.path not in ("/api/jobs", "/api/plan", "/api/search", "/api/datum", "/api/limits", "/api/key/save", "/api/key/remove", "/api/key/test", "/api/money/settings", "/api/money/sync", "/api/money/estimate", "/api/premium/quote"):
             return self.reply({"error": "Not found"}, 404)
         try:
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 < length <= 8192 or self.headers.get_content_type() != "application/json":
                 raise ValueError("Invalid request")
             body = json.loads(self.rfile.read(length))
+            if self.path=="/api/premium/quote":
+                available=budget.snapshot()["available"]
+                with budget.db() as c:quote=costs.premium_quote(c,available)
+                return self.reply(quote)
             if self.path.startswith("/api/money/"):
                 with budget.db() as c:
                     if self.path=="/api/money/settings":costs.save_settings(c,body)

@@ -72,13 +72,13 @@ def snapshot():
                 "available":max(0,min(settings["generation"],settings["daily"]-today,settings["monthly"]-total)),
                 "day_utc":day,"month_utc":month}
 
-def begin_generation(job):
+def begin_generation(job,approved_pence=None):
     with db() as c:
         day,month=period();today,total=totals(c,day,month);settings=limits(c)
         if min(settings["daily"]-today,settings["monthly"]-total,settings["generation"])<=0:
             raise BudgetExceeded("HTTP request budget exhausted.")
         c.execute("INSERT INTO generations(id,cap) VALUES (?,?)",(job,settings["generation"]))
-        costs.begin(c,job)
+        costs.begin(c,job,approved_pence)
 
 def job_usage(job):
     with db() as c:
@@ -113,24 +113,37 @@ def reserve(provider,job=None,*,premium_pence=0):
             if job is not None:c.execute("UPDATE generations SET used=used+1 WHERE id=?",(job,))
     if denied:raise BudgetExceeded("HTTP request limit reached; no further request sent.")
 
-def install_worker_guard(job):
+def install_worker_guard(job,*,premium=False):
     # Only install in a dedicated worker process. Requests dispatches each
     # redirect through HTTPAdapter.send. Disable urllib3 internal retries so
     # one reservation cannot cover multiple outbound attempts.
     import requests
     from urllib3.util.retry import Retry
+    if premium and not costs.enabled():raise BudgetExceeded('Premium mode is not enabled locally.')
     original=requests.adapters.HTTPAdapter.send
     def guarded(self,request,*args,**kwargs):
         if self.max_retries.total not in (0,False):
             raise BudgetExceeded("Unmetered automatic HTTP retry policy rejected.")
-        # Current public workers must not contact premium OS endpoints at all.
-        # Future premium worker must explicitly classify each priced page and
-        # reserve its monetary cost in the same transaction before sending.
         provider=provider_for(request.url)
-        if provider=='OS Data Hub':
-            with db() as c:c.execute('UPDATE generations SET blocked=1 WHERE id=?',(job,))
-            raise BudgetExceeded('Premium acquisition disabled in public worker.')
-        reserve(provider,job)
+        parsed=urlsplit(request.url)
+        premium_pence=0
+        def block():
+            with db() as c:c.execute("UPDATE generations SET blocked=1 WHERE id=?",(job,))
+            raise BudgetExceeded("Unauthorised or unpriced OS request blocked.")
+        if provider=="OS Data Hub":
+            if not premium:block()
+            try:costs.classify(request.url,request.method)
+            except ValueError:block()
+            # Reserve even metadata attempts at the feature rate; this is
+            # deliberately a worst-case reserve, not a claim of billed cost.
+            premium_pence=costs.RATE
+        elif (parsed.hostname or "").lower().endswith(".os.uk"):
+            block()
+        if premium and provider!="OS Data Hub":
+            from urllib.parse import parse_qs
+            if any(k.lower() in ("key","apikey","api_key") for k in parse_qs(parsed.query)) or request.headers.get("Authorization"):
+                block()
+        reserve(provider,job,premium_pence=premium_pence)
         self.max_retries=Retry(total=0,redirect=0)
         return original(self,request,*args,**kwargs)
     requests.adapters.HTTPAdapter.send=guarded
