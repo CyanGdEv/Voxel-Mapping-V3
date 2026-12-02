@@ -1,4 +1,4 @@
-name: Encrypted OS NGD evidence integration
+name: Encrypted OS directional wall accuracy
 on:
   push:
     branches: ['codex/evidence-aware-environment-detail']
@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       authorised_private_use:
-        description: 'Confirm authorised private testing and sufficient OS quota (maximum 1450 requests total including NGD)'
+        description: 'Confirm authorised private testing and sufficient OS quota (maximum 1610 requests total including NGD)'
         type: boolean
         required: true
         default: false
@@ -51,6 +51,7 @@ jobs:
           python -m unittest discover -s tests -p test_tiger_channel.py -v
           python -m unittest discover -s tests -p test_construction_guides.py -v
           python -m unittest discover -s tests -p test_ngd_park.py -v
+          python -m unittest discover -s tests -p test_wall_cross_sections.py -v
       - name: Acquire OS data and export encrypted world bundle
         env:
           OS_DATA_HUB_API_KEY: ${{ secrets.OS_DATA_HUB_API_KEY }}

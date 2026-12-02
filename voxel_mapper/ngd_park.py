@@ -12,6 +12,7 @@ ROLES=("structure","structureline","structurepoint","compoundstructure","fieldbo
        "land","landpoint","landform","landformline","landformpoint","roadtrackorpath",
        "pathlink","water","waterpoint","waterlink","buildingpart","buildingaccesslocation","streetlight")
 PAGE_LIMIT=20
+STRUCTURE_LINE_PAGE_LIMIT=100
 BNG="http://www.opengis.net/def/crs/EPSG/0/27700"
 
 def select_collections(entries):
@@ -30,7 +31,7 @@ def acquire(source,bounds,*,key=None,get=None,max_pages=PAGE_LIMIT):
     if not 1<=max_pages<=PAGE_LIMIT:raise ValueError("NGD page budget exceeded")
     root=source/"ngd";root.mkdir(exist_ok=True);root.chmod(0o700)
     report={"bounds_bng":list(bounds),"collections":{},"requests":0,
-            "request_limit":1+len(ROLES)*max_pages,"lineage":"Ordnance Survey; shared MasterMap lineage",
+            "request_limit":1+(len(ROLES)-1)*max_pages+STRUCTURE_LINE_PAGE_LIMIT,"lineage":"Ordnance Survey; shared MasterMap lineage",
             "licence":"Premium OS terms; encrypted private outputs only"}
     def request(url,params):
         report["requests"]+=1
@@ -53,7 +54,8 @@ def acquire(source,bounds,*,key=None,get=None,max_pages=PAGE_LIMIT):
         seen=set();pages=set();features=[];matched=None;rejected=0
         try:
             complete=False
-            for i in range(max_pages):
+            page_budget=STRUCTURE_LINE_PAGE_LIMIT if role=="structureline" else max_pages
+            for i in range(page_budget):
                 token=json.dumps(params,sort_keys=True)
                 if token in pages:raise ValueError("pagination_loop")
                 pages.add(token);data=request(endpoint,params)
@@ -127,7 +129,7 @@ def structural_features(layers,areas,lines):
             p=f["properties"];desc=str(p.get("description","")).lower();g=shape(f["geometry"])
             if role=="fieldboundary" and desc!="wall":continue
             if role=="buildingaccesslocation":term="Entrance"
-            elif desc in ("wall","retaining wall","sea wall"):term="Wall"
+            elif desc in ("wall","retaining wall","sea wall"):term="Retaining Wall" if desc=="retaining wall" else "Wall"
             elif desc in ("fence","railing"):term="Fence"
             elif desc in ("rock","boulder","cliff","rock outcrop","scree"):term="Rock"
             elif desc in ("footbridge","bridge") and "path" in str(p.get("networkover","")).lower():term="Footbridge"

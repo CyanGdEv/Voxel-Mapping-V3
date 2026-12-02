@@ -180,7 +180,7 @@ def prepare(source,output):
             geom=shape(f['geometry'])
             if geom.is_valid and not geom.is_empty:
                 z,x=cells(geom,True);steps[z,x]=True
-    structural_layers,structural_report=build_structures(areas+ngd_structures['area'],lines+ngd_structures['line'],cells,ground,terrain,surface,offset,paths,buildings,water,wall,approach_paths=mapped_approaches,points=points+ngd_structures['point'])
+    structural_layers,structural_report=build_structures(areas+ngd_structures['area'],lines+ngd_structures['line'],cells,ground,terrain,surface,offset,paths,buildings,water,wall,approach_paths=mapped_approaches,points=points+ngd_structures['point'],transform=tf)
     boundary=np.maximum.reduce([structural_layers[k] for k in ("fence_top","rock_top","retaining_top","unknown_boundary_top")])
     # Walkable half-height transition previews on moderate path slopes.
     rise=np.zeros((h,w),bool)
@@ -300,7 +300,11 @@ def chunk_volume(a,cx,cz,base):
             tops=a[key][sl].T
             halves=a[key+"_half"][sl].T if key+"_half" in a else np.zeros_like(tops,bool)
             for lx,lz in zip(*np.where(tops!=-32768)):
-                for yy in range(int(g[lx,lz])+1,int(tops[lx,lz])+1):
+                lower=int(g[lx,lz])+1
+                if key=="retaining_top" and "retaining_base" in a:
+                    rb=int(a["retaining_base"][sl].T[lx,lz])
+                    if rb!=-32768:lower=max(start,min(lower,rb))
+                for yy in range(lower,int(tops[lx,lz])+1):
                     name=wall_block(cx*16+lx,yy,cz*16+lz) if key!='rock_top' else ('stone','andesite','cobblestone')[(cx*16+lx+yy+cz*16+lz)%3]
                     if halves[lx,lz] and yy==tops[lx,lz]:name=SLABS[name]
                     v[lx,yy-start,lz]=ID[name]
