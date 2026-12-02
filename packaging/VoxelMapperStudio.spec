@@ -1,0 +1,32 @@
+# Build on the target operating system. PyInstaller does not cross-compile Qt.
+from pathlib import Path
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, copy_metadata
+
+root = Path(SPECPATH).parent
+assets = root / 'voxel_mapper/studio/web'
+if not (assets / 'index.html').is_file():
+    raise SystemExit('Build and bundle the frontend before freezing the application')
+
+datas = collect_data_files('voxel_mapper.studio', includes=['web/**/*', 'web/*'])
+datas += collect_data_files('voxel_mapper_bedrock_storage', includes=['*.txt'])
+datas += copy_metadata('keyring')
+binaries = collect_dynamic_libs('voxel_mapper_bedrock_storage')
+hiddenimports = [
+    'voxel_mapper.studio.jobs', 'voxel_mapper.studio.frozen_check',
+    'keyring.backends.Windows', 'keyring.backends.fail',
+    'win32ctypes.pywin32.win32cred', 'win32ctypes.pywin32.win32api',
+]
+a = Analysis(
+    [str(root / 'packaging/studio_launcher.py')], pathex=[str(root)],
+    binaries=binaries, datas=datas, hiddenimports=hiddenimports,
+    hookspath=[], hooksconfig={}, runtime_hooks=[],
+    excludes=['tkinter','matplotlib','pandas','scipy','pytest','PyQt5','PyQt6'],
+    noarchive=False,
+)
+pyz = PYZ(a.pure)
+exe = EXE(
+    pyz, a.scripts, a.binaries, a.datas, [],
+    name='VoxelMapperStudio', debug=False, bootloader_ignore_signals=False,
+    strip=False, upx=False, console=False, disable_windowed_traceback=False,
+    argv_emulation=False, target_arch=None, codesign_identity=None, entitlements_file=None,
+)
