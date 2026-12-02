@@ -23,6 +23,7 @@ function sync(){["west","south","east","north"].forEach((id,i)=>$(id).value=sele
 function readBounds(){let b=["west","south","east","north"].map(id=>$(id).value.trim()===""?NaN:Number($(id).value));if(b.every(Number.isFinite)&&b[0]<b[2]&&b[1]<b[3]&&b[0]>=-180&&b[2]<=180&&b[1]>=-85&&b[3]<=85){selected=b;custom=true;update();drawMap()}else{$("createError").textContent="Enter a valid coordinate rectangle."}}
 ["west","south","east","north"].forEach(id=>$(id).onchange=readBounds);
 function update(){
+  $("planResult").textContent="";
   let [w,s,e,n]=selected;let km2=(e-w)*111.32*Math.cos((s+n)/2*Math.PI/180)*(n-s)*111.32;
   $("area").textContent=km2.toFixed(2)+" km²";
   $("boundsStatus").textContent=custom?"Custom extent · preview only":"Approximate preset extent";
@@ -30,17 +31,51 @@ function update(){
   $("createError").textContent=$("generate").disabled?"Real generation currently supports the original park grid, default layers and Bedrock only.":"Public-source inspection build; premium data is not requested.";
 }
 function canvasSize(c){let r=c.getBoundingClientRect();let d=Math.min(devicePixelRatio||1,2);c.width=Math.max(1,Math.round(r.width*d));c.height=Math.max(1,Math.round(r.height*d));let g=c.getContext("2d");g.scale(d,d);return [g,r.width,r.height]}
+const tiles=new Map();
+const merc=lat=>Math.log(Math.tan(Math.PI/4+Math.max(-85,Math.min(85,lat))*Math.PI/360));
+const inv=y=>Math.atan(Math.sinh(y))*180/Math.PI;
+function projection(W,H){
+  let [w,s,e,n]=view;
+  return {x:lon=>(lon-w)/(e-w)*W,y:lat=>(merc(n)-merc(lat))/(merc(n)-merc(s))*H,
+          lon:x=>w+x/W*(e-w),lat:y=>inv(merc(n)-y/H*(merc(n)-merc(s)))}
+}
 function drawMap(){
   if($("create").hidden)return;
-  let [g,W,H]=canvasSize($("map"));let [w,s,e,n]=view;
-  let x=lon=>(lon-w)/(e-w)*W,y=lat=>(n-lat)/(n-s)*H;
-  g.fillStyle="#203c46";g.fillRect(0,0,W,H);g.strokeStyle="#466573";g.fillStyle="#a8c5cd";g.font="11px monospace";
-  for(let i=1;i<10;i++){g.beginPath();g.moveTo(W*i/10,0);g.lineTo(W*i/10,H);g.stroke();g.fillText((w+(e-w)*i/10).toFixed(4),W*i/10+3,H-8)}
-  for(let i=1;i<8;i++){g.beginPath();g.moveTo(0,H*i/8);g.lineTo(W,H*i/8);g.stroke();g.fillText((n-(n-s)*i/8).toFixed(4),4,H*i/8-4)}
+  let [g,W,H]=canvasSize($("map"));if(!W||!H)return;
+  let [w,s,e,n]=view, P=projection(W,H),{x,y}=P;
+  g.fillStyle="#203c46";g.fillRect(0,0,W,H);
+  let failed=0,drawn=0;
+  if(config.tile_url){
+    const z=Math.max(1,Math.min(18,Math.round(Math.log2(360*W/(256*(e-w))))));
+    const count=2**z, tx=lon=>(lon+180)/360*count,ty=lat=>(1-merc(lat)/Math.PI)/2*count;
+    for(let i=Math.max(0,Math.floor(tx(w)));i<Math.min(count,Math.ceil(tx(e)));i++)for(let j=Math.max(0,Math.floor(ty(n)));j<Math.min(count,Math.ceil(ty(s)));j++){
+      let url=config.tile_url.replace("{z}",z).replace("{x}",i).replace("{y}",j),entry=tiles.get(url);
+      if(!entry){if(tiles.size>=128)tiles.delete(tiles.keys().next().value);entry={img:new Image(),state:"loading"};tiles.set(url,entry);entry.img.onload=()=>{entry.state="ready";requestAnimationFrame(drawMap)};entry.img.onerror=()=>{entry.state="failed";requestAnimationFrame(drawMap)};entry.img.src=url}
+      if(entry.state==="ready"){let x0=x(i/count*360-180),x1=x((i+1)/count*360-180),y0=y(inv(Math.PI*(1-2*j/count))),y1=y(inv(Math.PI*(1-2*(j+1)/count)));g.drawImage(entry.img,x0,y0,x1-x0,y1-y0);drawn++}else if(entry.state==="failed")failed++;
+    }
+  }
+  $("mapLabel").textContent=!config.tile_url?"COORDINATE PREVIEW · PROVIDER NOT CONFIGURED":failed?"MAP TILE ERROR · CHECK PROVIDER":drawn?"LIVE MAP · DRAG TO SELECT":"LOADING MAP";
+  if(!drawn){g.strokeStyle="#466573";g.fillStyle="#a8c5cd";g.font="11px monospace";
+    for(let i=1;i<10;i++){g.beginPath();g.moveTo(W*i/10,0);g.lineTo(W*i/10,H);g.stroke();g.fillText(P.lon(W*i/10).toFixed(4),W*i/10+3,H-8)}
+    for(let i=1;i<8;i++){g.beginPath();g.moveTo(0,H*i/8);g.lineTo(W,H*i/8);g.stroke();g.fillText(P.lat(H*i/8).toFixed(4),4,H*i/8-4)}}
   let [a,b,c,d]=selected;g.fillStyle="#b5ed4420";g.strokeStyle="#b5ed44";g.lineWidth=3;g.fillRect(x(a),y(d),x(c)-x(a),y(b)-y(d));g.strokeRect(x(a),y(d),x(c)-x(a),y(b)-y(d));g.fillStyle="#b5ed44";for(let lon of [a,c])for(let lat of [b,d])g.fillRect(x(lon)-4,y(lat)-4,8,8);
 }
+function changeView(scale,dx=0,dy=0){
+  let [w,s,e,n]=view,cx=(w+e)/2+dx*(e-w),cy=(s+n)/2+dy*(n-s),a=Math.min(30,Math.max(.0005,(e-w)*scale))/2,b=Math.min(15,Math.max(.0005,(n-s)*scale))/2;
+  cx=Math.max(-180+a,Math.min(180-a,cx));cy=Math.max(-85+b,Math.min(85-b,cy));view=[cx-a,cy-b,cx+a,cy+b];drawMap();
+}
+$("zoomIn").onclick=()=>changeView(.5);$("zoomOut").onclick=()=>changeView(2);
+$("panLeft").onclick=()=>changeView(1,-.35,0);$("panRight").onclick=()=>changeView(1,.35,0);
+$("panUp").onclick=()=>changeView(1,0,.35);$("panDown").onclick=()=>changeView(1,0,-.35);
+$("attribution").textContent=config.map_attribution||"";
+async function post(path,body){let r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}),data=await r.json();if(!r.ok)throw Error(data.error||"Request failed");return data}
+$("searchBtn").disabled=!config.search_enabled;
+$("providerStatus").textContent=(config.tile_url?"Map provider configured":"Map provider missing")+" · "+(config.search_enabled?"Search provider configured":"Search provider missing");
+if(!config.search_enabled)$("searchResults").textContent="Configure a search provider in the local environment.";
+$("searchForm").onsubmit=async e=>{e.preventDefault();if(!config.search_enabled)return;let box=$("searchResults");box.textContent="Searching…";$("searchBtn").disabled=true;try{let results=await post("/api/search",{query:$("query").value});box.replaceChildren();if(!results.length)box.textContent="No results.";for(let result of results){let b=document.createElement("button");b.textContent=result.name;b.onclick=()=>{let lon=result.lon,lat=result.lat;selected=[Math.max(-180,lon-.004),Math.max(-85,lat-.003),Math.min(180,lon+.004),Math.min(85,lat+.003)];view=[Math.max(-180,lon-.009),Math.max(-85,lat-.007),Math.min(180,lon+.009),Math.min(85,lat+.007)];custom=true;sync();update();drawMap()};box.append(b)}let attribution=document.createElement("small");attribution.textContent="Search results: configured geocoder / © OpenStreetMap contributors where applicable";box.append(attribution)}catch(err){box.textContent=err.message}finally{$("searchBtn").disabled=false}};
+$("plan").onclick=async()=>{let snapshot=JSON.stringify(selected);$("planResult").textContent="Validating…";try{let p=await post("/api/plan",{bounds:selected});if(snapshot!==JSON.stringify(selected))return;$("planResult").textContent=p.status==="planned"?p.width_m+" × "+p.height_m+" m · "+p.chunks.toLocaleString()+" chunks · "+p.reason:p.reason}catch(err){$("planResult").textContent=err.message}};
 let drag;
-function geo(e){let r=$("map").getBoundingClientRect(),u=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),v=Math.max(0,Math.min(1,(e.clientY-r.top)/r.height));return [view[0]+u*(view[2]-view[0]),view[3]-v*(view[3]-view[1])]}
+function geo(e){let r=$("map").getBoundingClientRect(),u=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),v=Math.max(0,Math.min(1,(e.clientY-r.top)/r.height));let p=projection(r.width,r.height);return [p.lon(u*r.width),p.lat(v*r.height)]}
 $("map").onpointerdown=e=>{drag=geo(e);$("map").setPointerCapture(e.pointerId)};
 $("map").onpointermove=e=>{if(!drag)return;let [x,y]=geo(e);if(Math.abs(x-drag[0])<.00001||Math.abs(y-drag[1])<.00001)return;selected=[Math.min(x,drag[0]),Math.min(y,drag[1]),Math.max(x,drag[0]),Math.max(y,drag[1])];custom=true;sync();update();drawMap()};
 $("map").onpointerup=$("map").onpointercancel=()=>drag=null;

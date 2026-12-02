@@ -11,6 +11,7 @@ import uuid
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
+from studio.geography import plan, provider_config, search
 
 ROOT = Path(__file__).resolve().parents[1]
 STATIC = Path(__file__).resolve().parent
@@ -119,7 +120,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/config":
             return self.reply({"parks": [{"id": k, "name": v, "bounds": DISPLAY_BOUNDS[k]} for k,v in PARKS.items()],
                                "premium_env_present": bool(os.environ.get("OS_DATA_HUB_API_KEY")),
-                               "editions": ["bedrock"], "custom_bounds": False})
+                               "editions": ["bedrock"], "custom_bounds": False, **provider_config()})
         if path == "/api/jobs":
             with LOCK:
                 data = [dict(j) for j in JOBS.values()]
@@ -147,16 +148,22 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.valid_host() or self.headers.get("Origin") not in (f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}"):
             return self.reply({"error": "Local same-origin request required"}, 403)
-        if self.path != "/api/jobs":
+        if self.path not in ("/api/jobs", "/api/plan", "/api/search"):
             return self.reply({"error": "Not found"}, 404)
         try:
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 < length <= 8192 or self.headers.get_content_type() != "application/json":
                 raise ValueError("Invalid request")
             body = json.loads(self.rfile.read(length))
+            if self.path == "/api/plan":
+                return self.reply(plan(body.get("bounds") if isinstance(body,dict) else None))
+            if self.path == "/api/search":
+                return self.reply(search(body.get("query") if isinstance(body,dict) else None))
             return self.reply({"id": start_job(body)}, 202)
-        except (ValueError, TypeError):
-            return self.reply({"error": "Unsupported options or another job is running. Use a named park, Bedrock, default layers and public sources."}, 400)
+        except (ValueError, TypeError) as exc:
+            return self.reply({"error": str(exc)}, 400)
+        except Exception:
+            return self.reply({"error": "Provider or local planning unavailable."}, 502)
 
 if __name__ == "__main__":
     print(f"Voxel Mapper Studio: http://127.0.0.1:{PORT}", flush=True)

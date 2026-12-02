@@ -35,3 +35,8 @@ roundtrip and the Studio verifies SHA-256 and archive structure.
    Use instanced or chunk-meshed geometry with real preview counts.
 4. Introduce edition-neutral block states and a Java exporter with readback tests.
 5. Add OS-native credential storage, verified quota accounting and a Windows package.
+
+## v0.2 map integration
+Set `VOXEL_STUDIO_TILE_URL` to a licensed HTTPS XYZ tile template with {z}/{x}/{y}, and `VOXEL_STUDIO_MAP_ATTRIBUTION` to the provider's required attribution. Set `VOXEL_STUDIO_GEOCODER_URL` to a licensed Nominatim-compatible HTTPS search endpoint. No provider is configured by default. Do not deploy shared public OSM endpoints without an application-wide quota/cache policy; see https://operations.osmfoundation.org/policies/. Explicit searches only; local memory caching and rate limiting. Tile requests occur only for visible tiles. Do not embed secret keys in tile URLs. Browser clients receive the configured tile template.
+
+Selection validation uses a locally installed accurate OSTN15 transform when available, rounds the projected envelope outward to 16 m boundaries and enforces a 4 km² aligned cap. It does not guarantee coverage; no network acquisition occurs during planning. Arbitrary bounds remain blocked from export until the public pipeline is generalized and independently tested. Existing named preset generation is unchanged.
