@@ -138,6 +138,12 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/jobs":
             with LOCK:
                 data = [dict(j) for j in JOBS.values()]
+            for job in data:
+                if job.get('selection') is not None and job['status']=='running':
+                    try:
+                        stage=json.loads((OUTPUT/job['id']/'stage.json').read_text(encoding='utf-8')).get('stage')
+                        if isinstance(stage,str) and len(stage)<=120:job['stage']=stage
+                    except (OSError,ValueError,TypeError):pass
             return self.reply(data)
         parts = path.split("/")
         if len(parts) == 5 and parts[1:3] == ["api", "jobs"] and parts[4] == "download":

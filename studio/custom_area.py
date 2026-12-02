@@ -29,20 +29,26 @@ def emit(stage):
     print("STUDIO_EVENT "+json.dumps({"stage":stage}),flush=True)
 
 def run(root,bounds,expected):
+    p=resolve_plan(bounds,expected)
     from tools.build_public_park import acquire,prepare,strict_derivative,make_reference,export
     from voxel_mapper.public_evidence import sha
-    p=resolve_plan(bounds,expected)
     root.mkdir(parents=True,exist_ok=False)
     (root/"selection.json").write_text(json.dumps(p,indent=2))
+    def stage(name):
+        emit(name)
+        # Atomic replacement: the server sees only the latest complete event.
+        tmp=root/"stage.tmp"
+        tmp.write_text(json.dumps({"stage":name}),encoding="utf-8")
+        tmp.replace(root/"stage.json")
     source=root/"source"
     config={"park":"Custom area","bounds_bng":p["bounds_bng"],"studio_custom_extent":True}
     times={}
-    emit("acquiring public terrain and mapping")
+    stage("acquiring public terrain and mapping")
     start=time.monotonic()
     cache=DATUM_CACHE if (DATUM_CACHE/"proj-grids"/GRID_NAME).is_file() else None
     acquire("custom-area",source,config_override=config,datum_cache=cache)
     times["acquisition_s"]=time.monotonic()-start
-    emit("reconstructing selected area")
+    stage("reconstructing selected area")
     start=time.monotonic()
     prepare(source,root/"staging")
     meta=strict_derivative(root/"staging",source,root/"packed")
@@ -54,11 +60,11 @@ def run(root,bounds,expected):
         meta["payload_sha256"]!=sha(root/"packed/park.npz") or
         meta["strict_public_inspection"]["source_receipt_sha256"]!=sha(source/"source-receipt.json")):
         raise ValueError("Packed extent or source checksum mismatch.")
-    emit("encoding and validating Bedrock chunks")
+    stage("encoding and validating Bedrock chunks")
     start=time.monotonic()
     ref=make_reference(root/"native-reference")
     result=export(root/"packed",root/"custom-area.mcworld",root/"native",ref,
-                  progress=lambda stage:emit(stage))
+                  progress=stage)
     times["export_and_readback_s"]=time.monotonic()-start
     if result["chunks"]!=p["chunks"] or result["archive_roundtrip_passed"] is not True:
         raise ValueError("Export coverage or readback mismatch.")
@@ -67,7 +73,7 @@ def run(root,bounds,expected):
              "full_volume_voxels_checked":result["full_volume_voxels_checked"],
              "archive_roundtrip_passed":True,"limitations":result["limitations"]}
     (root/"summary.json").write_text(json.dumps(summary,indent=2))
-    emit("verified")
+    stage("verified")
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser()

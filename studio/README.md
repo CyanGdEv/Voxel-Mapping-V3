@@ -43,3 +43,5 @@ Selection validation uses a locally installed accurate OSTN15 transform when ava
 
 ## v0.3 experimental custom areas
 Choose a rectangle, prepare the UK coordinate grid if needed, validate the extent, and acknowledge the experimental inspection mode. Only Bedrock, default layer settings, and public sources are supported. Grid alignment expands to full chunks and the exact aligned grid is revalidated in the worker. No premium API key is used. Incomplete DTM, invalid source grids, missing safe spawn, vertical range or archive readback failures stop export. The public inspection mode deliberately withholds inferred roofs/walls, vegetation and rides; mapped building DSM surface markers may remain. It is not equivalent to the premium production park pipeline. Local and live provider integration testing is required before release.
+
+Custom-area jobs also expose actual stage events through local polling. Preview block counts still refer to the procedural animation, not generated world geometry. The Studio CI installs NumPy so the small-grid spawn test is mandatory.

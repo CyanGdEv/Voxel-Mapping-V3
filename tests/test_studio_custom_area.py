@@ -19,10 +19,7 @@ class TestCustomArea(unittest.TestCase):
         with self.assertRaises(ValueError):
             start_job(dict(custom_bounds=True,edition="bedrock",default_layers=True,public_only=True))
     def test_spawn_on_small_grid(self):
-        try:
-            import numpy as np
-        except ImportError:
-            self.skipTest("numpy not installed")
+        import numpy as np
         ground=np.full((16,16),70,dtype=np.int16)
         clear=np.zeros_like(ground,dtype=bool)
         sentinel=np.full_like(ground,-32768)
@@ -31,3 +28,13 @@ class TestCustomArea(unittest.TestCase):
         self.assertEqual(choose_spawn(ground,paths,clear,clear,sentinel,sentinel,sentinel),[3,73,2])
         with self.assertRaises(ValueError):
             choose_spawn(ground,clear,~clear,clear,sentinel,sentinel,sentinel)
+
+    def test_worker_reports_only_actual_stage(self):
+        import tempfile
+        from pathlib import Path
+        from studio.custom_area import run
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch('studio.custom_area.plan',return_value={'status':'rejected','reason':'no grid'}):
+                with self.assertRaises(ValueError):
+                    run(Path(tmp)/'world',[],[])
+            self.assertFalse((Path(tmp)/'world').exists())
