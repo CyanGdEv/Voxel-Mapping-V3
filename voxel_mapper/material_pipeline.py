@@ -206,7 +206,11 @@ def resolve(source,areas,ngd,cells,paths,*,layers=None):
         polygons=polygon_grid(path_areas,cells,paths)
         constraints,_,_=polygon_constraints(path_areas,ngd,polygons)
         candidates,calibration=calibrate(source,settings['bounds_bng'],paths,polygons,constraints,labels,provenance,bad|conflict)
+        before=int((paths&(labels!=0)).sum());total=int(paths.sum())
+        if np.any((candidates!=0)&((labels!=0)|~paths|bad|conflict)):raise ValueError('LiDAR candidate attempted to overwrite protected paving')
         labels[candidates!=0]=candidates[candidates!=0];provenance[candidates!=0]=7
+        after=int((paths&(labels!=0)).sum())
+        calibration['same_source_comparison']={'paving_cells':total,'baseline_assigned_cells':before,'assigned_cells_after_calibration':after,'net_additional_cells':after-before,'baseline_coverage_pct':round(100*before/total,4) if total else 0,'coverage_pct':round(100*after/total,4) if total else 0,'new_cells_by_material':{LABELS[int(k)]:int(n) for k,n in zip(*np.unique(candidates[candidates!=0],return_counts=True))},'independent_accuracy_verified':False}
         report['lidar_calibration']=calibration
     report['provenance_counts']={name:int((paths&(provenance==code)).sum()) for code,name in enumerate(('unresolved','mapped_tag','reviewed','combined_model','intensity_model','polygon_fill','connected_fill','lidar_calibration_candidate'))}
     if layers is not None:layers.update(material_provenance=provenance,material_support_distance=distance)
