@@ -46,7 +46,8 @@ function drawMap(){
   g.fillStyle="#203c46";g.fillRect(0,0,W,H);
   let failed=0,drawn=0;
   if(config.tile_url){
-    const z=Math.max(1,Math.min(18,Math.round(Math.log2(360*W/(256*(e-w))))));
+    const zx=Math.log2(360*W/(256*(e-w))),zy=Math.log2(2*Math.PI*H/(256*(merc(n)-merc(s))));
+    const z=Math.max(1,Math.min(18,Math.floor(Math.min(zx,zy))));
     const count=2**z, tx=lon=>(lon+180)/360*count,ty=lat=>(1-merc(lat)/Math.PI)/2*count;
     for(let i=Math.max(0,Math.floor(tx(w)));i<Math.min(count,Math.ceil(tx(e)));i++)for(let j=Math.max(0,Math.floor(ty(n)));j<Math.min(count,Math.ceil(ty(s)));j++){
       let url=config.tile_url.replace("{z}",z).replace("{x}",i).replace("{y}",j),entry=tiles.get(url);
