@@ -57,6 +57,8 @@ def main():
     p.add_argument("--lidar-materials",action="store_true",help="Acquire raw public LiDAR intensity for material calibration")
     p.add_argument("--public-lidar-cache",type=Path,help="Isolated public EA intensity raster cache")
     p.add_argument("--reviewed-materials",type=Path,help="Reviewed BNG material polygons, private local builds only")
+    p.add_argument("--registered-rgb",type=Path,help="Rights-cleared untinted native-grid RGB GeoTIFF")
+    p.add_argument("--registered-rgb-receipt",type=Path,help="Reviewed RGB registration and source provenance")
     p.add_argument("--authorised-cache-retention",action="store_true",help="Confirm local premium data retention is permitted by your licence")
     a=p.parse_args();os.umask(0o077)
     using_cache=bool(a.source_cache_in or a.source_cache_out or a.prior_world or a.prior_report or a.prior_encrypted_bundle)
@@ -67,7 +69,8 @@ def main():
     if a.prior_encrypted_bundle and (a.prior_world or a.prior_report):p.error("Choose one prior world input")
     if a.source_cache_in and (a.public_elevation_cache or a.lidar_materials):p.error("Fresh acquisition required for new LiDAR material evidence")
     if a.public_lidar_cache and not a.lidar_materials:p.error("LiDAR cache requires --lidar-materials")
-    if a.reviewed_materials and (not a.authorised_cache_retention or os.environ.get("GITHUB_ACTIONS")=="true"):p.error("Reviewed material inputs require authorised local storage")
+    if bool(a.registered_rgb)!=bool(a.registered_rgb_receipt):p.error("RGB and registration receipt must be supplied together")
+    if (a.reviewed_materials or a.registered_rgb) and (not a.authorised_cache_retention or os.environ.get("GITHUB_ACTIONS")=="true"):p.error("Reviewed material inputs require authorised local storage")
     key=os.environ.get("OS_DATA_HUB_API_KEY","")
     password=os.environ.get("OS_WORLD_EXPORT_PASSPHRASE") or key
     if (not key and not a.source_cache_in) or len(password)<20:sys.exit("Missing OS secret or insufficient export passphrase.")
@@ -85,7 +88,7 @@ def main():
             if a.prior_encrypted_bundle:
                 from tools.prior_export import unpack_prior
                 prior_world,prior_report=unpack_prior(a.prior_encrypted_bundle,root/'prior',password,a.park)
-            report=quiet_build(a.park,source,root/"output",fetch_os=not bool(cached),reuse_sources=bool(cached),source_cache_report=cached,prior_world=prior_world,prior_report=prior_report,public_elevation_cache=a.public_elevation_cache,lidar_materials=a.lidar_materials,public_lidar_cache=a.public_lidar_cache,reviewed_materials=a.reviewed_materials)
+            report=quiet_build(a.park,source,root/"output",fetch_os=not bool(cached),reuse_sources=bool(cached),source_cache_report=cached,prior_world=prior_world,prior_report=prior_report,public_elevation_cache=a.public_elevation_cache,lidar_materials=a.lidar_materials,public_lidar_cache=a.public_lidar_cache,reviewed_materials=a.reviewed_materials,registered_rgb=a.registered_rgb,registered_rgb_receipt=a.registered_rgb_receipt)
         except Exception as exc:
             allowed={"OS tile incomplete; preserve cache for review, no partial export","Incomplete merged OS inventory","OS paving polygon coverage mismatch","OS path material overwritten","Unexpected diagnostic-only geometry","No OS paving polygons","Required hybrid forest generation failed","Required park vegetation evidence unavailable","Vegetation source identity mismatch","Vegetation evidence grid mismatch","OS and LiDAR grids differ","Complete aligned bounded terrain required","EA source does not match exact native grid","Incomplete terrain; no synthetic terrain fallback","Conflicting shared feature revision","Native reference metadata not recognised","Native reference generation failed","Full native voxel readback differs","Native heightmap differs","Native archive roundtrip differs"}
             reason=str(exc)

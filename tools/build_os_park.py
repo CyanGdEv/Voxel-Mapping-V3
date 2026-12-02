@@ -155,7 +155,7 @@ def path_audit(packed,source):
             "wall_columns":meta["counts"]["wall_columns"],"roof_cells":meta["counts"]["roof_cells"],"forest_generation":meta.get("forest_generation"),
             "material_accuracy_verified":False,"geometry_accuracy_verified":False}
 
-def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_report=None,prior_world=None,prior_report=None,progress=None,public_elevation_cache=None,lidar_materials=False,public_lidar_cache=None,reviewed_materials=None):
+def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_report=None,prior_world=None,prior_report=None,progress=None,public_elevation_cache=None,lidar_materials=False,public_lidar_cache=None,reviewed_materials=None,registered_rgb=None,registered_rgb_receipt=None):
     from concurrent.futures import ThreadPoolExecutor
     started=time.perf_counter();timings={};public_cache_results={}
     emit=progress or (lambda stage:None)
@@ -207,6 +207,11 @@ def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_rep
         import shutil
         target=source/'materials';target.mkdir(exist_ok=True)
         shutil.copyfile(reviewed_materials,target/'reviewed-materials.json')
+    if registered_rgb is not None:
+        import shutil
+        target=source/'materials';target.mkdir(exist_ok=True)
+        shutil.copyfile(registered_rgb,target/'registered-rgb.tif')
+        shutil.copyfile(registered_rgb_receipt,target/'registered-rgb.json')
     stage=time.perf_counter();emit('supplement_acquisition')
     if not reuse_sources:
         from voxel_mapper.bathymetry import discover
