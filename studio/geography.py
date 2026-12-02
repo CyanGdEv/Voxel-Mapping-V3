@@ -1,7 +1,7 @@
 """Provider-independent selection planning. No acquisition or export side effects."""
 import math
 import os
-import re
+from pathlib import Path
 import time
 import threading
 import json
@@ -9,6 +9,9 @@ from urllib.parse import urlsplit, urlencode
 from urllib.request import Request, urlopen
 
 MAX_AREA = 4_000_000
+GRID_NAME = 'uk_os_OSTN15_NTv2_OSGBtoETRS.tif'
+DATUM_CACHE = Path.home() / '.voxel-mapper-studio' / 'datum'
+DATUM_LOCK = threading.Lock()
 LOCK = threading.Lock()
 CACHE = {}
 LAST = 0.0
@@ -30,6 +33,27 @@ def estimate(bounds):
     area = radius**2 * math.radians(e-w) * (math.sin(math.radians(n))-math.sin(math.radians(s)))
     return {"area_m2_estimate": round(area), "within_area_budget": area <= MAX_AREA}
 
+def accurate_transformer():
+    from pyproj import datadir
+    from pyproj.transformer import TransformerGroup
+    local=DATUM_CACHE/"proj-grids"
+    if (local/GRID_NAME).is_file():
+        datadir.append_data_dir(str(local.resolve()))
+    group=TransformerGroup(4326,27700,always_xy=True,allow_ballpark=False)
+    if not group.best_available or not group.transformers or not 0<=group.transformers[0].accuracy<=1:
+        return None
+    return group.transformers[0]
+
+def setup_datum():
+    # Only called after an explicit UI request; not part of the planning endpoint.
+    from voxel_mapper.acquisition import ensure_ea_grid
+    with DATUM_LOCK:
+        DATUM_CACHE.mkdir(parents=True,exist_ok=True)
+        receipt=ensure_ea_grid(DATUM_CACHE)
+        if receipt.get("status")!="downloaded" or accurate_transformer() is None:
+            raise ValueError("Accurate UK datum grid unavailable.")
+        return {"status":"ready","sha256":receipt["sha256"]}
+
 def plan(bounds):
     b = validate_bounds(bounds)
     result = estimate(b)
@@ -41,20 +65,18 @@ def plan(bounds):
     if not (-6.5 <= w < e <= 2 and 49.8 <= s < n <= 56):
         return dict(result, status="rejected", reason="Initial terrain provider is England-only; coverage must still be checked.")
     try:
-        from pyproj.transformer import TransformerGroup
-        group = TransformerGroup(4326,27700,always_xy=True,allow_ballpark=False)
-        if not group.best_available or not group.transformers or not 0 <= group.transformers[0].accuracy <= 1:
-            return result
-        x0,y0,x1,y1 = group.transformers[0].transform_bounds(*b,densify_pts=41,errcheck=True)
+        transformer=accurate_transformer()
+        if transformer is None:return result
+        x0,y0,x1,y1 = transformer.transform_bounds(*b,densify_pts=41,errcheck=True)
         if not all(math.isfinite(v) for v in (x0,y0,x1,y1)):
             return result
     except Exception:
         return result
     grid = [math.floor(x0/16)*16,math.floor(y0/16)*16,math.ceil(x1/16)*16,math.ceil(y1/16)*16]
     width,height = grid[2]-grid[0],grid[3]-grid[1]
-    if width <= 0 or height <= 0 or width*height > MAX_AREA:
+    if width <= 0 or height <= 0 or width>4000 or height>4000 or width*height > MAX_AREA:
         return dict(result, status="rejected", reason="Chunk-aligned extent exceeds 4 km².")
-    return dict(result,status="planned",reason="Aligned plan only; terrain availability and arbitrary-area export are not validated.",
+    return dict(result,status="planned",reason="Aligned extent includes chunk-edge padding. Public terrain coverage is checked during generation.",
                 bounds_bng=grid,width_m=width,height_m=height,chunks=width*height//256,aligned_area_m2=width*height)
 
 def provider_config():

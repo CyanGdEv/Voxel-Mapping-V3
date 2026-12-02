@@ -11,7 +11,8 @@ import uuid
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
-from studio.geography import plan, provider_config, search
+from studio.geography import plan, provider_config, search, setup_datum
+from studio.custom_area import resolve_plan
 
 ROOT = Path(__file__).resolve().parents[1]
 STATIC = Path(__file__).resolve().parent
@@ -32,8 +33,10 @@ def validate_request(body):
         raise ValueError("Choose a supported park preset.")
     if body.get("edition") != "bedrock":
         raise ValueError("Java exporter is not connected yet.")
-    if body.get("custom_bounds") is not False or body.get("default_layers") is not True:
-        raise ValueError("Custom bounds and custom layers are preview-only in this build.")
+    if body.get("default_layers") is not True:
+        raise ValueError("Custom layer filters are not connected yet.")
+    if body.get("custom_bounds") is not False:
+        raise ValueError("Use the separately validated custom-area request.")
     if body.get("public_only") is not True:
         raise ValueError("Only the public inspection pipeline is connected.")
     return body["park"]
@@ -54,7 +57,7 @@ def verify_export(path, summary):
         if z.testzip() is not None:
             raise ValueError("Corrupt export")
 
-def worker(job_id, park):
+def worker(job_id, park, selection=None):
     root = OUTPUT / job_id
     try:
         OUTPUT.mkdir(parents=True, exist_ok=True)
@@ -64,14 +67,19 @@ def worker(job_id, park):
             env.pop(k, None)
         with LOCK:
             JOBS[job_id]["status"] = "running"
-        result = subprocess.run([sys.executable, "-m", "tools.build_public_park",
-                                 "--park", park, "--output", str(root)],
-                                cwd=ROOT, env=env, stdout=subprocess.DEVNULL,
-                                stderr=subprocess.DEVNULL, timeout=3600)
+        command=[sys.executable,"-m","tools.build_public_park","--park",park,"--output",str(root)]
+        if selection is not None:
+            command=[sys.executable,"-m","studio.custom_area","--output",str(root),
+                     "--bounds",json.dumps(selection["bounds_wgs84"]),
+                     "--expected-grid",json.dumps(selection["bounds_bng"])]
+        result = subprocess.run(command,cwd=ROOT,env=env,stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL,timeout=3600)
         if result.returncode != 0:
             raise ValueError("Public builder failed. Check dependencies and data availability.")
         summary = json.loads((root / "summary.json").read_text())
         verify_export(root / (park + ".mcworld"), summary)
+        if selection is not None and (summary.get("selection",{}).get("bounds_bng")!=selection["bounds_bng"] or summary.get("chunks")!=selection["chunks"]):
+            raise ValueError("Custom extent verification failed.")
         with LOCK:
             JOBS[job_id].update(status="complete", chunks=summary.get("chunks"),
                                 checked_voxels=summary.get("full_volume_voxels_checked"))
@@ -83,13 +91,19 @@ def worker(job_id, park):
             JOBS[job_id]["finished"] = time.time()
 
 def start_job(body):
-    park = validate_request(body)
+    selection=None
+    if isinstance(body,dict) and body.get('custom_bounds') is True:
+        if body.get('edition')!='bedrock' or body.get('default_layers') is not True or body.get('public_only') is not True or body.get('experimental_ack') is not True:
+            raise ValueError('Custom-area inspection requires Bedrock, default layers, public sources and acknowledgement.')
+        selection=resolve_plan(body.get('bounds'),body.get('expected_grid'))
+        park='custom-area'
+    else:park = validate_request(body)
     with LOCK:
         if any(j["status"] in ("queued", "running") for j in JOBS.values()):
             raise ValueError("A local generation is already running.")
         job_id = uuid.uuid4().hex
-        JOBS[job_id] = {"id": job_id, "park": park, "status": "queued", "started": time.time()}
-    threading.Thread(target=worker, args=(job_id, park), daemon=True).start()
+        JOBS[job_id] = {"id": job_id, "park": park, "status": "queued", "started": time.time(), "selection": selection}
+    threading.Thread(target=worker, args=(job_id, park, selection), daemon=True).start()
     return job_id
 
 class Handler(BaseHTTPRequestHandler):
@@ -120,7 +134,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/config":
             return self.reply({"parks": [{"id": k, "name": v, "bounds": DISPLAY_BOUNDS[k]} for k,v in PARKS.items()],
                                "premium_env_present": bool(os.environ.get("OS_DATA_HUB_API_KEY")),
-                               "editions": ["bedrock"], "custom_bounds": False, **provider_config()})
+                               "editions": ["bedrock"], "custom_bounds": True, **provider_config()})
         if path == "/api/jobs":
             with LOCK:
                 data = [dict(j) for j in JOBS.values()]
@@ -148,13 +162,15 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.valid_host() or self.headers.get("Origin") not in (f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}"):
             return self.reply({"error": "Local same-origin request required"}, 403)
-        if self.path not in ("/api/jobs", "/api/plan", "/api/search"):
+        if self.path not in ("/api/jobs", "/api/plan", "/api/search", "/api/datum"):
             return self.reply({"error": "Not found"}, 404)
         try:
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 < length <= 8192 or self.headers.get_content_type() != "application/json":
                 raise ValueError("Invalid request")
             body = json.loads(self.rfile.read(length))
+            if self.path == "/api/datum":
+                return self.reply(setup_datum())
             if self.path == "/api/plan":
                 return self.reply(plan(body.get("bounds") if isinstance(body,dict) else None))
             if self.path == "/api/search":

@@ -39,11 +39,16 @@ def elevation(bounds,source,surface=False):
         if not surface and not valid.all():raise ValueError("Incomplete terrain; no synthetic terrain fallback")
     return {"url":url,"params":params,"sha256":sha(path),"finite_fraction":float(valid.mean()),"datum":"ODN","date":"Composite survey epochs vary by location"}
 
-def acquire(park,source):
+def acquire(park,source,*,config_override=None,datum_cache=None):
     from pyproj.transformer import TransformerGroup
-    config={**PARKS[park],"geometry_source":"OSM","building_material_styles":False,"forest_generation":{"enabled":False}}
+    config={**(PARKS[park] if config_override is None else config_override),"geometry_source":"OSM","building_material_styles":False,"forest_generation":{"enabled":False}}
     source.mkdir(parents=True,exist_ok=False)
     bounds=config["bounds_bng"]
+    if datum_cache is not None:
+        import shutil
+        from studio.geography import GRID_NAME
+        (source/"proj-grids").mkdir()
+        shutil.copyfile(Path(datum_cache)/"proj-grids"/GRID_NAME,source/"proj-grids"/GRID_NAME)
     grid=ensure_ea_grid(source)
     if grid["status"]!="downloaded":raise ValueError("OSTN15 unavailable")
     group=TransformerGroup(27700,4326,always_xy=True,allow_ballpark=False)
@@ -61,7 +66,12 @@ def acquire(park,source):
     for r in list(root.findall("relation")):
         if any(m.attrib["type"]!="way" or m.attrib["ref"] not in ways for m in r.findall("member")):root.remove(r)
     cleaned=source/"osm-complete-relations.xml";ET.ElementTree(root).write(cleaned,encoding="utf-8")
-    adapt(source,cleaned,source/"mapping")
+    if config_override is not None:
+        from studio.geography import accurate_transformer
+        projector=accurate_transformer()
+        if projector is None:raise ValueError("Accurate OSM transform unavailable")
+        adapt(source,cleaned,source/"mapping",projector=projector)
+    else:adapt(source,cleaned,source/"mapping")
     path=source/"mapping/areas.geojson";areas=json.loads(path.read_text());before=len(areas["features"])
     # Strict mode excludes all buffered centrelines, even tagged widths: no surveyed edges.
     areas["features"]=[f for f in areas["features"] if not f["properties"]["TOID"].endswith(":corridor")]

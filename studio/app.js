@@ -2,6 +2,7 @@ const $ = id => document.getElementById(id);
 const config = await fetch("/api/config").then(r => r.json());
 const parkSelect = $("park");
 const layers = [["Terrain","#88b943"],["Buildings","#a8a8a4"],["Paths & plazas","#c2a997"],["Trees & foliage","#4f8c30"],["Rides & structures","#b55040"],["Water","#3788c4"]];
+let validated=null;
 let selected, view, custom = false, activeJob = null, animation = 0, printStart = 0;
 function show(page) {
   document.querySelectorAll(".page").forEach(p => p.hidden = p.id !== page);
@@ -23,12 +24,17 @@ function sync(){["west","south","east","north"].forEach((id,i)=>$(id).value=sele
 function readBounds(){let b=["west","south","east","north"].map(id=>$(id).value.trim()===""?NaN:Number($(id).value));if(b.every(Number.isFinite)&&b[0]<b[2]&&b[1]<b[3]&&b[0]>=-180&&b[2]<=180&&b[1]>=-85&&b[3]<=85){selected=b;custom=true;update();drawMap()}else{$("createError").textContent="Enter a valid coordinate rectangle."}}
 ["west","south","east","north"].forEach(id=>$(id).onchange=readBounds);
 function update(){
+  validated=null;
   $("planResult").textContent="";
   let [w,s,e,n]=selected;let km2=(e-w)*111.32*Math.cos((s+n)/2*Math.PI/180)*(n-s)*111.32;
   $("area").textContent=km2.toFixed(2)+" km²";
-  $("boundsStatus").textContent=custom?"Custom extent · preview only":"Approximate preset extent";
-  $("generate").disabled=custom||!defaultLayers()||$("edition").value!=="bedrock";
-  $("createError").textContent=$("generate").disabled?"Real generation currently supports the original park grid, default layers and Bedrock only.":"Public-source inspection build; premium data is not requested.";
+  $("boundsStatus").textContent=custom?"Custom extent · experimental public inspection":"Approximate preset extent";
+  enableGenerate();
+  $("createError").textContent=custom?"Validate this extent first. Experimental public inspection omits inferred buildings, foliage and rides.":"Public-source inspection build; premium data is not requested.";
+}
+function enableGenerate(){
+  $("generate").disabled=(custom&&(!validated||!$("experimentalAck").checked))||!defaultLayers()||$("edition").value!=="bedrock";
+  $("generate").textContent=custom?"Generate custom area (experimental)":"Generate Bedrock world";
 }
 function canvasSize(c){let r=c.getBoundingClientRect();let d=Math.min(devicePixelRatio||1,2);c.width=Math.max(1,Math.round(r.width*d));c.height=Math.max(1,Math.round(r.height*d));let g=c.getContext("2d");g.scale(d,d);return [g,r.width,r.height]}
 const tiles=new Map();
@@ -74,7 +80,9 @@ $("searchBtn").disabled=!config.search_enabled;
 $("providerStatus").textContent=(config.tile_url?"Map provider configured":"Map provider missing")+" · "+(config.search_enabled?"Search provider configured":"Search provider missing");
 if(!config.search_enabled)$("searchResults").textContent="Configure a search provider in the local environment.";
 $("searchForm").onsubmit=async e=>{e.preventDefault();if(!config.search_enabled)return;let box=$("searchResults");box.textContent="Searching…";$("searchBtn").disabled=true;try{let results=await post("/api/search",{query:$("query").value});box.replaceChildren();if(!results.length)box.textContent="No results.";for(let result of results){let b=document.createElement("button");b.textContent=result.name;b.onclick=()=>{let lon=result.lon,lat=result.lat;selected=[Math.max(-180,lon-.004),Math.max(-85,lat-.003),Math.min(180,lon+.004),Math.min(85,lat+.003)];view=[Math.max(-180,lon-.009),Math.max(-85,lat-.007),Math.min(180,lon+.009),Math.min(85,lat+.007)];custom=true;sync();update();drawMap()};box.append(b)}let attribution=document.createElement("small");attribution.textContent="Search results: configured geocoder / © OpenStreetMap contributors where applicable";box.append(attribution)}catch(err){box.textContent=err.message}finally{$("searchBtn").disabled=false}};
-$("plan").onclick=async()=>{let snapshot=JSON.stringify(selected);$("planResult").textContent="Validating…";try{let p=await post("/api/plan",{bounds:selected});if(snapshot!==JSON.stringify(selected))return;$("planResult").textContent=p.status==="planned"?p.width_m+" × "+p.height_m+" m · "+p.chunks.toLocaleString()+" chunks · "+p.reason:p.reason}catch(err){$("planResult").textContent=err.message}};
+$("experimentalAck").onchange=enableGenerate;
+$("datum").onclick=async()=>{let b=$("datum");b.disabled=true;$("planResult").textContent="Preparing UK datum grid…";try{await post("/api/datum",{});$("planResult").textContent="Datum grid ready. Validate the selected extent."}catch(err){$("planResult").textContent=err.message}finally{b.disabled=false}};
+$("plan").onclick=async()=>{let snapshot=JSON.stringify(selected);validated=null;enableGenerate();$("planResult").textContent="Validating…";try{let p=await post("/api/plan",{bounds:selected});if(snapshot!==JSON.stringify(selected))return;if(p.status==="planned")validated=p;$("planResult").textContent=p.status==="planned"?p.width_m+" × "+p.height_m+" m · "+p.chunks.toLocaleString()+" chunks · "+p.reason:p.reason;enableGenerate()}catch(err){$("planResult").textContent=err.message}};
 let drag;
 function geo(e){let r=$("map").getBoundingClientRect(),u=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),v=Math.max(0,Math.min(1,(e.clientY-r.top)/r.height));let p=projection(r.width,r.height);return [p.lon(u*r.width),p.lat(v*r.height)]}
 $("map").onpointerdown=e=>{drag=geo(e);$("map").setPointerCapture(e.pointerId)};
@@ -99,7 +107,7 @@ function startPrint(job=null){activeJob=job;show("print");$("printTitle").textCo
 function frame(t){let p=Math.min(1,(t-printStart)/16000);let eased=p*p*(3-2*p);$("count").textContent=drawTerrain($("printCanvas"),eased).toLocaleString();$("printProgress").value=p*100;$("printStage").textContent=p===1?"DEMO PREVIEW COMPLETE":"DEMO · PRINTING VOXEL TERRAIN";if(p<1&&!$("print").hidden)animation=requestAnimationFrame(frame)}
 function replay(){cancelAnimationFrame(animation);printStart=performance.now();if(matchMedia("(prefers-reduced-motion: reduce)").matches){frame(printStart+16000)}else animation=requestAnimationFrame(frame)}
 $("demo").onclick=()=>startPrint();$("replay").onclick=replay;$("skip").onclick=()=>{cancelAnimationFrame(animation);frame(printStart+16000)};
-$("generate").onclick=async()=>{let b=$("generate");b.disabled=true;try{let r=await fetch("/api/jobs",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({park:parkSelect.value,edition:$("edition").value,custom_bounds:custom,default_layers:defaultLayers(),public_only:true})});let j=await r.json();if(!r.ok)throw Error(j.error);startPrint(j.id)}catch(e){$("createError").textContent=e.message}finally{b.disabled=custom||!defaultLayers()||$("edition").value!=="bedrock"}};
+$("generate").onclick=async()=>{let b=$("generate");b.disabled=true;try{let r=await fetch("/api/jobs",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({park:parkSelect.value,edition:$("edition").value,custom_bounds:custom,default_layers:defaultLayers(),public_only:true,bounds:selected,expected_grid:validated?.bounds_bng,experimental_ack:$("experimentalAck").checked})});let j=await r.json();if(!r.ok)throw Error(j.error);startPrint(j.id)}catch(e){$("createError").textContent=e.message}finally{enableGenerate()}};
 function downloadLink(j){return "/api/jobs/"+encodeURIComponent(j.id)+"/download"}
 async function refresh(){
   try{let r=await fetch("/api/jobs");if(!r.ok)throw Error("Local server unavailable");let jobs=await r.json();$("jobs").replaceChildren();for(let j of jobs.reverse()){let a=document.createElement("div");a.className="world";let info=document.createElement("div");let name=config.parks.find(p=>p.id===j.park)?.name||j.park;info.textContent=name+" — "+j.status+(j.message?" · "+j.message:"");a.append(info);if(j.status==="complete"){let link=document.createElement("a");link.className="download primary";link.href=downloadLink(j);link.textContent="Export";a.append(link)}$("jobs").append(a)}
