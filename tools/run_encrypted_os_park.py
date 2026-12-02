@@ -51,13 +51,17 @@ def main():
     p.add_argument("--cache-max-age-days",type=int,default=7)
     p.add_argument("--prior-world",type=Path)
     p.add_argument("--prior-report",type=Path)
+    p.add_argument("--prior-encrypted-bundle",type=Path,help="Authenticated previous private export; authorised local/private builds only")
+    p.add_argument("--public-elevation-cache",type=Path,help="Isolated cache of public EA DTM/DSM only")
     p.add_argument("--authorised-cache-retention",action="store_true",help="Confirm local premium data retention is permitted by your licence")
     a=p.parse_args();os.umask(0o077)
-    using_cache=bool(a.source_cache_in or a.source_cache_out or a.prior_world or a.prior_report)
+    using_cache=bool(a.source_cache_in or a.source_cache_out or a.prior_world or a.prior_report or a.prior_encrypted_bundle)
     if using_cache and (not a.authorised_cache_retention or os.environ.get("GITHUB_ACTIONS")=="true"):
         p.error("Cache and prior-world reuse require authorised local/private storage; disabled on hosted Actions")
     if a.source_cache_in and a.source_cache_out:p.error("Do not renew snapshot age without fresh acquisition")
     if bool(a.prior_world)!=bool(a.prior_report):p.error("Both prior world and receipt are required")
+    if a.prior_encrypted_bundle and (a.prior_world or a.prior_report):p.error("Choose one prior world input")
+    if a.source_cache_in and a.public_elevation_cache:p.error("Public elevation cache is unnecessary with a complete private source snapshot")
     key=os.environ.get("OS_DATA_HUB_API_KEY","")
     password=os.environ.get("OS_WORLD_EXPORT_PASSPHRASE") or key
     if (not key and not a.source_cache_in) or len(password)<20:sys.exit("Missing OS secret or insufficient export passphrase.")
@@ -71,7 +75,11 @@ def main():
             cached=None
             if a.source_cache_in:
                 cached=restore(a.source_cache_in,source,password,a.park,PARKS[a.park]["bounds_bng"],max_age_days=a.cache_max_age_days)
-            report=quiet_build(a.park,source,root/"output",fetch_os=not bool(cached),reuse_sources=bool(cached),source_cache_report=cached,prior_world=a.prior_world,prior_report=a.prior_report)
+            prior_world,prior_report=a.prior_world,a.prior_report
+            if a.prior_encrypted_bundle:
+                from tools.prior_export import unpack_prior
+                prior_world,prior_report=unpack_prior(a.prior_encrypted_bundle,root/'prior',password,a.park)
+            report=quiet_build(a.park,source,root/"output",fetch_os=not bool(cached),reuse_sources=bool(cached),source_cache_report=cached,prior_world=prior_world,prior_report=prior_report,public_elevation_cache=a.public_elevation_cache)
         except Exception as exc:
             allowed={"OS tile incomplete; preserve cache for review, no partial export","Incomplete merged OS inventory","OS paving polygon coverage mismatch","OS path material overwritten","Unexpected diagnostic-only geometry","No OS paving polygons","Required hybrid forest generation failed","Required park vegetation evidence unavailable","Vegetation source identity mismatch","Vegetation evidence grid mismatch","OS and LiDAR grids differ","Complete aligned bounded terrain required","EA source does not match exact native grid","Incomplete terrain; no synthetic terrain fallback","Conflicting shared feature revision","Native reference metadata not recognised","Native reference generation failed","Full native voxel readback differs","Native heightmap differs","Native archive roundtrip differs"}
             reason=str(exc)
