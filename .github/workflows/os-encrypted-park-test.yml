@@ -1,0 +1,149 @@
+name: Phase 54 Alton Towers material recovery export
+on:
+  push:
+    branches: ['codex/evidence-aware-environment-detail']
+    paths: ['.github/workflows/os-encrypted-park-test.yml']
+  workflow_dispatch:
+    inputs:
+      authorised_private_use:
+        description: 'Confirm authorised private testing and sufficient OS quota (maximum 825 requests for Alton Towers)'
+        type: boolean
+        required: true
+        default: false
+      os_workers:
+        description: 'Bounded OS acquisition concurrency; benchmark 4 only if quota/rate limits permit'
+        type: choice
+        options: ['2', '4']
+        default: '2'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: os-park-export-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  retire-old-exports:
+    if: github.event_name == 'push' || inputs.authorised_private_use
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Cancel specifically superseded Phase 38 and 39 runs
+        run: |
+          for id in 46801322396 46802388808; do
+            status=$(gh run view "$id" --repo "$GITHUB_REPOSITORY" --json status --jq .status)
+            if [ "$status" != completed ]; then
+              gh run cancel "$id" --repo "$GITHUB_REPOSITORY"
+            fi
+          done
+          for i in $(seq 1 30); do
+            pending=0
+            for id in 46801322396 46802388808; do
+              status=$(gh run view "$id" --repo "$GITHUB_REPOSITORY" --json status --jq .status)
+              if [ "$status" != completed ]; then pending=1; fi
+            done
+            if [ "$pending" = 0 ]; then exit 0; fi
+            sleep 5
+          done
+          echo 'Superseded exports have not stopped; refusing overlapping acquisition.'
+          exit 1
+  export:
+    needs: retire-old-exports
+    if: github.event_name == 'push' || inputs.authorised_private_use
+    strategy:
+      fail-fast: false
+      matrix:
+        park: [alton-towers]
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install '.[gis,bedrock,structure-train]' 'cryptography>=44,<48' 'overturemaps==2.1.1' 'duckdb>=1.4,<2'
+      - name: Verify export and encryption
+        run: |
+          python -m unittest discover -s tests -p test_public_park_native.py -v
+          python -m unittest discover -s tests -p test_os_full_export.py -v
+          python -m unittest discover -s tests -p test_os_export_crypto.py -v
+      - name: Verify connected crown recovery
+        run: |
+          python -m unittest discover -s tests -p test_canopy_recovery.py -v
+          python -m unittest discover -s tests -p test_crown_quality.py -v
+      - name: Verify branch-local foliage noise and measured hybrid tree integration
+        run: |
+          python -m unittest discover -s tests -p test_hybrid_tree.py -v
+          python -m unittest discover -s tests -p test_hybrid_measured.py -v
+          python -m unittest discover -s tests -p test_branch_leaf_noise.py -v
+      - name: Verify typed structures and water
+        run: |
+          python -m unittest discover -s tests -p test_park_structures.py -v
+          python -m unittest discover -s tests -p test_boundary_repair.py -v
+          python -m unittest discover -s tests -p test_tiger_channel.py -v
+          python -m unittest discover -s tests -p test_construction_guides.py -v
+          python -m unittest discover -s tests -p test_ngd_park.py -v
+          python -m unittest discover -s tests -p test_wall_cross_sections.py -v
+          python -m unittest discover -s tests -p test_bathymetry.py -v
+          python -m unittest discover -s tests -p test_material_pipeline.py -v
+          python -m unittest discover -s tests -p test_transport_detail.py -v
+          python -m unittest discover -s tests -p test_performance.py -v
+          python -m unittest discover -s tests -p test_optimisation_cache.py -v
+          python -m unittest discover -s tests -p test_public_elevation_cache.py -v
+          python -m unittest discover -s tests -p test_prior_export.py -v
+          python -m unittest discover -s tests -p test_lidar_material.py -v
+          python -m unittest discover -s tests -p test_material_fusion.py -v
+          python -m unittest discover -s tests -p test_material_completion.py -v
+          python -m unittest discover -s tests -p test_extra_material_sources.py -v
+          python -m unittest discover -s tests -p test_lidar_survey_expansion.py -v
+          python -m unittest discover -s tests -p test_connected_materials.py -v
+          python -m unittest discover -s tests -p test_lidar_calibration.py -v
+          python -m unittest discover -s tests -p test_explicit_material_areas.py -v
+          python -m unittest discover -s tests -p test_phase54_overture.py -v
+      - name: Set weekly public EA cache key
+        id: ea-week
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+      - name: Restore public Environment Agency elevation only
+        uses: actions/cache/restore@v4
+        id: ea-cache
+        with:
+          path: ${{ runner.temp }}/voxel-public-ea
+          key: ea-public-v1-${{ matrix.park }}-${{ steps.ea-week.outputs.week }}-${{ hashFiles('voxel_mapper/public_elevation_cache.py', 'tools/build_public_park.py') }}
+      - name: Restore public EA ground intensity only
+        uses: actions/cache/restore@v4
+        id: lidar-cache
+        with:
+          path: ${{ runner.temp }}/voxel-public-intensity
+          key: ea-ground-intensity-v1-${{ matrix.park }}-${{ steps.ea-week.outputs.week }}-${{ hashFiles('voxel_mapper/lidar_material.py') }}
+      - name: Acquire OS data and export encrypted world bundle
+        env:
+          OS_DATA_HUB_API_KEY: ${{ secrets.OS_DATA_HUB_API_KEY }}
+          OS_WORLD_EXPORT_PASSPHRASE: ${{ secrets.OS_WORLD_EXPORT_PASSPHRASE }}
+          PARK: ${{ matrix.park }}
+          VOXEL_OS_WORKERS: ${{ inputs.os_workers || '2' }}
+          VOXEL_CHUNK_WORKERS: '4'
+        run: python -m tools.run_encrypted_os_park --park "$PARK" --encrypted "encrypted/$PARK.zip.enc" --public-elevation-cache "$RUNNER_TEMP/voxel-public-ea" --lidar-materials --public-lidar-cache "$RUNNER_TEMP/voxel-public-intensity" --extra-material-sources --expanded-lidar --material-completion --connected-materials --lidar-calibration --explicit-material-areas
+      - name: Save public EA elevation only
+        if: success() && steps.ea-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/voxel-public-ea
+          key: ${{ steps.ea-cache.outputs.cache-primary-key }}
+      - name: Save public EA ground intensity only
+        if: success() && steps.lidar-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/voxel-public-intensity
+          key: ${{ steps.lidar-cache.outputs.cache-primary-key }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: encrypted-os-${{ matrix.park }}
+          path: encrypted/${{ matrix.park }}.zip.enc
+          if-no-files-found: error
+          retention-days: 3

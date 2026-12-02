@@ -1,0 +1,63 @@
+name: Private OS full park export
+on:
+  workflow_dispatch:
+    inputs:
+      authorised_private_use:
+        description: 'Confirm OS account permits private derived-world use and sufficient API quota (up to 728 requests total)'
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require private repository and authorised use
+        env:
+          PRIVATE: ${{ github.event.repository.private }}
+          AUTHORISED: ${{ inputs.authorised_private_use }}
+        run: |
+          if [ "$PRIVATE" != "true" ] || [ "$AUTHORISED" != "true" ]; then
+            echo "Private repository and explicit OS account authorisation are required."
+            exit 1
+          fi
+  export:
+    needs: preflight
+    if: github.event.repository.private == true && inputs.authorised_private_use
+    strategy:
+      fail-fast: false
+      matrix:
+        park: [alton-towers, chessington]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install '.[gis,bedrock,structure-train]'
+      - name: Verify native smoke export and OS path audit
+        run: |
+          python -m unittest discover -s tests -p test_public_park_native.py -v
+          python -m unittest discover -s tests -p test_os_full_export.py -v
+      - name: Acquire MasterMap, reconstruct and verify
+        env:
+          OS_DATA_HUB_API_KEY: ${{ secrets.OS_DATA_HUB_API_KEY }}
+          PARK: ${{ matrix.park }}
+        shell: bash
+        run: |
+          umask 077
+          if [ -z "$OS_DATA_HUB_API_KEY" ]; then
+            echo "OS_DATA_HUB_API_KEY is missing."
+            exit 1
+          fi
+          python -m tools.build_os_park --park "$PARK" --source "$RUNNER_TEMP/private-source" --output "$RUNNER_TEMP/private-output" --fetch-os --authorised-private-use
+      - uses: actions/upload-artifact@v4
+        with:
+          name: private-os-${{ matrix.park }}
+          path: |
+            ${{ runner.temp }}/private-output/*-os.mcworld
+            ${{ runner.temp }}/private-output/private-export-report.json
+          if-no-files-found: error
+          retention-days: 3

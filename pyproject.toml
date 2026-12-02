@@ -15,6 +15,8 @@ train = ["torch>=2.4,<3", "numpy>=1.26,<3", "Pillow>=10,<13"]
 structure-train = ["scikit-learn>=1.5,<2", "rasterio>=1.3,<2", "numpy>=1.26,<3", "scipy>=1.11,<2"]
 matching = ["opencv-python-headless>=4.10,<5", "Pillow>=10,<13", "rasterio>=1.3,<2", "numpy>=1.26,<3"]
 
+planning = ["PyMuPDF>=1.24.10,<2", "numpy>=1.26,<3"]
+
 [project.scripts]
 voxel-mapper = "voxel_mapper.cli:main"
 voxel-train-surfaces = "voxel_mapper.train_ground_model:main"

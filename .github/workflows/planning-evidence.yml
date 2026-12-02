@@ -1,0 +1,35 @@
+name: Planning drawing evidence
+on:
+  push:
+    branches: ['codex/evidence-aware-environment-detail']
+    paths:
+      - 'voxel_mapper/planning_vectors.py'
+      - 'tools/extract_planning_vectors.py'
+      - 'tests/test_planning_vectors.py'
+      - 'voxel_mapper/planning_sections.py'
+      - 'tools/register_planning_section.py'
+      - 'tests/test_planning_sections.py'
+      - '.github/workflows/planning-evidence.yml'
+      - 'pyproject.toml'
+  pull_request:
+    paths:
+      - 'voxel_mapper/planning_vectors.py'
+      - 'tools/extract_planning_vectors.py'
+      - 'tests/test_planning_vectors.py'
+      - 'voxel_mapper/planning_sections.py'
+      - 'tools/register_planning_section.py'
+      - 'tests/test_planning_sections.py'
+      - '.github/workflows/planning-evidence.yml'
+      - 'pyproject.toml'
+permissions:
+  contents: read
+jobs:
+  vector-extraction:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install '.[planning]'
+      - run: python -m unittest discover -s tests -p 'test_planning_*.py' -v
