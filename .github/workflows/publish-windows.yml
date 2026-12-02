@@ -1,0 +1,38 @@
+name: Publish verified Windows download
+on:
+  workflow_dispatch:
+  push:
+    branches: ['build/windows-exe']
+    paths: ['.github/workflows/publish-windows.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download previously verified build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download 46970355805 --repo CyanGdEv/Voxel-Mapping-V3 --name VoxelMapperStudio-Windows-x64 --dir release-files
+      - name: Verify executable and frozen checks
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib,json
+          root=Path('release-files')
+          with (root/'VoxelMapperStudio.exe').open('rb') as stream:
+              digest=hashlib.file_digest(stream,'sha256').hexdigest()
+          assert digest=='16dda84f164d80470f3c8b4dc5d084deb1cce6d49f7cc9015fcbe4119793b110'
+          report=json.loads((root/'voxel-exe-check.json').read_text())
+          assert report['passed'] and report['frozen'] and report['platform']=='win32'
+          assert {v['edition'] for v in report['exports']}=={'java','bedrock'}
+          print('Verified Windows executable SHA256 and frozen application checks')
+          PY
+      - name: Attach verified files and publish development release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload v3.2.0-dev2 --repo CyanGdEv/Voxel-Mapping-V3 release-files/* --clobber
+          gh release edit v3.2.0-dev2 --repo CyanGdEv/Voxel-Mapping-V3 --draft=false --prerelease --latest=false
