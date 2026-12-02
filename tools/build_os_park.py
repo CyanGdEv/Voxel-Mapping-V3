@@ -288,7 +288,7 @@ def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_rep
         if material_completion or connected_materials:
             from voxel_mapper.material_completion import render_preview
             labels=a["surface_material_labels"];prov=a["material_provenance"];paths=np.isin(a["surface_classes"],[3,4])
-            np.savez_compressed(output/"material-coverage.npz",labels=labels,provenance=prov,support_distance_m=a["material_support_distance"],paving=paths,surface_constraint=a.get("material_surface_constraint",np.zeros_like(labels)))
+            np.savez_compressed(output/"material-coverage.npz",labels=labels,provenance=prov,support_distance_m=a["material_support_distance"],paving=paths,surface_constraint=a.get("material_surface_constraint",np.zeros_like(labels)),gap_priority=a.get("material_gap_priority",np.zeros_like(labels)))
             render_preview(output/"material-preview.png",labels,paths,prov)
     guide_meta={"shape":metadata["shape"],"grid_transform":metadata["grid_transform"],"crs":metadata["crs"],"palette":metadata["native_palette"],"legend":metadata["construction_guides"]["legend"],"payload_sha256":sha(output/"construction-guides.npz")}
     (output/"construction-guides.json").write_text(json.dumps(guide_meta,indent=2))

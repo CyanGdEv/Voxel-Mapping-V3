@@ -21,11 +21,14 @@ def select_tiles(catalogue):
     if not 0<len(groups)<=4:raise ValueError("Point-cloud tile budget or availability")
     return [(tile,year,url) for tile,(year,url) in sorted(groups.items())]
 
-def rasterise_archive(path,tile,year,bounds):
+def rasterise_archive(path,tile,year,bounds,*,surface_features=False):
     import laspy
     from voxel_mapper.point_cloud import is_bng
     x0,y0,x1,y1=bounds;w=x1-x0;h=y1-y0
     sums=np.zeros(h*w,np.float64);counts=np.zeros(h*w,np.uint32);scanned=0
+    if surface_features:
+        from voxel_mapper.lidar_surface_features import PlaneMoments
+        moments=PlaneMoments(h*w)
     with zipfile.ZipFile(path) as z:
         infos=z.infolist()
         if len(infos)!=1 or infos[0].file_size>2_000_000_000:raise ValueError("Unexpected LAZ inventory")
@@ -37,12 +40,21 @@ def rasterise_archive(path,tile,year,bounds):
                 scanned+=len(p)
                 if scanned>MAX_POINTS:raise ValueError("Point budget exceeded")
                 x,y=np.asarray(p.x),np.asarray(p.y)
+                z_values=np.asarray(p.z) if surface_features else None
                 valid=(np.asarray(p.classification)==2)&~np.asarray(p.withheld,bool)&~np.asarray(p.synthetic,bool)&np.isfinite(x)&np.isfinite(y)&(x>=x0)&(x<x1)&(y>y0)&(y<=y1)
-                index=np.floor(y1-y[valid]).astype(np.int64)*w+np.floor(x[valid]-x0).astype(np.int64)
+                if surface_features:valid&=np.isfinite(z_values)
+                xx=x[valid]-x0;yy=y1-y[valid]
+                ix=np.floor(xx).astype(np.int64);iy=np.floor(yy).astype(np.int64)
+                index=iy*w+ix
                 np.add.at(sums,index,np.asarray(p.intensity)[valid]);np.add.at(counts,index,1)
+                if surface_features:moments.add(index,xx-ix,yy-iy,z_values[valid])
             if scanned!=reader.header.point_count:raise ValueError("Truncated point cloud")
     values=np.full(h*w,np.nan,np.float32);valid=counts>=2;values[valid]=sums[valid]/counts[valid]
-    return values.reshape(h,w),{"tile":tile,"year":year,"survey_id":m[1],"start":m[2],"end":m[3],"archive_sha256":sha(path),"points_scanned":scanned,"cells":int(valid.sum())}
+    details={"tile":tile,"year":year,"survey_id":m[1],"start":m[2],"end":m[3],"archive_sha256":sha(path),"points_scanned":scanned,"cells":int(valid.sum())}
+    if not surface_features:return values.reshape(h,w),details
+    density=np.where(valid,counts,np.nan).astype(np.float32);roughness=moments.finish(counts)
+    details.update(density_cells=int(valid.sum()),roughness_cells=int(np.isfinite(roughness).sum()))
+    return values.reshape(h,w),details,density.reshape(h,w),roughness.reshape(h,w)
 
 def acquire(source,bounds,cache=None):
     import requests,rasterio
@@ -52,6 +64,7 @@ def acquire(source,bounds,cache=None):
     from voxel_mapper.acquisition import ensure_ea_grid,USER_AGENT
     root=source/"materials";root.mkdir(exist_ok=True)
     receipt=root/"intensity-receipt.json";out=root/"ground-intensity.tif";survey=root/"ground-intensity-survey.tif"
+    density_path=root/"ground-return-density.tif";roughness_path=root/"ground-plane-roughness.tif"
     x0,y0,x1,y1=bounds;w=x1-x0;h=y1-y0
     if not 0<w*h<=4_000_000:raise ValueError("Intensity extent budget")
     report={"schema":SCHEMA,"bounds":list(bounds),"status":"unavailable","tiles":[],"licence":"OGL-3.0","attribution":"Contains Environment Agency information © Environment Agency and/or database right"}
@@ -60,19 +73,20 @@ def acquire(source,bounds,cache=None):
         cache=Path(cache);cache.mkdir(parents=True,exist_ok=True)
         a,b=cache.resolve(),source.resolve()
         if a==b or a in b.parents or b in a.parents or cache.is_symlink():raise ValueError("Isolated public LiDAR cache required")
-        cached=cache/hashlib.sha256(json.dumps([SCHEMA,list(bounds)]).encode()).hexdigest()[:24]
+        cached=cache/hashlib.sha256(json.dumps([SCHEMA,"ground-plane-moments-v1",list(bounds)]).encode()).hexdigest()[:24]
     try:
         if cached and cached.is_dir() and not cached.is_symlink():
             try:
                 prior=json.loads((cached/receipt.name).read_text());age=(datetime.datetime.now(datetime.timezone.utc)-datetime.datetime.fromisoformat(prior["created"])).total_seconds()/86400
                 if prior["schema"]!=SCHEMA or prior["bounds"]!=list(bounds) or prior["status"]!="available" or not 0<=age<=30:raise ValueError("Cache identity")
-                for f,k in ((out,"sha256"),(survey,"survey_sha256")):
+                if prior.get("surface_feature_schema")!="ground-plane-moments-v1":raise ValueError("Missing surface features")
+                for f,k in ((out,"sha256"),(survey,"survey_sha256"),(density_path,"density_sha256"),(roughness_path,"roughness_sha256")):
                     p=cached/f.name
                     if p.is_symlink() or p.stat().st_size>100_000_000 or sha(p)!=prior[k]:raise ValueError("Cache integrity")
                     shutil.copyfile(p,f)
                 prior["cache_hit"]=True;receipt.write_text(json.dumps(prior));return prior
             except (OSError,ValueError,KeyError,TypeError):
-                out.unlink(missing_ok=True);survey.unlink(missing_ok=True)
+                for f in (out,survey,density_path,roughness_path):f.unlink(missing_ok=True)
         with tempfile.TemporaryDirectory(prefix="ea-intensity-") as t:
             tmp=Path(t);grid=ensure_ea_grid(tmp)
             if grid["status"]!="downloaded":raise ValueError("OSTN15 unavailable")
@@ -84,6 +98,7 @@ def acquire(source,bounds,cache=None):
                 if len(response.content)>2_000_000:raise ValueError("Catalogue byte budget")
                 tiles=select_tiles(response.json())
             vals=np.full((h,w),np.nan,np.float32);ids=np.zeros((h,w),np.uint16);ambiguous=np.zeros((h,w),bool)
+            density=np.full((h,w),np.nan,np.float32);roughness=np.full((h,w),np.nan,np.float32)
             for i,(tile,year,url) in enumerate(tiles,1):
                 archive=tmp/"tile.zip"
                 for attempt in range(2):
@@ -102,25 +117,28 @@ def acquire(source,bounds,cache=None):
                         report["transient_download_failures"]=report.get("transient_download_failures",0)+1
                         if attempt==1:raise
                         time.sleep(2)
-                v,details=rasterise_archive(archive,tile,year,bounds);archive.unlink()
+                v,details,d,r=rasterise_archive(archive,tile,year,bounds,surface_features=True);archive.unlink()
                 present=np.isfinite(v);ambiguous|=present&(ids!=0)
-                use=present&(ids==0)&~ambiguous;vals[use]=v[use];ids[use]=i
+                use=present&(ids==0)&~ambiguous;vals[use]=v[use];ids[use]=i;density[use]=d[use];roughness[use]=r[use]
                 report["tiles"].append(details)
-            vals[ambiguous]=np.nan;ids[ambiguous]=0
+            vals[ambiguous]=np.nan;ids[ambiguous]=0;density[ambiguous]=np.nan;roughness[ambiguous]=np.nan
             if not np.any(ids):raise ValueError("No eligible ground observations")
             profile=dict(driver="GTiff",width=w,height=h,count=1,crs="EPSG:27700",transform=from_bounds(*bounds,w,h),compress="deflate")
             with rasterio.open(out,"w",dtype="float32",nodata=-9999,**profile) as ds:ds.write(np.where(np.isfinite(vals),vals,-9999),1)
             with rasterio.open(survey,"w",dtype="uint16",nodata=0,**profile) as ds:ds.write(ids,1)
-        report.update(status="available",created=datetime.datetime.now(datetime.timezone.utc).isoformat(),sha256=sha(out),survey_sha256=sha(survey),observed_cells=int((ids!=0).sum()),overlap_withheld=int(ambiguous.sum()),cache_hit=False)
+            for path,array in ((density_path,density),(roughness_path,roughness)):
+                with rasterio.open(path,"w",dtype="float32",nodata=-9999,**profile) as ds:ds.write(np.where(np.isfinite(array),array,-9999),1)
+        report.update(status="available",created=datetime.datetime.now(datetime.timezone.utc).isoformat(),sha256=sha(out),survey_sha256=sha(survey),observed_cells=int((ids!=0).sum()),overlap_withheld=int(ambiguous.sum()),cache_hit=False,surface_feature_schema="ground-plane-moments-v1",density_sha256=sha(density_path),roughness_sha256=sha(roughness_path),density_cells=int(np.isfinite(density).sum()),roughness_cells=int(np.isfinite(roughness).sum()),roughness_minimum_returns=6,roughness_units="metres RMS residual after planar detrending",density_units="eligible class-2 returns per square metre")
         if cached:
             with tempfile.TemporaryDirectory(dir=cache) as t:
                 stage=Path(t)/"entry";stage.mkdir()
-                for f in (out,survey):shutil.copyfile(f,stage/f.name)
+                for f in (out,survey,density_path,roughness_path):shutil.copyfile(f,stage/f.name)
                 (stage/receipt.name).write_text(json.dumps(report))
                 try:stage.rename(cached)
                 except OSError:pass
     except Exception as exc:
-        out.unlink(missing_ok=True);survey.unlink(missing_ok=True);report.update(status="unavailable",reason=type(exc).__name__)
+        for f in (out,survey,density_path,roughness_path):f.unlink(missing_ok=True)
+        report.update(status="unavailable",reason=type(exc).__name__)
     receipt.write_text(json.dumps(report,indent=2));return report
 
 def infer(values,surveys,reviewed,paths,labels,blocked):
