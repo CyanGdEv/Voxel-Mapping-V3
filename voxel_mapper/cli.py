@@ -48,7 +48,7 @@ def fetch_osm(bounds):
     return {"type": "FeatureCollection", "features": features}, data, skipped
 
 
-def build(config, collection, output):
+def build(config, collection, output, on_batch=None, checkpoint=None):
     west, south, east, north = config["bbox"]
     if not (-180 <= west < east <= 180 and -90 < south < north < 90):
         raise ValueError("bbox must be west,south,east,north; antimeridian areas must be split")
@@ -66,6 +66,7 @@ def build(config, collection, output):
             raise ValueError("Every source needs url and license")
     output.mkdir(parents=True, exist_ok=True)
     issues, accepted, count = [], [], 0
+    batch = []
     budget = int(config.get("max_voxels", 5_000_000))
     voxel_path = output / "voxels.jsonl"
     try:
@@ -119,11 +120,23 @@ def build(config, collection, output):
                             count += 1
                             if count > budget:
                                 raise ValueError("Voxel budget exceeded; reduce area or increase voxel size")
-                            stream.write(json.dumps({"x": x, "y": y, "z": z, "kind": kind, "feature": fid, "source": source_id}) + "\n")
+                            record = {"x": x, "y": y, "z": z, "kind": kind, "feature": fid, "source": source_id}
+                            stream.write(json.dumps(record) + "\n")
+                            if on_batch:
+                                batch.append(record)
+                                if len(batch) >= 1024:
+                                    if checkpoint:
+                                        checkpoint()
+                                    on_batch(batch, count)
+                                    batch = []
                 accepted.append({**feature, "geometry": mapping(geometry)})
     except Exception:
         voxel_path.unlink(missing_ok=True)
         raise
+    if on_batch and batch:
+        if checkpoint:
+            checkpoint()
+        on_batch(batch, count)
     report = {"version": "3.1.0", "voxel_size_m": resolution, "crs": crs.to_wkt(), "axis": {"x": "east", "y": "up", "z": "north"}, "sources": list(sources.values()), "voxel_records": count, "features": len(accepted), "issues": issues,
               "limitations": ["Footprint extrusion; no mesh or LiDAR reconstruction", "Overlapping feature records require downstream composition", "No automatic planning drawing georeferencing", "Metric scale is approximate away from local projection origin"],
               "sha256": hashlib.sha256(voxel_path.read_bytes()).hexdigest()}
