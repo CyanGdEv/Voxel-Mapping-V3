@@ -158,7 +158,7 @@ def path_audit(packed,source):
             "wall_columns":meta["counts"]["wall_columns"],"roof_cells":meta["counts"]["roof_cells"],"forest_generation":meta.get("forest_generation"),
             "material_accuracy_verified":False,"geometry_accuracy_verified":False}
 
-def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_report=None,prior_world=None,prior_report=None,progress=None,public_elevation_cache=None,lidar_materials=False,public_lidar_cache=None,reviewed_materials=None,registered_rgb=None,registered_rgb_receipt=None,material_completion=False):
+def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_report=None,prior_world=None,prior_report=None,progress=None,public_elevation_cache=None,lidar_materials=False,public_lidar_cache=None,reviewed_materials=None,registered_rgb=None,registered_rgb_receipt=None,material_completion=False,extra_material_sources=False):
     from concurrent.futures import ThreadPoolExecutor
     started=time.perf_counter();timings={};public_cache_results={}
     emit=progress or (lambda stage:None)
@@ -167,6 +167,7 @@ def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_rep
     if output.exists():raise ValueError("Fresh output required")
     config={**PARKS[park],"geometry_source":"OS","building_material_styles":False,"building_mode":"markings_2d","transport_detail":"advanced","forest_generation":{"enabled":False,"seed":7310,"renderer":"hybrid"}}
     config['material_completion']=bool(material_completion)
+    config['extra_material_sources']=bool(extra_material_sources)
     bounds=config["bounds_bng"];source.mkdir(parents=True,exist_ok=True)
     if fetch_os and reuse_sources:raise ValueError('Cannot fetch and reuse sources together')
     def timed_task(name, fn, *args, **kwargs):
@@ -238,6 +239,10 @@ def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_rep
             if lidar_materials:
                 from voxel_mapper.lidar_material import acquire as acquire_intensity
                 jobs.append(pool.submit(timed_task,'lidar_intensity',acquire_intensity,source,bounds,public_lidar_cache))
+            if extra_material_sources:
+                from voxel_mapper.extra_material_sources import acquire_overture,acquire_geograph
+                jobs.append(pool.submit(timed_task,'overture_surfaces',acquire_overture,source,bounds))
+                jobs.append(pool.submit(timed_task,'geograph_metadata',acquire_geograph,source,bounds))
             for f in jobs:f.result()
     timings["supplement_acquisition_s"]=time.perf_counter()-stage
     emit("supplement_acquisition_complete")
