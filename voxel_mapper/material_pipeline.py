@@ -156,6 +156,9 @@ def resolve(source,areas,ngd,cells,paths,*,layers=None):
         report['intensity'].update(status='calibrated_inference' if inferred.any() else 'aligned_uncalibrated',assigned_cells=int(np.count_nonzero(inferred)),calibration=calibration)
     config_path=source/'config.json'
     settings=json.loads(config_path.read_text()) if config_path.exists() else {}
+    if (root/'published-intensity-catalogue.json').exists():
+        from voxel_mapper.lidar_survey_expansion import resolve_context
+        report['expanded_lidar']=resolve_context(root,settings['bounds_bng'],paths)
     distance=np.full(paths.shape,255,np.uint8);distance[labels!=0]=0
     report['completion']={'status':'disabled','filled_cells':0}
     if settings.get('material_completion',False):

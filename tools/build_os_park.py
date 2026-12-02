@@ -158,7 +158,7 @@ def path_audit(packed,source):
             "wall_columns":meta["counts"]["wall_columns"],"roof_cells":meta["counts"]["roof_cells"],"forest_generation":meta.get("forest_generation"),
             "material_accuracy_verified":False,"geometry_accuracy_verified":False}
 
-def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_report=None,prior_world=None,prior_report=None,progress=None,public_elevation_cache=None,lidar_materials=False,public_lidar_cache=None,reviewed_materials=None,registered_rgb=None,registered_rgb_receipt=None,material_completion=False,extra_material_sources=False):
+def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_report=None,prior_world=None,prior_report=None,progress=None,public_elevation_cache=None,lidar_materials=False,public_lidar_cache=None,reviewed_materials=None,registered_rgb=None,registered_rgb_receipt=None,material_completion=False,extra_material_sources=False,expanded_lidar=False):
     from concurrent.futures import ThreadPoolExecutor
     started=time.perf_counter();timings={};public_cache_results={}
     emit=progress or (lambda stage:None)
@@ -243,6 +243,9 @@ def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_rep
                 from voxel_mapper.extra_material_sources import acquire_overture,acquire_geograph
                 jobs.append(pool.submit(timed_task,'overture_surfaces',acquire_overture,source,bounds))
                 jobs.append(pool.submit(timed_task,'geograph_metadata',acquire_geograph,source,bounds))
+            if expanded_lidar:
+                from voxel_mapper.lidar_survey_expansion import acquire as acquire_expanded_lidar
+                jobs.append(pool.submit(timed_task,'expanded_lidar',acquire_expanded_lidar,source,bounds))
             for f in jobs:f.result()
     timings["supplement_acquisition_s"]=time.perf_counter()-stage
     emit("supplement_acquisition_complete")
