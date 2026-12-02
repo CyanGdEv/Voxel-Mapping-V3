@@ -17,6 +17,7 @@ import zipfile
 import zlib
 from pathlib import Path, PurePosixPath
 import nbtlib as nbt
+from .nbt_io import StrictNBTReader
 from .block_store import BlockStore, fingerprint
 from .exporters import Validation
 from .palette import verify_java_state
@@ -245,7 +246,7 @@ def read_region(stream,rx,rz,checkpoint=lambda:None):
         decoder=zlib.decompressobj()
         raw=decoder.decompress(compressed,16*1024*1024)
         if not decoder.eof or decoder.unused_data or decoder.unconsumed_tail:raise ValueError('Invalid or oversized compressed chunk')
-        data=io.BytesIO(raw);tag=nbt.File.parse(data)
+        data=io.BytesIO(raw);tag=nbt.File.parse(StrictNBTReader(data))
         if data.tell()!=len(raw):raise ValueError('Trailing chunk NBT bytes')
         cx,cz=int(tag['xPos']),int(tag['zPos'])
         if (cx,cz)!=(rx*32+slot%32,rz*32+slot//32):raise ValueError('Chunk coordinates disagree with region slot')
@@ -300,7 +301,7 @@ def validate_java(destination,checkpoint=lambda:None):
             level_bytes=compressed_level.read(1024*1024+1)
         if len(level_bytes)>1024*1024:raise ValueError('Oversized level metadata')
         metadata=io.BytesIO(level_bytes)
-        level=nbt.File.parse(metadata)['Data']
+        level=nbt.File.parse(StrictNBTReader(metadata))['Data']
         if metadata.tell()!=len(level_bytes):raise ValueError('Trailing level metadata bytes')
         if int(level['DataVersion'])!=VERSION or int(level['Version']['Id'])!=VERSION or int(level['version'])!=19133:
             raise ValueError('Invalid level metadata version')

@@ -1,0 +1,13 @@
+{
+  "name": "voxel-mapper-bedrock-interoperability",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Optional independent Bedrock reader; no application runtime dependency",
+  "dependencies": {
+    "leveldb-zlib": "1.2.1",
+    "prismarine-chunk": "1.41.0",
+    "minecraft-data": "3.119.0",
+    "prismarine-block": "1.23.0",
+    "prismarine-nbt": "2.8.0"
+  }
+}

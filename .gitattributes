@@ -1,0 +1,2 @@
+# Preserve upstream formatting of vendored C/C++ sources and their licence text.
+native/bedrock_storage/vendor/** whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab

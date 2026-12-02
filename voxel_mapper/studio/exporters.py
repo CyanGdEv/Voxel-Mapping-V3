@@ -23,6 +23,7 @@ class Validation:
     block_states_ok: bool
     errors: tuple[str, ...] = ()
     blocks_read_back: int = 0
+    secondary_blocks_read_back: int = 0
 
     @property
     def valid(self):
@@ -32,19 +33,14 @@ class Exporter(Protocol):
     def write(self, blocks, destination: Path) -> Path: ...
     def validate(self, destination: Path) -> Validation: ...
 
-# Only explicitly known translations may pass this boundary. No silent fallback.
-REGISTRY = {
-    "stone": {"java": ("minecraft:stone", {}), "bedrock": ("minecraft:stone", {"stone_type": "stone"})},
-    "grass_block": {"java": ("minecraft:grass_block", {"snowy": "false"}), "bedrock": ("minecraft:grass_block", {})},
-}
-
 def translate(block, edition):
     if edition == "java":
         from .palette import java_state
         return java_state(block.name, block.states)
-    if block.states or block.name not in REGISTRY or edition not in REGISTRY[block.name]:
-        raise ValueError(f"Unverified block translation: {block.name} ({edition})")
-    return REGISTRY[block.name][edition]
+    if edition == "bedrock":
+        from .bedrock_palette import translate_state
+        return translate_state(block.name, block.states)
+    raise ValueError("Unsupported Minecraft edition")
 
 class PendingNativeExporter:
     def __init__(self, edition):

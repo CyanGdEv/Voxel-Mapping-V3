@@ -8,3 +8,4 @@ output/
 voxel_mapper/studio/web/
 build/
 dist/
+native/**/_skbuild/
