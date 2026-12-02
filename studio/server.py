@@ -1,0 +1,163 @@
+"""Local Studio prototype. Run from the repository root: python -m studio.server."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import threading
+import time
+import uuid
+import zipfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlsplit
+
+ROOT = Path(__file__).resolve().parents[1]
+STATIC = Path(__file__).resolve().parent
+PARKS = {"alton-towers": "Alton Towers", "chessington": "Chessington World of Adventures"}
+# The public inspection pipeline currently accepts only its exact named park grids.
+# These approximate WGS84 rectangles are for the map UI only, never acquisition.
+DISPLAY_BOUNDS = {"alton-towers": [-1.902, 52.983, -1.869, 52.994],
+                  "chessington": [-0.329, 51.341, -0.304, 51.355]}
+JOBS = {}
+LOCK = threading.Lock()
+OUTPUT = Path.home() / ".voxel-mapper-studio" / "worlds"
+PORT = 8765
+
+def validate_request(body):
+    if not isinstance(body, dict):
+        raise ValueError("Expected an object")
+    if body.get("park") not in PARKS:
+        raise ValueError("Choose a supported park preset.")
+    if body.get("edition") != "bedrock":
+        raise ValueError("Java exporter is not connected yet.")
+    if body.get("custom_bounds") is not False or body.get("default_layers") is not True:
+        raise ValueError("Custom bounds and custom layers are preview-only in this build.")
+    if body.get("public_only") is not True:
+        raise ValueError("Only the public inspection pipeline is connected.")
+    return body["park"]
+
+def verify_export(path, summary):
+    if not path.is_file() or summary.get("archive_roundtrip_passed") is not True:
+        raise ValueError("Missing validated export")
+    digest = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            digest.update(chunk)
+    if digest.hexdigest() != summary.get("output_sha256"):
+        raise ValueError("Export checksum differs")
+    with zipfile.ZipFile(path) as z:
+        names = z.namelist()
+        if "level.dat" not in names or not any(n.startswith("db/") for n in names):
+            raise ValueError("Missing Bedrock world files")
+        if z.testzip() is not None:
+            raise ValueError("Corrupt export")
+
+def worker(job_id, park):
+    root = OUTPUT / job_id
+    try:
+        OUTPUT.mkdir(parents=True, exist_ok=True)
+        env = dict(os.environ)
+        # The public build must not inherit premium credentials.
+        for k in ("OS_DATA_HUB_API_KEY", "OS_WORLD_EXPORT_PASSPHRASE"):
+            env.pop(k, None)
+        with LOCK:
+            JOBS[job_id]["status"] = "running"
+        result = subprocess.run([sys.executable, "-m", "tools.build_public_park",
+                                 "--park", park, "--output", str(root)],
+                                cwd=ROOT, env=env, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, timeout=3600)
+        if result.returncode != 0:
+            raise ValueError("Public builder failed. Check dependencies and data availability.")
+        summary = json.loads((root / "summary.json").read_text())
+        verify_export(root / (park + ".mcworld"), summary)
+        with LOCK:
+            JOBS[job_id].update(status="complete", chunks=summary.get("chunks"),
+                                checked_voxels=summary.get("full_volume_voxels_checked"))
+    except Exception:
+        with LOCK:
+            JOBS[job_id].update(status="failed", message="Build or verification failed. Check the GIS/Bedrock dependencies and public data availability.")
+    finally:
+        with LOCK:
+            JOBS[job_id]["finished"] = time.time()
+
+def start_job(body):
+    park = validate_request(body)
+    with LOCK:
+        if any(j["status"] in ("queued", "running") for j in JOBS.values()):
+            raise ValueError("A local generation is already running.")
+        job_id = uuid.uuid4().hex
+        JOBS[job_id] = {"id": job_id, "park": park, "status": "queued", "started": time.time()}
+    threading.Thread(target=worker, args=(job_id, park), daemon=True).start()
+    return job_id
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+    def valid_host(self):
+        return self.headers.get("Host") in (f"127.0.0.1:{PORT}", f"localhost:{PORT}")
+    def reply(self, data, code=200, mime="application/json"):
+        if not isinstance(data, bytes):
+            data = json.dumps(data).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(data)
+    def do_GET(self):
+        if not self.valid_host():
+            return self.reply({"error": "Local host only"}, 403)
+        path = urlsplit(self.path).path
+        assets = {"/": ("index.html", "text/html; charset=utf-8"),
+                  "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+                  "/style.css": ("style.css", "text/css; charset=utf-8")}
+        if path in assets:
+            name, mime = assets[path]
+            return self.reply((STATIC / name).read_bytes(), mime=mime)
+        if path == "/api/config":
+            return self.reply({"parks": [{"id": k, "name": v, "bounds": DISPLAY_BOUNDS[k]} for k,v in PARKS.items()],
+                               "premium_env_present": bool(os.environ.get("OS_DATA_HUB_API_KEY")),
+                               "editions": ["bedrock"], "custom_bounds": False})
+        if path == "/api/jobs":
+            with LOCK:
+                data = [dict(j) for j in JOBS.values()]
+            return self.reply(data)
+        parts = path.split("/")
+        if len(parts) == 5 and parts[1:3] == ["api", "jobs"] and parts[4] == "download":
+            with LOCK:
+                job = dict(JOBS.get(parts[3], {}))
+            if job.get("status") != "complete":
+                return self.reply({"error": "No verified export"}, 404)
+            file = OUTPUT / job["id"] / (job["park"] + ".mcworld")
+            if not file.is_file():
+                return self.reply({"error": "Export missing"}, 404)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Disposition", 'attachment; filename="' + file.name + '"')
+            self.send_header("Content-Length", str(file.stat().st_size))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            with file.open("rb") as f:
+                import shutil
+                shutil.copyfileobj(f, self.wfile)
+            return
+        return self.reply({"error": "Not found"}, 404)
+    def do_POST(self):
+        if not self.valid_host() or self.headers.get("Origin") not in (f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}"):
+            return self.reply({"error": "Local same-origin request required"}, 403)
+        if self.path != "/api/jobs":
+            return self.reply({"error": "Not found"}, 404)
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 8192 or self.headers.get_content_type() != "application/json":
+                raise ValueError("Invalid request")
+            body = json.loads(self.rfile.read(length))
+            return self.reply({"id": start_job(body)}, 202)
+        except (ValueError, TypeError):
+            return self.reply({"error": "Unsupported options or another job is running. Use a named park, Bedrock, default layers and public sources."}, 400)
+
+if __name__ == "__main__":
+    print(f"Voxel Mapper Studio: http://127.0.0.1:{PORT}", flush=True)
+    ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
