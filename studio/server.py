@@ -76,6 +76,9 @@ def worker(job_id, park, selection=None):
         command=[sys.executable,'-m','studio.metered_worker',job_id,command[2],*command[3:]]
         result = subprocess.run(command,cwd=ROOT,env=env,stdout=subprocess.DEVNULL,
                                 stderr=subprocess.DEVNULL,timeout=3600)
+        usage=budget.job_usage(job_id)
+        if not usage or usage["blocked"]:
+            raise ValueError("Generation budget blocked or usage unavailable.")
         if result.returncode != 0:
             raise ValueError("Public builder failed. Check dependencies and data availability.")
         summary = json.loads((root / "summary.json").read_text())

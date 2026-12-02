@@ -41,3 +41,35 @@ class TestBudget(unittest.TestCase):
             with self.assertRaises(ValueError):credentials.store("bad key")
     def test_provider_no_secret(self):
         self.assertEqual(budget.provider_for("https://api.os.uk/features/v1/wfs?key=secret"),"OS Data Hub")
+
+    def test_transport_guard_blocks_before_send(self):
+        import requests
+        from unittest.mock import Mock
+        budget.save_limits(dict(generation=1,daily=2,monthly=3))
+        budget.begin_generation("worker")
+        original=Mock(return_value="sent")
+        with patch.object(requests.adapters.HTTPAdapter,"send",original):
+            budget.install_worker_guard("worker")
+            adapter=requests.adapters.HTTPAdapter()
+            req=requests.Request("GET","https://api.openstreetmap.org/api/0.6/map").prepare()
+            self.assertEqual(adapter.send(req),"sent")
+            with self.assertRaises(budget.BudgetExceeded):adapter.send(req)
+            self.assertEqual(original.call_count,1)
+        self.assertEqual(budget.job_usage("worker")["used"],1)
+    def test_active_cap_cannot_be_raised(self):
+        budget.save_limits(dict(generation=1,daily=5,monthly=5))
+        budget.begin_generation("worker")
+        budget.save_limits(dict(generation=5,daily=5,monthly=5))
+        budget.reserve("Other HTTP","worker")
+        with self.assertRaises(budget.BudgetExceeded):budget.reserve("Other HTTP","worker")
+    def test_credential_test_denial_is_metered(self):
+        from unittest.mock import MagicMock
+        response=MagicMock()
+        response.__enter__.return_value.status_code=403
+        session=MagicMock()
+        session.__enter__.return_value.get.return_value=response
+        with patch.object(credentials,"get_key",return_value="mock-secret"),patch("requests.Session",return_value=session):
+            result=credentials.test_connection()
+        self.assertEqual(result["status"],"denied")
+        self.assertNotIn("mock-secret",str(result))
+        self.assertEqual(budget.snapshot()["today"],1)
