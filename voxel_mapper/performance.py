@@ -1,6 +1,7 @@
 """Lossless bounded pipeline scheduling and integer palette indexing."""
 from concurrent.futures import ThreadPoolExecutor
 from itertools import islice
+from functools import lru_cache
 import os,struct,tempfile,time
 import numpy as np
 from voxel_mapper.incremental_chunks import digest
@@ -57,3 +58,23 @@ class ExpectedVolumes:
         a=np.frombuffer(raw,dtype="<u2").reshape(x,y,z)
         if digest(a,start)!=expected_hash:raise ValueError("Expected volume spool hash mismatch")
         return a,start
+
+
+def native_readback_decoder(codec,palette,*,max_entries=128):
+    """Reuse only byte-identical encoded sections; compare each expected volume separately.
+
+    The bounded, invocation-local cache contains no persistent source data.
+    """
+    if not 0<=max_entries<=256:raise ValueError('Invalid readback cache size')
+    @lru_cache(maxsize=max_entries)
+    def decode(raw):
+        values,pal,tail=codec._load_palette_blocks(raw)
+        mapping_ids=[]
+        for entry in pal:
+            matches=[i for i,p in enumerate(palette) if entry.compound==p.compound]
+            if len(matches)!=1:raise ValueError('Native block name/states differ or ambiguous alias')
+            mapping_ids.append(matches[0])
+        actual=np.asarray(mapping_ids)[values]
+        actual.setflags(write=False)
+        return actual
+    return decode

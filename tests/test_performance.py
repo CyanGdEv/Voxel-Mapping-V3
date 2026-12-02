@@ -1,7 +1,7 @@
 import tempfile,unittest
 from pathlib import Path
 import numpy as np
-from voxel_mapper.performance import ordered_bounded,index_palette,ExpectedVolumes
+from voxel_mapper.performance import ordered_bounded,index_palette,ExpectedVolumes,native_readback_decoder
 from voxel_mapper.incremental_chunks import digest
 class PerformanceTests(unittest.TestCase):
     def test_index_palette_exact_legacy(self):
@@ -22,3 +22,20 @@ class PerformanceTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,"hash mismatch"):spool.read(digest(v,16))
             with ExpectedVolumes(Path(d),max_bytes=8) as spool:
                 with self.assertRaises(ValueError):spool.put(v,0)
+
+    def test_readback_cache_exact_bytes_and_bounded(self):
+        from types import SimpleNamespace
+        class Codec:
+            calls=0
+            def _load_palette_blocks(self,raw):
+                self.calls+=1
+                return np.array([0,1]),[SimpleNamespace(compound='air'),SimpleNamespace(compound=raw.decode())],b''
+        codec=Codec();palette=[SimpleNamespace(compound=x) for x in ('air','stone','slab')]
+        decode=native_readback_decoder(codec,palette,max_entries=1)
+        a=decode(b'stone');np.testing.assert_array_equal(a,[0,1]);self.assertFalse(a.flags.writeable)
+        self.assertIs(a,decode(b'stone'));self.assertEqual(codec.calls,1)
+        np.testing.assert_array_equal(decode(b'slab'),[0,2]);self.assertEqual(decode.cache_info().currsize,1)
+        np.testing.assert_array_equal(decode(b'stone'),[0,1]);self.assertEqual(codec.calls,3)
+        with self.assertRaisesRegex(ValueError,'ambiguous alias'):decode(b'unknown')
+        with self.assertRaisesRegex(ValueError,'ambiguous alias'):
+            native_readback_decoder(codec,palette+[palette[1]])(b'stone')

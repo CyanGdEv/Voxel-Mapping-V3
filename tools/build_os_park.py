@@ -163,6 +163,13 @@ def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_rep
     config={**PARKS[park],"geometry_source":"OS","building_material_styles":False,"building_mode":"markings_2d","transport_detail":"advanced","forest_generation":{"enabled":False,"seed":7310,"renderer":"hybrid"}}
     bounds=config["bounds_bng"];source.mkdir(parents=True,exist_ok=True)
     if fetch_os and reuse_sources:raise ValueError('Cannot fetch and reuse sources together')
+    def timed_task(name, fn, *args, **kwargs):
+        t=time.perf_counter();emit(name+'_start')
+        try:
+            return fn(*args,**kwargs)
+        finally:
+            timings[name+'_s']=time.perf_counter()-t
+            emit(name+'_end')
     def base_os():
         if fetch_os:acquire_os(source/"os",bounds,workers=acquisition_workers)
         return verify_os(source/"os",bounds)
@@ -174,8 +181,8 @@ def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_rep
     emit('base_acquisition')
     # One OS task (bounded internal tile workers) and two independent EA tasks.
     with ThreadPoolExecutor(max_workers=3) as pool:
-        main=pool.submit(base_os)
-        elev=[pool.submit(base_elevation,surface) for surface in (False,True)]
+        main=pool.submit(timed_task,'os_mastermap',base_os)
+        elev=[pool.submit(timed_task,'ea_dsm' if surface else 'ea_dtm',base_elevation,surface) for surface in (False,True)]
         inventory=main.result()
         for f in elev:f.result()
     timings["base_acquisition_s"]=time.perf_counter()-started
@@ -206,8 +213,9 @@ def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_rep
                 acquire(source)
             acquire_ride_guides(source,bounds)
         with ThreadPoolExecutor(max_workers=4) as pool:
-            jobs=[pool.submit(acquire_ngd,source,bounds,workers=acquisition_workers),
-                  pool.submit(collect_materials,source,park),pool.submit(wet_catalogue),pool.submit(osm_sources)]
+            jobs=[pool.submit(timed_task,'os_ngd',acquire_ngd,source,bounds,workers=acquisition_workers),
+                  pool.submit(timed_task,'material_evidence',collect_materials,source,park),
+                  pool.submit(timed_task,'bathymetry',wet_catalogue),pool.submit(timed_task,'osm_guides',osm_sources)]
             for f in jobs:f.result()
     timings["supplement_acquisition_s"]=time.perf_counter()-stage
     emit("supplement_acquisition_complete")

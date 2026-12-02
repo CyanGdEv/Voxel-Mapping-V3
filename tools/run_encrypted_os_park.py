@@ -1,5 +1,5 @@
 """Run an authorised OS test without exposing premium data on public CI."""
-import argparse,os,sys,tempfile,zipfile,io,shutil,time
+import argparse,os,sys,tempfile,zipfile,io,shutil,time,threading
 from pathlib import Path
 from tools.build_os_park import PARKS,run
 from tools.os_export_crypto import encrypt,MAX_BYTES
@@ -11,15 +11,32 @@ def quiet_build(park,source,output,**kwargs):
     stdout=os.dup(1);stderr=os.dup(2)
     started=time.monotonic()
     allowed={'base_acquisition','base_acquisition_complete','supplement_acquisition','supplement_acquisition_complete','reconstruction','source_audit','native_reference','native_compose_encode','archive_roundtrip','full_voxel_readback','verified'}
+    sources={'os_mastermap','ea_dtm','ea_dsm','os_ngd','material_evidence','bathymetry','osm_guides'}
+    allowed.update(name+suffix for name in sources for suffix in ('_start','_end'))
+    allowed.update({'native_chunks_checkpoint','readback_chunks_checkpoint'})
+    stop=threading.Event();lock=threading.Lock();active=set();last=['starting']
+    def log(message):
+        os.write(stdout,(message+' | elapsed '+str(int(time.monotonic()-started))+'s\n').encode('ascii'))
     def progress(stage):
         if stage not in allowed:raise ValueError('Unknown progress stage')
-        os.write(stdout,('Stage: '+stage+' | elapsed '+str(int(time.monotonic()-started))+'s\n').encode('ascii'))
+        with lock:
+            if stage.endswith('_start'):active.add(stage[:-6])
+            elif stage.endswith('_end'):active.discard(stage[:-4])
+            last[0]=stage
+            log('Stage: '+stage)
+    def heartbeat():
+        while not stop.wait(60):
+            with lock:
+                log('Heartbeat: last='+last[0]+' | active_sources='+(','.join(sorted(active)) or 'none'))
+    thread=threading.Thread(target=heartbeat,daemon=True)
     try:
         with open(os.devnull,"wb") as null:
             os.dup2(null.fileno(),1);os.dup2(null.fileno(),2)
+            thread.start()
             try:
                 return run(park,source,output,progress=progress,**kwargs)
             finally:
+                stop.set();thread.join()
                 sys.stdout.flush();sys.stderr.flush()
     finally:
         os.dup2(stdout,1);os.dup2(stderr,2);os.close(stdout);os.close(stderr)

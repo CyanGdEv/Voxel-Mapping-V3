@@ -406,7 +406,7 @@ def chunk_volume(a,cx,cz,base):
 
 def export(packed,output,work,template_native,*,prior_world=None,prior_report=None,chunk_workers=None,progress=None):
     import time
-    from voxel_mapper.performance import ordered_bounded,worker_count,index_palette,ExpectedVolumes
+    from voxel_mapper.performance import ordered_bounded,worker_count,index_palette,ExpectedVolumes,native_readback_decoder
     started=time.perf_counter();timings={};workers=worker_count(chunk_workers)
     emit=progress or (lambda stage:None)
     import amulet,leveldb
@@ -447,13 +447,16 @@ def export(packed,output,work,template_native,*,prior_world=None,prior_report=No
                     cached=reusable(prior,prefix,v,start,previous_hashes.get(key_id),current)
                     if cached is not None:
                         for key,raw in cached.items():db.put(key,raw)
-                        written+=1;reused+=1;continue
+                        written+=1;reused+=1
+                        if written%1024==0:emit('native_chunks_checkpoint')
+                        continue
                     for i in range(0,v.shape[1],16):
                         section=v[:,i:i+16,:]
                         if not section.any():continue
                         unique,inverse=index_palette(section,len(palette));cy=(start+i)//16;raw=b'\x09\x01'+struct.pack('b',cy)+codec._save_palette_subchunk(inverse,[palette[int(n)] for n in unique]);db.put(prefix+b'\x2f'+struct.pack('b',cy),raw)
                     top=np.max(np.where(v!=0,np.arange(v.shape[1])[None,:,None]+start,-65),axis=1);db.put(prefix+b'\x2b',(top.T+65).astype('<i2').tobytes()+biomes);db.put(prefix+b'\x2c',b'\x2a');db.put(prefix+b'\x36',struct.pack('<i',2));written+=1
-                    if written%1024==0:print('Native chunks',written,flush=True)
+                    if written%1024==0:
+                        print('Native chunks',written,flush=True);emit('native_chunks_checkpoint')
             db.compact()
         finally:db.close()
         timings['compose_encode_write_s']=time.perf_counter()-phase_start;phase_start=time.perf_counter()
@@ -467,7 +470,7 @@ def export(packed,output,work,template_native,*,prior_world=None,prior_report=No
         timings['archive_roundtrip_s']=time.perf_counter()-phase_start;phase_start=time.perf_counter()
         checked=0;roof_count=0;wall_count=0
         emit('full_voxel_readback')
-        expected_volumes.rewind()
+        expected_volumes.rewind();decode_section=native_readback_decoder(codec,palette)
         # Full-volume comparison catches missing walls, wrong slabs and palette/state
         # corruption, including cells unchanged by any incremental repair recipe.
         for cz in range(h//16):
@@ -478,19 +481,16 @@ def export(packed,output,work,template_native,*,prior_world=None,prior_report=No
                     if key not in records:
                         if expected.any():raise ValueError('Missing subchunk')
                         continue
-                    values,pal,tail=codec._load_palette_blocks(records[key][3:]);mapping_ids=[]
-                    for entry in pal:
-                        matches=[i for i,p in enumerate(palette)if entry.compound==p.compound]
-                        if len(matches)!=1:raise ValueError('Native block name/states differ or ambiguous alias')
-                        mapping_ids.append(matches[0])
-                    actual=np.asarray(mapping_ids)[values]
+                    actual=decode_section(records[key][3:])
                     if not np.array_equal(actual,expected):raise ValueError('Full native voxel readback differs')
                     checked+=expected.size;roof_count+=int(np.count_nonzero((expected==ID['white_wool'])|(expected==ID['white_wool_slab'])));wall_count+=int(np.count_nonzero(expected==ID['gray_wool']))
                 top=np.max(np.where(v!=0,np.arange(v.shape[1])[None,:,None]+start,-65),axis=1)
                 if not np.array_equal(np.frombuffer(records[prefix+b'\x2b'][:512],'<i2').reshape(16,16),top.T+65):raise ValueError('Native heightmap differs')
+                if (cz*(w//16)+cx+1)%1024==0:emit('readback_chunks_checkpoint')
+        cache_info=decode_section.cache_info();decode_section.cache_clear()
         timings['full_voxel_readback_s']=time.perf_counter()-phase_start
         timings['native_export_total_s']=time.perf_counter()-started
-        perf={'workers':workers,'composed_chunks':expected_volumes.count,'expected_spool_bytes':expected_volumes.bytes,'timings_s':{k:round(v,3) for k,v in timings.items()},'full_readback_retained':True}
+        perf={'workers':workers,'composed_chunks':expected_volumes.count,'expected_spool_bytes':expected_volumes.bytes,'timings_s':{k:round(v,3) for k,v in timings.items()},'full_readback_retained':True,'readback_cache_hits':cache_info.hits,'readback_cache_misses':cache_info.misses}
         result={**meta,'performance':perf,'output_sha256':sha(output),'output_bytes':output.stat().st_size,'chunks':written,'full_volume_voxels_checked':checked,'roof_blocks_checked':roof_count,'gray_wall_blocks_checked':wall_count,'native_heightmap_columns_checked':h*w,'archive_roundtrip_passed':True,'source_park_chunks_copied':reused,'incremental_chunks':{'schema':SCHEMA,'codec_identity':identity,'reuse_status':reuse_status,'content_hashes':hashes,'reused_chunks':reused,'encoded_chunks':written-reused,'full_readback_retained':True}}
     output.with_suffix('.json').write_text(json.dumps(result,indent=2));print({k:result[k] for k in ['output_bytes','chunks','full_volume_voxels_checked','roof_blocks_checked','gray_wall_blocks_checked']},flush=True)
     return result
