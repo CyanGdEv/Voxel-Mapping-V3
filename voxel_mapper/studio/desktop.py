@@ -2,6 +2,7 @@
 import json
 import multiprocessing as mp
 import queue
+import re
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -62,6 +63,15 @@ class Bridge(QObject):
                     self.output = Path(directory)
                     atomic_json(self.root / "preferences.json", {"output": directory})
                 self.respond(ident, str(self.output))
+            elif action == "reveal_job":
+                job_id = data.get("id", "")
+                if not isinstance(job_id, str) or not re.fullmatch(r"[0-9a-f]{12}", job_id):
+                    raise ValueError("Invalid reconstruction ID")
+                folder = (self.output / job_id).resolve()
+                if folder.parent != self.output.resolve() or not folder.is_dir():
+                    raise ValueError("Reconstruction folder is unavailable")
+                QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
+                self.respond(ident, True)
             elif action == "start":
                 if self.process and self.process.is_alive():
                     raise ValueError("A generation is already running")

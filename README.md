@@ -7,7 +7,8 @@ Evidence-backed real-world voxel mapping, runnable in GitHub Actions. This initi
 A local Qt desktop shell now wraps the existing engine with map selection, search,
 layer controls, budgeted acquisition, background jobs and real GPU voxel previews.
 See [setup and validation](docs/STUDIO.md) and [repository audit / architecture](docs/STUDIO-ARCHITECTURE.md).
-This first slice produces voxel evidence artifacts; native Minecraft export is not yet implemented.
+Native Java 1.20.4 world folders and ZIP exports now pass chunk/block readback validation.
+See [Java export and import instructions](docs/JAVA-EXPORT.md). Bedrock export is still under development.
 
 ## Run in Actions
 
@@ -44,7 +45,7 @@ Missing height, elevation, and line width produce warnings. OSM height tags are 
 - `quality-report.json`: assumptions, invalid features, skipped OSM relations, source records, CRS, counts, and voxel file checksum.
 - `input.geojson` and `osm-raw.json` when applicable: retained input evidence.
 
-The implementation extrudes footprints and buffered lines. It does not yet create a Minecraft world, reconstruct meshes or coaster track, ingest raster terrain/LiDAR, discover planning applications, or independently compare multiple datasets. It does not guarantee all real-world features are present. Strict success establishes the implemented checks passed; it does not certify survey accuracy or completeness. Projection distortion and voxel quantisation limit accuracy, and feature edges are sampled at voxel centres.
+The reconstruction engine extrudes footprints and buffered lines. Java worlds can be created through Studio or `voxel-mapper-export`; Bedrock native export remains unavailable. The engine does not reconstruct meshes or coaster track, ingest raster terrain/LiDAR, discover planning applications, or independently compare multiple datasets. It does not guarantee all real-world features are present. Strict success establishes the implemented checks passed; it does not certify survey accuracy or completeness. Projection distortion and voxel quantisation limit accuracy, and feature edges are sampled at voxel centres.
 
 Area and voxel budgets limit Actions resource consumption. Large locations should be divided into smaller areas. Input antimeridian areas must be split. Network outages fail the run rather than silently substituting fabricated geometry.
 

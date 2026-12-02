@@ -119,8 +119,8 @@ def worker(root, job_dir, request, events, cancel, pause, settings, fixture=None
                 emit("export", **counts)
             def validated(validation):
                 nonlocal export_info
-                export_info = asdict(validation)
-            exporter = JavaExporter(manifest["name"], metadata, checkpoint, progress)
+                export_info = {**asdict(validation), "errors": list(validation.errors)}
+            exporter = JavaExporter(manifest["name"], metadata, checkpoint, progress, lambda stage: emit("stage",stage=stage))
             destination = job_dir / ("java-world.zip" if export_format == "java-zip" else "java-world")
             artifact = export_validated(exporter, voxel_blocks(job_dir/"voxels.jsonl",metadata,checkpoint), destination, validated)
             export_info.update(path=str(artifact), edition="java", target_version="1.20.4", format=export_format)
@@ -128,16 +128,19 @@ def worker(root, job_dir, request, events, cancel, pause, settings, fixture=None
             native_export = True
         manifest.update(status="completed", report=report, blocks=report["voxel_records"], export=export_info,
                         elapsed=round(time.monotonic()-started,2))
+        atomic_json(job_dir / "job.json", manifest)
         emit("complete", stage="Java export validated" if native_export else "Voxel reconstruction complete",
              report=report, path=str(job_dir), native_export=native_export, export=export_info)
     except Cancelled:
         manifest["status"] = "cancelled"
+        atomic_json(job_dir / "job.json", manifest)
         emit("cancelled", stage="Cancelled; cached source data retained")
     except Exception as exc:
         manifest["status"] = "failed"
         # Providers have no secret keys; never propagate request URL or response text.
         message = str(exc) if isinstance(exc, ValueError) else "Acquisition or generation failed. Check connectivity and retry using the cached data."
         manifest["error"] = message
+        atomic_json(job_dir / "job.json", manifest)
         emit("error", message=message)
     finally:
         atomic_json(job_dir / "job.json", manifest)

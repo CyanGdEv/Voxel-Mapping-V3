@@ -130,11 +130,12 @@ def write_region_chunk(path,cx,cz,tag):
 
 
 class JavaExporter:
-    def __init__(self,name='Voxel Mapper World',metadata=None,checkpoint=lambda:None,on_progress=lambda **kwargs:None):
+    def __init__(self,name='Voxel Mapper World',metadata=None,checkpoint=lambda:None,on_progress=lambda **kwargs:None,on_stage=lambda stage:None):
         self.name=name
         self.metadata=metadata if metadata is not None else {}
         self.checkpoint=checkpoint
         self.on_progress=on_progress
+        self.on_stage=on_stage
 
     def write(self,blocks,destination):
         destination=Path(destination)
@@ -179,6 +180,7 @@ class JavaExporter:
                 store.close()
 
     def validate(self,destination):
+        self.on_stage("Validating Java archive, chunks and block states")
         try:
             return validate_java(Path(destination),self.checkpoint)
         except (OSError,ValueError,KeyError,TypeError,IndexError,OverflowError,EOFError,struct.error,zlib.error,zipfile.BadZipFile) as exc:
@@ -289,11 +291,17 @@ def validate_java(destination,checkpoint=lambda:None):
             def read(name):return (destination/name).read_bytes()
             region_names=['region/'+p.name for p in (destination/'region').glob('*')]
             def open_region(name):return (destination/name).open('rb')
-        manifest=json.loads(read('voxel-mapper-export.json'))
+        manifest_bytes=read('voxel-mapper-export.json')
+        if len(manifest_bytes)>16*1024*1024:raise ValueError('Export manifest exceeds validation budget')
+        manifest=json.loads(manifest_bytes)
         if manifest['edition']!='java' or manifest['data_version']!=VERSION or manifest['target_version']!='1.20.4':
             raise ValueError('Unsupported export manifest')
-        metadata=io.BytesIO(gzip.decompress(read('level.dat')))
+        with gzip.GzipFile(fileobj=io.BytesIO(read('level.dat'))) as compressed_level:
+            level_bytes=compressed_level.read(1024*1024+1)
+        if len(level_bytes)>1024*1024:raise ValueError('Oversized level metadata')
+        metadata=io.BytesIO(level_bytes)
         level=nbt.File.parse(metadata)['Data']
+        if metadata.tell()!=len(level_bytes):raise ValueError('Trailing level metadata bytes')
         if int(level['DataVersion'])!=VERSION or int(level['Version']['Id'])!=VERSION or int(level['version'])!=19133:
             raise ValueError('Invalid level metadata version')
         if [int(level['Spawn'+axis]) for axis in 'XYZ']!=manifest['spawn']:raise ValueError('Spawn metadata mismatch')
@@ -320,6 +328,7 @@ def validate_java(destination,checkpoint=lambda:None):
                     seen.add((cx,cz))
                     blocks_read+=count
         if seen!=set(expected):raise ValueError('Missing expected chunks')
+        if not blocks_read:raise ValueError('No non-air blocks were read back')
         return Validation(True,len(seen),True,blocks_read_back=blocks_read)
     finally:
         if archive:archive.close()

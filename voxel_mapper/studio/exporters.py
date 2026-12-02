@@ -74,7 +74,14 @@ def export_validated(exporter, blocks, destination, on_validated=None):
         if destination.exists():
             raise FileExistsError("Export destination was created during validation")
         # Both paths are on the same filesystem. Consumers never see partial chunks.
-        os.rename(artifact, destination)
+        if artifact.is_file() and os.name != "nt":
+            # link() atomically fails if another exporter published this ZIP.
+            os.link(artifact, destination)
+            artifact.unlink()
+        else:
+            # Windows rename refuses an existing destination. Native world
+            # directories are nonempty, so POSIX also refuses to replace them.
+            os.rename(artifact, destination)
         if on_validated:
             on_validated(result)
     return destination

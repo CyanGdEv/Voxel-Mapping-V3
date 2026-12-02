@@ -19,11 +19,14 @@ and strict accuracy checks remain supported. No surveyed accuracy is claimed.
 * `studio/frontend`: bundled Leaflet/Three.js frontend. Public map imagery is
   loaded directly by the renderer; its requests are separately disclosed.
 * `voxel_mapper.studio.exporters`: canonical blocks and edition adapter contract.
-  Native export is deliberately unavailable until actual chunk serialization and
-  independent chunk readback exist. A voxel artifact is never called a Minecraft world.
+  Java 1.20.4 serialization and validated publication now live in `java_export.py`.
+  `block_store.py` composes overlaps on disk; `palette.py` validates canonical Java
+  states and records feature-kind materials as inferred. Bedrock remains disabled.
+  A voxel artifact alone is never called a Minecraft world.
 
 Qt WebEngine supplies hardware accelerated Chromium on Windows, macOS and Linux.
-Windows packaging/signing and native exporter implementations remain subsequent work.
+Windows packaging/signing and Bedrock export remain subsequent work. Java import
+and material/coordinate policies are documented in JAVA-EXPORT.md.
 Generation runs in a spawned process; the Qt event loop only drains bounded batches.
 Visualization sampling is independent of the full voxel artifact. Pause is cooperative
 at batch boundaries. Interrupted jobs retain evidence and can restart using cached

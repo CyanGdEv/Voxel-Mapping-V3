@@ -17,6 +17,7 @@ from voxel_mapper.studio.desktop import Window, LocalPage
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--live',action='store_true')
+    parser.add_argument('--export',action='store_true',help='Verify native Java ZIP export in live mode')
     parser.add_argument('--artifacts',type=Path,default=Path(tempfile.mkdtemp(prefix='voxel-desktop-')))
     args=parser.parse_args()
     args.artifacts.mkdir(parents=True,exist_ok=True)
@@ -56,6 +57,8 @@ def main():
             info=json.loads(raw)
             if state['stage']=='load' and info.get('bridge')=='Desktop engine connected':
                 window.page.runJavaScript("document.querySelector('#finish-setup').click()")
+                if not args.export:
+                    window.page.runJavaScript("document.querySelector('#export-format').value='voxels'")
                 if not args.live:
                     result.update(info);finish();return
                 state['stage']='search'
@@ -79,6 +82,14 @@ def main():
                 result['actual_voxel_records']=report.get('voxel_records',0)
                 if not report.get('voxel_records') or int(info['records'].replace(',',''))!=report['voxel_records']:
                     finish('Displayed counter differs from actual artifact');return
+                if args.export:
+                    from zipfile import ZipFile
+                    from voxel_mapper.studio.java_export import JavaExporter
+                    archive=reports[0].parent/'java-world.zip'
+                    validation=JavaExporter().validate(archive)
+                    result['native_export']={'path':str(archive),'chunks':validation.chunks_read_back,'blocks':validation.blocks_read_back}
+                    if not validation.valid:
+                        finish('Native Java export failed validation: '+str(validation.errors));return
                 if info['canvas']!=1:
                     finish('WebGL preview unavailable');return
                 state['stage']='visualize'

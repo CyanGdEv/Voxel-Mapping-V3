@@ -112,3 +112,28 @@ class JavaExportTests(unittest.TestCase):
         voxel=self.root/'voxels.jsonl'
         voxel.write_text('\n'.join(json.dumps({'x':0,'y':y,'z':0,'kind':'building'}) for y in (0,400)))
         with self.assertRaises(ValueError):list(voxel_blocks(voxel,{}))
+
+    def test_signed_long_words_preserve_high_bits(self):
+        blocks=[Block(i,64,0,'water',(('level',str(i)),)) for i in range(15)]
+        blocks.append(Block(15,64,0,'water',(('level','14'),)))
+        path=export_validated(JavaExporter(),blocks,self.root/'signed')
+        self.assertTrue(JavaExporter().validate(path).valid)
+        with (path/'region/r.0.0.mca').open('rb') as stream:
+            rows=next(read_region(stream,0,0))[2]
+        self.assertEqual([row for row in rows if row[:3]==(15,64,0)][0][4],{'level':'14'})
+
+    def test_stale_evidence_checksum_never_publishes_a_world(self):
+        path=self.root/'voxels.jsonl'
+        path.write_text(json.dumps({'x':0,'y':0,'z':0,'kind':'building','source':'osm'})+'\n')
+        metadata={'source_voxel_sha256':'0'*64}
+        with self.assertRaisesRegex(ValueError,'checksum'):
+            export_validated(JavaExporter(metadata=metadata),voxel_blocks(path,metadata),self.root/'stale.zip')
+        self.assertFalse((self.root/'stale.zip').exists())
+
+    def test_windows_line_endings_have_an_exact_evidence_digest(self):
+        import hashlib
+        path=self.root/'voxels.jsonl'
+        path.write_bytes((json.dumps({'x':0,'y':0,'z':0,'kind':'building','source':'osm'})+'\r\n').encode())
+        metadata={'source_voxel_sha256':hashlib.sha256(path.read_bytes()).hexdigest()}
+        artifact=export_validated(JavaExporter(metadata=metadata),voxel_blocks(path,metadata),self.root/'crlf')
+        self.assertTrue(JavaExporter().validate(artifact).valid)

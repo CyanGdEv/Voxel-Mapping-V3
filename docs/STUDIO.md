@@ -1,9 +1,10 @@
 # Voxel Mapper Studio · first vertical slice
 
 This is a working desktop development milestone, not a production release. It runs
-real reconstruction locally and preserves the existing CLI. Native Java and Bedrock
-world exports are not implemented. The edition selector records the future export
-intent; neither edition is described as importable in this build.
+real reconstruction locally and preserves the existing CLI. Native Java 1.20.4 folder/ZIP export is now available with readback validation.
+Bedrock native export remains unavailable. See [Java export](JAVA-EXPORT.md) for
+import steps, material assumptions and validation limits. Minecraft game-client
+testing and Windows distribution validation remain outstanding.
 
 ## Run from source (Windows first)
 
@@ -33,7 +34,7 @@ Do not disable the Chromium sandbox for normal desktop use.
 3. Click **Select area**, then drag. Drag a corner to resize; drag inside to reposition.
    This development build caps selection at 0.25 km² and generation at 2 million
    attributed voxel records. The preview retains at most 100,000 records.
-4. Choose the available layers, target edition, name and reconstruction folder.
+4. Choose the available layers, target edition, output format, name and reconstruction folder.
    OSM Map API is the default geometry endpoint; Overpass is selectable separately.
    No automatic provider fallback or unbudgeted retry occurs.
 5. Start reconstruction. Orbit, pan, zoom, change placement speed or enable cinematic
@@ -43,6 +44,8 @@ Do not disable the Chromium sandbox for normal desktop use.
    source/feature identities and potential overlapping records; it is not an exported
    Minecraft world. `quality-report.json` preserves projection, assumptions, source
    licensing and checksum. Raw geometry and input evidence are retained too.
+   Java output additionally publishes `java-world.zip` or `java-world/` after readback
+   validation, with results recorded in `export-validation.json`.
 7. World Library → Reconfigure restores an earlier selection, provider, edition and
    layer settings. Restart an interrupted/failed job using cached source data.
    There is no exact continuation from an interrupted voxel-writing position yet.
@@ -78,7 +81,7 @@ public availability is not a grant of redistribution rights.
 .\.venv\Scripts\python -m unittest discover -s tests -v
 .\.venv\Scripts\python scripts/desktop_check.py
 # Optional real network integration, downloads public OSM evidence:
-.\.venv\Scripts\python scripts/desktop_check.py --live --artifacts output/desktop-check
+.\.venv\Scripts\python scripts/desktop_check.py --live --export --artifacts output/desktop-check
 ```
 
 The desktop check opens a Qt window and exercises the actual QWebChannel bridge. Live
@@ -92,7 +95,7 @@ For a Linux CI environment without a display (test only):
 ```sh
 QT_QPA_PLATFORM=offscreen \
 QTWEBENGINE_CHROMIUM_FLAGS='--no-sandbox --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader' \
-.venv/bin/python scripts/desktop_check.py --live --artifacts output/desktop-check
+.venv/bin/python scripts/desktop_check.py --live --export --artifacts output/desktop-check
 ```
 
 ## Build an installable Python wheel

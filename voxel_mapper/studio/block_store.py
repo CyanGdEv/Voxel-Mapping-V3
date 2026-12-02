@@ -2,7 +2,6 @@
 import hashlib
 import json
 import sqlite3
-from collections import Counter
 from pathlib import Path
 from .palette import FEATURE_PALETTE, java_state
 
@@ -83,7 +82,7 @@ def voxel_blocks(path, metadata, checkpoint=lambda: None):
     """
     from .exporters import Block
     low,high=None,None
-    with Path(path).open() as stream:
+    with Path(path).open("rb") as stream:
         for index,line in enumerate(stream):
             record=json.loads(line)
             y=record["y"]
@@ -101,8 +100,10 @@ def voxel_blocks(path, metadata, checkpoint=lambda: None):
                      "axes":"Minecraft X=east, Y=up, Z=south; z_native=-z_source-1",
                      "material_policy":"Feature-kind palette v1; all assigned materials are inferred",
                      "feature_palette":{k:{"block":v[0],"priority":v[1]} for k,v in FEATURE_PALETTE.items()}})
-    with Path(path).open() as stream:
+    source_digest=hashlib.sha256()
+    with Path(path).open("rb") as stream:
         for index,line in enumerate(stream):
+            source_digest.update(line)
             record=json.loads(line)
             if record["kind"] not in FEATURE_PALETTE:
                 raise ValueError("No explicit export palette for feature kind: "+record["kind"])
@@ -110,3 +111,8 @@ def voxel_blocks(path, metadata, checkpoint=lambda: None):
             yield Block(record["x"],record["y"]+offset,-record["z"]-1,name,
                         source=record.get("source",""),confidence="inferred",priority=priority)
             if index%4096 == 0:checkpoint()
+
+    actual_digest=source_digest.hexdigest()
+    if metadata.get("source_voxel_sha256",actual_digest)!=actual_digest:
+        raise ValueError("Voxel evidence checksum changed before export completed")
+    metadata["source_voxel_sha256"]=actual_digest

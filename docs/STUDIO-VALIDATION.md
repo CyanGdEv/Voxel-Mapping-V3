@@ -1,4 +1,20 @@
-# Milestone validation · 2 December 2026
+# Validation · 2 December 2026
+
+## Current Java export milestone
+
+All 35 automated tests pass. Native Java 1.20.4 folder and ZIP export now pass
+archive integrity, chunk readback and block-state/digest checks. The real desktop
+flow produced 21,464 composed blocks across 69 chunks from 22,116 OSM voxel records.
+The separate Prismarine Anvil reader independently matched every chunk digest.
+An additional synthetic registry fixture checked all 270 supported state assignments
+(269 non-air blocks plus air) against Prismarine’s Minecraft block registry.
+The Qt map-to-export flow passed with no JavaScript errors. See
+[JAVA-EXPORT.md](JAVA-EXPORT.md) for import steps and exact validation scope.
+Minecraft game-client execution, Bedrock export and Windows distribution remain
+unvalidated or unavailable.
+
+## Historical first desktop milestone
+
 
 Environment: Linux, Python 3.12, Node 24, PySide6 6.12.1. Windows has not been
 executed here. Headless Qt used software WebGL; this is not a native GPU benchmark.
@@ -24,7 +40,9 @@ Overpass returned HTTP 406, with alternative mirrors returning 429. The separate
 selected OSM Map API succeeded. No synthetic fallback or fabricated world data was
 used in the real-data checks. Synthetic geometry is confined to labelled unit tests.
 
-No claim is made that these results are Minecraft-importable worlds. Native Anvil,
+At the initial desktop milestone, no native Minecraft world was produced. Native Anvil,
 LevelDB, edition block-state registries, independent chunk readback, OS data
 acquisition, surveyed reconstruction accuracy, Windows packaging and million-block
-UI benchmarks remain unvalidated or unimplemented. See STUDIO-ARCHITECTURE.md.
+UI benchmarks were unvalidated or unimplemented then. Java export and its state
+registry/readback are now implemented as described above; other gaps remain. See
+STUDIO-ARCHITECTURE.md.

@@ -3,7 +3,6 @@
 These are export choices, not evidence of real-world materials. The reconstruction
 adapter always marks its feature-kind choices as inferred.
 """
-from itertools import product
 
 # Defaults form the complete Java state set. The allowlists deliberately cover only
 # tested families; this is not a claim to support every Minecraft block.
