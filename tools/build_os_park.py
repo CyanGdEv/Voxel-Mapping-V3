@@ -121,7 +121,10 @@ def path_audit(packed,source):
     if "surface_material_labels" in a:
         def material_cells(g,touched=False):
             return np.where(rasterio.features.rasterize([(mapping(g),1)],out_shape=(h,w),transform=tf,dtype="uint8",all_touched=touched)>0)
-        replay,_=resolve_materials(source,rows,ngd_layers,material_cells,actual)
+        material_layers={}
+        replay,_=resolve_materials(source,rows,ngd_layers,material_cells,actual,layers=material_layers)
+        for name,value in material_layers.items():
+            if name in a and not np.array_equal(a[name],value):raise ValueError('Material provenance replay mismatch')
         if not np.array_equal(labels,replay):raise ValueError("Material evidence replay mismatch")
     if np.any((labels!=0)&~actual):raise ValueError("Material outside mapped paving")
     for code in (3,4):
@@ -155,7 +158,7 @@ def path_audit(packed,source):
             "wall_columns":meta["counts"]["wall_columns"],"roof_cells":meta["counts"]["roof_cells"],"forest_generation":meta.get("forest_generation"),
             "material_accuracy_verified":False,"geometry_accuracy_verified":False}
 
-def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_report=None,prior_world=None,prior_report=None,progress=None,public_elevation_cache=None,lidar_materials=False,public_lidar_cache=None,reviewed_materials=None,registered_rgb=None,registered_rgb_receipt=None):
+def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_report=None,prior_world=None,prior_report=None,progress=None,public_elevation_cache=None,lidar_materials=False,public_lidar_cache=None,reviewed_materials=None,registered_rgb=None,registered_rgb_receipt=None,material_completion=False):
     from concurrent.futures import ThreadPoolExecutor
     started=time.perf_counter();timings={};public_cache_results={}
     emit=progress or (lambda stage:None)
@@ -163,6 +166,7 @@ def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_rep
     if not 1<=acquisition_workers<=4:raise ValueError('OS workers must be 1..4')
     if output.exists():raise ValueError("Fresh output required")
     config={**PARKS[park],"geometry_source":"OS","building_material_styles":False,"building_mode":"markings_2d","transport_detail":"advanced","forest_generation":{"enabled":False,"seed":7310,"renderer":"hybrid"}}
+    config['material_completion']=bool(material_completion)
     bounds=config["bounds_bng"];source.mkdir(parents=True,exist_ok=True)
     if fetch_os and reuse_sources:raise ValueError('Cannot fetch and reuse sources together')
     def timed_task(name, fn, *args, **kwargs):
@@ -270,6 +274,11 @@ def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_rep
     # Independent building and ride masks retain any withheld overlaps.
     with np.load(packed/"park.npz",allow_pickle=False) as a:
         np.savez_compressed(output/"construction-guides.npz",building=a["guide_building_block"],ride=a["guide_ride_mask"],ride_y=a["guide_ride_y"],visible=a["guide_block"])
+        if material_completion:
+            from voxel_mapper.material_completion import render_preview
+            labels=a["surface_material_labels"];prov=a["material_provenance"];paths=np.isin(a["surface_classes"],[3,4])
+            np.savez_compressed(output/"material-coverage.npz",labels=labels,provenance=prov,support_distance_m=a["material_support_distance"],paving=paths)
+            render_preview(output/"material-preview.png",labels,paths,prov)
     guide_meta={"shape":metadata["shape"],"grid_transform":metadata["grid_transform"],"crs":metadata["crs"],"palette":metadata["native_palette"],"legend":metadata["construction_guides"]["legend"],"payload_sha256":sha(output/"construction-guides.npz")}
     (output/"construction-guides.json").write_text(json.dumps(guide_meta,indent=2))
     report["trees_enabled"]=metadata["trees_enabled"]
