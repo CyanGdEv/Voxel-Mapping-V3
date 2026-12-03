@@ -1,4 +1,6 @@
-# Voxel Mapper V3.1
+# Voxel Mapper Studio — backend port
+
+> **Phase 55 desktop backend port candidate:** the desktop now uses the advanced EA 1m DTM/DSM, LiDAR, OS geometry and material pipeline. Read [Windows candidate setup](docs/WINDOWS-PHASE55.md) and [source/parity validation](docs/PHASE55-BACKEND-PORT.md). [Draft PR #188](https://github.com/CyanGdEv/Voxel-Mapping-V3/pull/188) records the remaining release gates. Foundation CLI documentation below is retained for legacy compatibility.
 
 Evidence-backed real-world voxel mapping, runnable in GitHub Actions. This initial implementation uses a local metric projection and a default voxel size of one metre. It is a foundation, **not yet a complete high-detail theme park reconstruction system**.
 
@@ -13,7 +15,7 @@ storage component; see [Bedrock setup and validation](docs/BEDROCK-EXPORT.md).
 
 ## Standalone Windows executable
 
-**[Download VoxelMapperStudio.exe for Windows x64](https://github.com/CyanGdEv/Voxel-Mapping-V3/releases/download/v3.2.0-dev4/VoxelMapperStudio.exe)**
+**[Download VoxelMapperStudio.exe for Windows x64](https://github.com/CyanGdEv/Voxel-Mapping-V3/releases/download/v3.3.0-backend-port.1/VoxelMapperStudio.exe)**
 
 
 The Windows x64 development executable bundles Python, Qt, the interface and native

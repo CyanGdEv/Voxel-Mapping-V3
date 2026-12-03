@@ -1,0 +1,63 @@
+name: Publish checked Phase 55 candidate
+on:
+  push:
+    branches: ['port/phase55-backend']
+    paths: ['.github/workflows/publish-phase55.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Download the checked Windows candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download 47025671517 --repo CyanGdEv/Voxel-Mapping-V3 --name Phase55-Windows-port-candidate --dir release-files
+      - name: Verify frozen full backend and executable hash
+        run: |
+          python - <<'PY'
+          import json,hashlib,re
+          from pathlib import Path
+          root=Path('release-files')
+          report=json.loads((root/'phase55-frozen-check.json').read_text())
+          assert report['passed'] and report['frozen'] and report['platform']=='win32'
+          backend=report['full_backend']
+          assert backend['passed'] and backend['source_commit']=='2c1762e70d0caeb4236ba0eeb7b3f004b21f4ed7'
+          assert backend['laz_ground_points']==16 and backend['policies_verified'] and backend['surface_features_verified']
+          assert backend['classifier_runtime_verified'] and backend['python_helper_verified']
+          expected=re.search(r'(?i)\b[0-9a-f]{64}\b',(root/'SHA256.txt').read_text(encoding='utf-8-sig')).group().lower()
+          with (root/'VoxelMapperStudio.exe').open('rb') as stream:actual=hashlib.file_digest(stream,'sha256').hexdigest()
+          assert actual==expected
+          print('Verified full-backend candidate:',actual)
+          PY
+      - name: Extract the exact bundled component notices
+        run: |
+          python -m pip install PyInstaller==6.16.0
+          python - <<'PY'
+          from PyInstaller.archive.readers import CArchiveReader
+          from pathlib import Path
+          from zipfile import ZipFile,ZIP_DEFLATED
+          reader=CArchiveReader('release-files/VoxelMapperStudio.exe')
+          count=0
+          with ZipFile('release-files/Third-Party-Notices.zip','w',ZIP_DEFLATED) as archive:
+              for name in reader.toc:
+                  normalized=name.replace('\\','/')
+                  if normalized.startswith('licenses/') or normalized.endswith('THIRD-PARTY-NOTICES.txt'):
+                      value=reader.extract(name)
+                      if value is not None:archive.writestr(normalized,value);count+=1
+          assert count>20,'Bundled notices missing'
+          print('Collected exact bundled notice files:',count)
+          PY
+          cp docs/WINDOWS-PHASE55.md release-files/README-Windows.md
+      - name: Publish the separately labelled port candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload v3.3.0-backend-port.1 --repo CyanGdEv/Voxel-Mapping-V3 release-files/* --clobber
+          gh release edit v3.3.0-backend-port.1 --repo CyanGdEv/Voxel-Mapping-V3 --draft=false --prerelease --latest=false
