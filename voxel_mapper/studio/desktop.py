@@ -25,7 +25,8 @@ class Bridge(QObject):
         super().__init__(parent)
         self.root = Path(root)
         self.root.mkdir(parents=True, exist_ok=True)
-        self.settings = {**DEFAULTS, **(json.loads((self.root / "settings.json").read_text()) if (self.root / "settings.json").exists() else {})}
+        from .settings import load as load_settings
+        self.settings = load_settings(self.root)
         self.pool = ThreadPoolExecutor(max_workers=1)
         self.process = None
         self.ctx = mp.get_context("spawn")
@@ -48,7 +49,7 @@ class Bridge(QObject):
         ident, action, data = call["id"], call["action"], call.get("data", {})
         try:
             if action == "init":
-                self.respond(ident, {"capabilities": {"bedrock_export": bedrock_available()}, "settings": self.settings, "output": str(self.output), "history": self.history(), "usage": Acquisition(self.root / "cache", self.settings).usage()})
+                self.respond(ident, {"capabilities": {"bedrock_export": bedrock_available(), "full_backend": __import__("voxel_mapper.studio.phase55",fromlist=["capabilities"]).capabilities()}, "settings": self.settings, "output": str(self.output), "history": self.history(), "usage": Acquisition(self.root / "cache", self.settings).usage()})
             elif action == "search":
                 if time.monotonic() - self.last_search < 1:
                     raise ValueError("Wait a second before searching again")
@@ -59,6 +60,14 @@ class Bridge(QObject):
                     except Exception:
                         self.respond(ident, error="Search unavailable or request budget reached. Try again or select directly on the map.")
                 self.pool.submit(search)
+            elif action == "test_backend_sources":
+                def test_backend():
+                    try:
+                        import keyring
+                        from .backend_connections import test
+                        self.respond(ident,test(Acquisition(self.root/"cache",self.settings),keyring.get_password("VoxelMapperStudio","os-data-hub")))
+                    except Exception as exc:self.respond(ident,error=str(exc) if isinstance(exc,ValueError) else "Backend product checks failed; credentials were not logged.")
+                self.pool.submit(test_backend)
             elif action in ("os_tile", "test_os"):
                 def load_tile():
                     try:
@@ -104,6 +113,7 @@ class Bridge(QObject):
             elif action == "start":
                 if self.process and self.process.is_alive():
                     raise ValueError("A generation is already running")
+                data.setdefault("engine","phase55")
                 validate_request(data)
                 self.job_dir = self.output / new_job_id()
                 self.events = self.ctx.Queue(maxsize=128)

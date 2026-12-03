@@ -86,6 +86,10 @@ def main(report_path):
         with tempfile.TemporaryDirectory(prefix='voxel-frozen-check-') as temp:
             root=Path(temp)
             result['exports']=[_worker_check(root,edition) for edition in ('java','bedrock')]
+            from .phase55 import capabilities
+            if capabilities()['available']:
+                from .phase55_check import check
+                result['full_backend']=check(root/'full-backend')
             result['desktop']=_qt_check(root)
         result['passed']=True
     except BaseException as exc:

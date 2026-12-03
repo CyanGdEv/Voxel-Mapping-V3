@@ -20,9 +20,10 @@ const faces=[
  {n:[0,0,-1],corners:[[1,0,0],[0,0,0],[0,1,0],[1,1,0]],tile:1},
 ];
 export class VoxelWorld {
-  constructor(palette){this.palette=new Map(palette.map(p=>[p.id,p]));this.sections=new Map();this.dirty=new Set();this.blocks=0;this.played=0;this.bounds=null;}
+  constructor(palette){this.palette=new Map(palette.map(p=>[p.id,p]));this.atlasSize=Math.max(8,2**Math.ceil(Math.log2(Math.sqrt(Math.max(...palette.map(p=>p.id))*3))));this.sections=new Map();this.dirty=new Set();this.blocks=0;this.played=0;this.bounds=null;}
   get(x,y,z){return this.sections.get(key(Math.floor(x/16),Math.floor(y/16),Math.floor(z/16)))?.get(slot(x,y,z))||0;}
   water(id){return this.palette.get(id)?.name==='water';}
+  height(id){return this.palette.get(id)?.name.endsWith('_slab')?.5:1;}
   place(x,y,z,id,born=0){
     if(!this.palette.has(id))throw new Error('Unknown backend material ID');
     this.played++;
@@ -41,15 +42,21 @@ export class VoxelWorld {
     const layers=[0,1].map(()=>({position:[],normal:[],uv:[],center:[],born:[],index:[],faces:0}));
     for(const [cell,id,birth]of section.entries()){
       const x=cell>>8,y=(cell>>4)&15,z=cell&15,wx=origin[0]+x,wy=origin[1]+y,wz=origin[2]+z;
-      const water=this.water(id),height=water&&!this.water(this.get(wx,wy+1,wz))?8/9:1;
+      const water=this.water(id),height=water&&!this.water(this.get(wx,wy+1,wz))?8/9:this.height(id);
       const layer=layers[water?1:0];
       for(const face of faces){
         const [dx,dy,dz]=face.n,neighbor=this.get(wx+dx,wy+dy,wz+dz);
-        if(neighbor&&(!this.water(neighbor)||water))continue;
-        const first=layer.position.length/3,tile=(id-1)*3+face.tile,col=tile%8,row=Math.floor(tile/8);
+        let bottom=0;
+        if(neighbor&&(!this.water(neighbor)||water)){
+          const neighborHeight=this.height(neighbor);
+          if(dy>0){if(height===1)continue;}
+          else if(dy<0){if(neighborHeight===1)continue;}
+          else{if(neighborHeight>=height)continue;bottom=neighborHeight;}
+        }
+        const first=layer.position.length/3,tile=(id-1)*3+face.tile,col=tile%this.atlasSize,row=Math.floor(tile/this.atlasSize);
         for(let i=0;i<4;i++){
-          const c=face.corners[i];layer.position.push(x+c[0],y+c[1]*height,z+c[2]);layer.normal.push(dx,dy,dz);
-          const u=[0,1,1,0][i],v=[0,0,1,1][i];layer.uv.push((col+.25+u*.5)/8,1-(row+.25+v*.5)/8);
+          const c=face.corners[i];layer.position.push(x+c[0],y+(c[1]?height:bottom),z+c[2]);layer.normal.push(dx,dy,dz);
+          const u=[0,1,1,0][i],v=[0,0,1,1][i];layer.uv.push((col+.25+u*.5)/this.atlasSize,1-(row+.25+v*.5)/this.atlasSize);
           layer.center.push(x+.5,y+height/2,z+.5);layer.born.push(birth);
         }
         layer.index.push(first,first+1,first+2,first,first+2,first+3);layer.faces++;

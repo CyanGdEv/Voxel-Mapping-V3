@@ -1,2 +1,6 @@
 # Preserve upstream formatting of vendored C/C++ sources and their licence text.
 native/bedrock_storage/vendor/** whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
+
+# Preserve pinned backend byte identity across Windows checkouts.
+*.py text eol=lf
+*.json text eol=lf

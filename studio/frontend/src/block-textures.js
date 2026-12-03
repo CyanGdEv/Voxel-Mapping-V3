@@ -12,10 +12,10 @@ export async function makeBlockAtlas(palette,custom={}){
   const images={};
   await Promise.all(Object.entries(custom).map(async([name,url])=>{const img=new Image();await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(new Error('Texture image could not be decoded'));img.src=url;});images[name]=img;}));
   const size=Math.max(16,...Object.values(images).map(i=>Math.min(128,i.width))),pitch=size*2;
-  const canvas=document.createElement('canvas');canvas.width=canvas.height=pitch*8;
+  const canvas=document.createElement('canvas');const atlasSize=Math.max(8,2**Math.ceil(Math.log2(Math.sqrt(Math.max(...palette.map(p=>p.id))*3))));canvas.width=canvas.height=pitch*atlasSize;
   const context=canvas.getContext('2d');context.imageSmoothingEnabled=false;
   for(const entry of palette)for(let face=0;face<3;face++){
-    const tile=(entry.id-1)*3+face,col=tile%8,row=Math.floor(tile/8),x=col*pitch,y=row*pitch;
+    const tile=(entry.id-1)*3+face,col=tile%atlasSize,row=Math.floor(tile/atlasSize),x=col*pitch,y=row*pitch;
     const image=images[entry.name];
     const source=document.createElement('canvas');source.width=source.height=16;
     const ctx=source.getContext('2d');const data=ctx.createImageData(16,16);

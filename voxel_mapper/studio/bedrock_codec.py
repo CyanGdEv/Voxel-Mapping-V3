@@ -15,15 +15,15 @@ TAG_TYPES={'byte':nbt.Byte,'int':nbt.Int,'string':nbt.String}
 AIR=NativeState('minecraft:air')
 
 
-def serialize_state(value):
+def serialize_state(value,block_version=BLOCK_VERSION):
     stream=io.BytesIO()
     tag=nbt.File({'name':nbt.String(value.name),'states':nbt.Compound({
-        key:TAG_TYPES[kind](val) for key,kind,val in value.states}), 'version':nbt.Int(BLOCK_VERSION)})
+        key:TAG_TYPES[kind](val) for key,kind,val in value.states}), 'version':nbt.Int(block_version)})
     tag.write(stream,byteorder='little')
     return stream.getvalue()
 
 
-def encode_storage(cells):
+def encode_storage(cells,block_version=BLOCK_VERSION):
     if len(cells)!=4096:raise ValueError('A subchunk storage must contain 4096 cells')
     palette=[AIR];lookup={AIR:0};indices=[]
     for cell in cells:
@@ -37,7 +37,7 @@ def encode_storage(cells):
         word=sum(value<<(i*bits) for i,value in enumerate(indices[start:start+per_word]))
         data.extend(struct.pack('<I',word))
     data.extend(struct.pack('<I',len(palette)))
-    for value in palette:data.extend(serialize_state(value))
+    for value in palette:data.extend(serialize_state(value,block_version))
     return bytes(data)
 
 
@@ -60,11 +60,11 @@ def read_exact(stream,size):
     return value
 
 
-def parse_state(stream):
+def parse_state(stream,block_version=BLOCK_VERSION,validator=verify_native):
     value=nbt.File.parse(StrictNBTReader(stream),byteorder='little')
     if set(value)!= {'name','states','version'} or type(value['name']) is not nbt.String or type(value['version']) is not nbt.Int:
         raise ValueError('Malformed Bedrock block palette entry')
-    if int(value['version'])!=BLOCK_VERSION:raise ValueError('Unexpected Bedrock block version')
+    if int(value['version'])!=block_version:raise ValueError('Unexpected Bedrock block version')
     if type(value['states']) is not nbt.Compound:raise ValueError('Block states must be an NBT compound')
     typed={}
     reverse={tag:kind for kind,tag in TAG_TYPES.items()}
@@ -72,11 +72,11 @@ def parse_state(stream):
         if type(tag) not in reverse:raise ValueError('Unsupported Bedrock state tag type')
         kind=reverse[type(tag)]
         typed[key]={'type':kind,'value':str(tag) if kind=='string' else int(tag)}
-    name=str(value['name']);verify_native(name,typed)
+    name=str(value['name']);validator(name,typed)
     return NativeState(name,tuple(sorted((k,v['type'],v['value']) for k,v in typed.items())))
 
 
-def decode_storage(stream):
+def decode_storage(stream,block_version=BLOCK_VERSION,validator=verify_native):
     header=read_exact(stream,1)[0]
     if header&1:raise ValueError('Network runtime palettes are not valid disk block storage')
     bits=header>>1
@@ -95,7 +95,7 @@ def decode_storage(stream):
     else:
         indices=[0]*4096;count=1
     if not 1<=count<=4096:raise ValueError('Invalid Bedrock palette length')
-    palette=[parse_state(stream) for _ in range(count)]
+    palette=[parse_state(stream,block_version,validator) for _ in range(count)]
     if len(set(palette))!=len(palette):raise ValueError('Repeated Bedrock palette entry')
     if max(indices)>=count:raise ValueError('Bedrock palette index out of range')
     return [palette[index] for index in indices]
