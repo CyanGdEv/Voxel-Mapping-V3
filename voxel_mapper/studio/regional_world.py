@@ -203,7 +203,7 @@ def assemble(plan_path,packs,work,output,*,name="Regional world",workers=None,ch
     except FileExistsError:raise ValueError("Assembly staging is locked; verify no active process before removing a stale lock.") from None
     os.close(fd)
     try:
-        with sqlite3.connect(journal) as j:
+        with closing(sqlite3.connect(journal)) as j:
             j.execute("PRAGMA synchronous=FULL")
             j.executescript("CREATE TABLE IF NOT EXISTS meta(id TEXT PRIMARY KEY,value TEXT); CREATE TABLE IF NOT EXISTS done(id TEXT PRIMARY KEY); CREATE TABLE IF NOT EXISTS chunks(x INTEGER,z INTEGER,digest TEXT,owner INTEGER,PRIMARY KEY(x,z));")
             row=j.execute("SELECT value FROM meta WHERE id='identity'").fetchone()
