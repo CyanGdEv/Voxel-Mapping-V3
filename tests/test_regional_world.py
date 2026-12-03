@@ -126,8 +126,11 @@ class RegionTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError,"synthetic interruption"):
                 assemble(plan,packs,root/"work",root/"world.mcworld",workers=2,write_chunks=2,progress=stop)
             self.assertFalse((root/"world.mcworld").exists())
-            events=[]
-            report=assemble(plan,packs,root/"work",root/"world.mcworld",workers=1,write_chunks=1,progress=events.append)
+            events=[];replay=[]
+            report=assemble(plan,packs,root/"work",root/"world.mcworld",workers=1,write_chunks=1,progress=events.append,on_verified_chunk=lambda x,z,v,start:replay.append((x,z)))
+            self.assertEqual(len(replay),8)
+            self.assertEqual(len(set(replay)),8)
+            self.assertEqual(report["performance"]["write_statistics"]["written_chunks"],4)
             self.assertEqual(events[0]["stage"],"resumed")
             self.assertEqual(report["chunks"],8)
             self.assertEqual(report["full_volume_voxels_checked"],8*16*384*16)

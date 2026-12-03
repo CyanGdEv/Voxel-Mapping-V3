@@ -44,7 +44,7 @@ def worker(root,job_dir,plan_file,packs,name,events,cancel,pause,approval=None,r
             if cancel.wait(.1):raise Cancelled()
         if cancel.is_set():raise Cancelled()
         if paused and threading.get_ident()==main_thread:emit("resumed",stage="Resuming regional assembly")
-    lease=None;lease_acquired=False;preview=None;preview_error=False
+    lease=None;lease_acquired=False;owns_manifest=False;preview=None;preview_error=False
     try:
         if recovery:
             private,d,plan,old=descriptor(root,job_dir)
@@ -53,12 +53,14 @@ def worker(root,job_dir,plan_file,packs,name,events,cancel,pause,approval=None,r
             name=d["name"];packs=d["packs"];approval=d["approval"];live=approval is not None
             request=old["request"];manifest={**old,"status":"running","regional_preview_complete":False,"recovery_count":old.get("recovery_count",0)+1}
             manifest.pop("error",None)
+            owns_manifest=True
             # A new preview is reconstructed from native readback; never append
             # duplicate or uncommitted tiles from the previous attempt.
             for file in ("preview.json","placements.bin"):(job_dir/file).unlink(missing_ok=True)
             atomic_json(job_dir/"job.json",manifest)
         else:
             job_dir.mkdir(parents=True,exist_ok=False)
+            owns_manifest=True
             atomic_json(job_dir/"job.json",manifest)
         if recovery:emit("stage",stage="Recovering original regional checkpoints")
         if recovery:pass
@@ -150,13 +152,13 @@ def worker(root,job_dir,plan_file,packs,name,events,cancel,pause,approval=None,r
         manifest.update(status="failed",error="Approved local request or monetary budget reached. No world published; private checkpoints retained.")
         emit("error",message=manifest["error"])
     except Exception:
-        if recovery and not lease_acquired:
+        if not owns_manifest:
             events.put({"type":"error","job":job_dir.name,"message":"Recovery unavailable or owned by another process. Original checkpoint unchanged."});return
         manifest.update(status="failed",error=("Regional acquisition or assembly stopped. Check source permissions, budget, completeness, overlap and disk space. Private staging retained." if live else "Regional assembly stopped. Check matching pack identities, overlap consistency and free disk space. Private staging retained."))
         emit("error",message=manifest["error"])
     finally:
         try:
             if preview is not None:preview.close()
-            if job_dir.is_dir() and (not recovery or lease_acquired):atomic_json(job_dir/"job.json",manifest)
+            if owns_manifest:atomic_json(job_dir/"job.json",manifest)
         finally:
             if lease_acquired:lease.__exit__(None,None,None)

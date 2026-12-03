@@ -51,6 +51,7 @@ def descriptor(root,job_dir):
         if not isinstance(approval,dict) or set(approval)!=set(APPROVAL_KEYS):raise ValueError("Original approval unavailable.")
         if (root/"regional-live.lock").exists():raise ValueError("Live acquisition lock requires manual review.")
         if Path(d["packs"]).resolve()!=(private/"packs").resolve():raise ValueError("Live pack location differs.")
+        if (private/"packs").exists() and not (private/"live-binding.txt").is_file():raise ValueError("Original live account binding missing.")
     elif d.get("approval") is not None:raise ValueError("Offline recovery cannot approve paid acquisition.")
     packs=Path(d["packs"])
     if not packs.is_absolute() or (d["engine"]=="regional-offline" and not packs.is_dir()):
