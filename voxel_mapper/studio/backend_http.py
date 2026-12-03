@@ -3,11 +3,20 @@ from contextlib import contextmanager
 from urllib.parse import urlsplit,urlunsplit,parse_qsl,urlencode
 from unittest.mock import patch
 import requests
+import threading
+
+class TransportState:
+    def __init__(self):self.error=None;self.lock=threading.Lock()
+    def block(self,error):
+        with self.lock:
+            if self.error is None:self.error=(type(error),str(error))
+    def check(self):
+        if self.error:raise self.error[0](self.error[1])
 from .acquisition import BudgetExceeded
 
 @contextmanager
 def guard(acquisition,job,key,checkpoint=lambda:None):
-    prepare=requests.Session.prepare_request;send=requests.adapters.HTTPAdapter.send
+    prepare=requests.Session.prepare_request;send=requests.adapters.HTTPAdapter.send;state=TransportState()
     def prepared(session,request):
         parts=urlsplit(request.url);query=parse_qsl(parts.query,keep_blank_values=True)
         params=list(request.params.items()) if isinstance(request.params,dict) else list(request.params or [])
@@ -23,12 +32,17 @@ def guard(acquisition,job,key,checkpoint=lambda:None):
             request.headers={**(request.headers or {}),'key':key}
         return prepare(session,request)
     def sending(adapter,request,*args,**kwargs):
-        checkpoint()
+        state.check();checkpoint()
         if adapter.max_retries.total not in (0,False):raise BudgetExceeded('Unmetered transport retries are not permitted')
         host=(urlsplit(request.url).hostname or '').lower()
         if key and key in request.url:raise ValueError('Credential URL was blocked before transmission')
         if host!='api.os.uk' and request.headers.get('key'):raise ValueError('Credential redirect was blocked')
         provider='os-features-ngd' if host=='api.os.uk' else 'ea' if host.endswith('.data.gov.uk') else 'proj' if host=='cdn.proj.org' else host
-        acquisition.reserve(provider,job)
-        return send(adapter,request,*args,**kwargs)
-    with patch.object(requests.Session,'prepare_request',prepared),patch.object(requests.adapters.HTTPAdapter,'send',sending):yield
+        try:acquisition.reserve(provider,job)
+        except BudgetExceeded as error:state.block(error);raise
+        response=send(adapter,request,*args,**kwargs)
+        if host=='api.os.uk' and response.status_code in (401,403,429):
+            error=ValueError('OS dataset authentication, permissions or provider quota blocked acquisition. No reduced-data output will be published.')
+            state.block(error);raise error
+        return response
+    with patch.object(requests.Session,'prepare_request',prepared),patch.object(requests.adapters.HTTPAdapter,'send',sending):yield state

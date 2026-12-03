@@ -116,8 +116,10 @@ def worker(root,job_dir,request,events,cancel,pause,settings):
         private_root=root/'private-backend'
         private_root.mkdir(parents=True,exist_ok=True,mode=0o700);private_root.chmod(0o700)
         private=private_root/job_dir.name;private.mkdir(mode=0o700)
-        with guard(acquisition,job_dir.name,key,checkpoint):
-            result,artifact=execute(request,private/'source',private/'generation',root/'backend-cache',emit,checkpoint,blocks)
+        with guard(acquisition,job_dir.name,key,checkpoint) as transport:
+            def guarded_checkpoint():transport.check();checkpoint()
+            result,artifact=execute(request,private/'source',private/'generation',root/'backend-cache',emit,guarded_checkpoint,blocks)
+            transport.check()
         if not result.get('archive_roundtrip_passed'):raise ValueError('Native archive validation failed')
         native=json.loads(artifact.with_suffix('.json').read_text());total=native['blocks']
         artifact=publish_world(artifact,job_dir/artifact.name,result)

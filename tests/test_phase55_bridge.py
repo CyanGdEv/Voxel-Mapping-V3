@@ -51,3 +51,12 @@ class Phase55BridgeTests(unittest.TestCase):
             self.assertEqual(list(dest.iterdir()),[output]);self.assertEqual(output.read_bytes(),archive.read_bytes())
             with self.assertRaisesRegex(ValueError,'receipt'):publish_world(archive,dest/'invalid.mcworld',{})
             self.assertFalse((dest/'invalid.mcworld').exists())
+
+    def test_budget_stop_survives_upstream_optional_source_error_handling(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            acquisition=Acquisition(tmp,{'generation':0})
+            with patch.object(requests.adapters.HTTPAdapter,'send') as send,guard(acquisition,'job','secret') as state:
+                try:requests.get('https://example.org/public-source')
+                except ValueError:pass # Existing optional-source handlers can catch this.
+                with self.assertRaises(BudgetExceeded):state.check()
+                send.assert_not_called()
