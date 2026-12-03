@@ -42,7 +42,7 @@ class TerrainTests(unittest.TestCase):
                 (root/'terrain.asc').write_text('ncols 4\nnrows 4\nxllcorner 529900\nyllcorner 179900\ncellsize 50\nNODATA_value -9999\n'+('42 42 42 42\n'*4))
                 lon,lat=Transformer.from_crs(27700,4326,always_xy=True).transform(530000,180000)
                 job=root/'worlds'/'000000000001'
-                worker(root,job,{'bbox':[lon-.000015,lat-.00001,lon+.000015,lat+.00001],'edition':edition,'export_format':fmt,'layers':['terrain']},Queue(),Event(),Event(),{})
+                worker(root,job,{'bbox':[lon-.000015,lat-.00001,lon+.000015,lat+.00001],'edition':edition,'export_format':fmt,'layers':['terrain'],'terrain_source':'imported'},Queue(),Event(),Event(),{})
                 result=json.loads((job/'job.json').read_text())
                 self.assertEqual(result['status'],'completed',result)
                 self.assertTrue(result['export']['block_states_ok'])

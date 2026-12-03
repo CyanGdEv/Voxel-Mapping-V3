@@ -35,6 +35,11 @@ def validate_request(request):
         raise ValueError("Choose Java or Bedrock")
     if not request.get("layers") or not set(request["layers"]).issubset(LAYERS):
         raise ValueError("Choose at least one available reconstruction layer")
+    if request.get("terrain_source","automatic") not in ("automatic","imported"):
+        raise ValueError("Unsupported elevation source")
+    if "terrain" in request["layers"] and request.get("terrain_source","automatic")=="automatic":
+        from .terrain_acquisition import required_grids
+        required_grids(bounds)
     export_format = request.get("export_format", "voxels")
     if export_format not in ("voxels", "java-folder", "java-zip", "bedrock-folder", "bedrock-mcworld"):
         raise ValueError("Unsupported world export format")
@@ -94,13 +99,18 @@ def worker(root, job_dir, request, events, cancel, pause, settings, fixture=None
         collection["features"] = [f for f in collection["features"] if f.get("properties", {}).get("kind", "structure") in request["layers"]]
         terrain=None
         if "terrain" in request["layers"]:
-            from .terrain import Terrain
-            grid=(root / "terrain.asc")
-            if not grid.exists():raise ValueError("Import a British National Grid ASCII elevation file before enabling terrain.")
-            terrain_text=grid.read_text()
-            terrain=Terrain(terrain_text)
-            (job_dir/"terrain.asc").write_text(terrain_text)
-            sources.append({"id":"terrain","url":"https://osdatahub.os.uk/downloads/open/Terrain50","license":"User-supplied BNG elevation; verify original dataset licence","resolution_m":terrain.cell,"sha256":__import__("hashlib").sha256(terrain_text.encode()).hexdigest()})
+            emit("stage",stage="Downloading and preparing measured OS terrain")
+            if request.get("terrain_source","automatic")=="imported":
+                from .terrain import Terrain
+                grid=root/"terrain.asc"
+                if not grid.exists():raise ValueError("No imported elevation grid is available. Choose automatic terrain.")
+                terrain_text=grid.read_text();terrain=Terrain(terrain_text)
+                (job_dir/"terrain.asc").write_text(terrain_text)
+                sources.append({"id":"terrain","url":"https://osdatahub.os.uk/downloads/open/Terrain50","license":"User-supplied BNG elevation; verify original dataset licence","resolution_m":terrain.cell,"sha256":__import__("hashlib").sha256(terrain_text.encode()).hexdigest()})
+            else:
+                from .terrain_acquisition import acquire
+                terrain,source=acquire(acquisition,request["bbox"],job_dir.name,job_dir/"terrain",checkpoint,lambda **counts:emit("download",**counts))
+                sources.append(source)
         if not collection["features"] and not terrain:
             raise ValueError("No supported source geometry was found in the selected area/layers.")
         atomic_json(job_dir / "input.geojson", collection)
