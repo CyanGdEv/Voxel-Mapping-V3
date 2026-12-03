@@ -18,7 +18,7 @@ if (root / 'build/release-licenses').is_dir():
     datas += [(str(root / 'build/release-licenses'), 'licenses')]
 binaries = collect_dynamic_libs('voxel_mapper_bedrock_storage')
 hiddenimports = [
-    *collect_submodules('tools'), *collect_submodules('voxel_mapper'),
+    *collect_submodules('tools'), *collect_submodules('voxel_mapper'), *collect_submodules('rasterio'),
     'rasterio.sample','rasterio.vrt','rasterio._warp','scipy.spatial._ckdtree','laspy','lazrs','sklearn','cv2','duckdb','overturemaps',
     'voxel_mapper.studio.jobs', 'voxel_mapper.studio.frozen_check',
     'keyring.backends.Windows', 'keyring.backends.fail',

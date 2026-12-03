@@ -30,7 +30,15 @@ def check(root,real_ea=False):
     assert meta['grid_transform']==[1,0,407200,0,-1,343232] and meta['shape']==[32,32]
     if not real_ea:assert meta['counts']['roof_cells']>0,'DSM roof path was not exercised'
     # Exercise the native LAZ decompressor and the exact Phase 55 surface features.
-    import laspy,zipfile,subprocess,sys
+    import laspy,zipfile,subprocess,sys,hashlib
+    package_root=Path(__file__).resolve().parents[2]
+    manifest=package_root/('backend-provenance/phase55-source.json' if getattr(sys,'frozen',False) else 'packaging/phase55-source.json')
+    provenance=json.loads(manifest.read_text())
+    for name,expected in provenance['files'].items():
+        if name.startswith('configs/'):
+            assert hashlib.sha256((package_root/name).read_bytes()).hexdigest()==expected,'Packaged material/tree policy differs from backend'
+    from voxel_mapper.material_training_policy import active_policy
+    assert active_policy()['previous_models_active'] is False
     from pyproj import CRS
     from voxel_mapper.lidar_material import rasterise_archive
     header=laspy.LasHeader(point_format=3,version='1.2');header.add_crs(CRS.from_epsg(27700))
@@ -52,4 +60,4 @@ def check(root,real_ea=False):
     assert helper.read_text()=='42'
     report=export(packed,root/'backend.mcworld',root/'native',chunk_workers=2)
     assert report['archive_roundtrip_passed'] and report['full_volume_voxels_checked']>0
-    return {'passed':True,'fixture':'Real EA 1m DTM/DSM with synthetic test geometry; not a real-world geometry accuracy claim' if real_ea else 'Synthetic 1m DTM/DSM and geometry; not real-world accuracy evidence','ea_receipts':receipts,'source_commit':'2c1762e70d0caeb4236ba0eeb7b3f004b21f4ed7','laz_ground_points':details['points_scanned'],'surface_features_verified':True,'classifier_runtime_verified':True,'python_helper_verified':True,'chunks':report['chunks'],'blocks':report['blocks'],'roof_cells':meta['counts']['roof_cells'],'full_volume_voxels_checked':report['full_volume_voxels_checked']}
+    return {'passed':True,'fixture':'Real EA 1m DTM/DSM with synthetic test geometry; not a real-world geometry accuracy claim' if real_ea else 'Synthetic 1m DTM/DSM and geometry; not real-world accuracy evidence','ea_receipts':receipts,'source_commit':'2c1762e70d0caeb4236ba0eeb7b3f004b21f4ed7','laz_ground_points':details['points_scanned'],'policies_verified':True,'surface_features_verified':True,'classifier_runtime_verified':True,'python_helper_verified':True,'chunks':report['chunks'],'blocks':report['blocks'],'roof_cells':meta['counts']['roof_cells'],'full_volume_voxels_checked':report['full_volume_voxels_checked']}
