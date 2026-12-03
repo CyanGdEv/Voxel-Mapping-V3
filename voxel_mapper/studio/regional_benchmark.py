@@ -39,7 +39,7 @@ def fixture(root,side=256,core=128,halo=16):
         material=np.where(random<70,ID["grass_block"],ID["coarse_dirt"]).astype(np.uint16)
         road=(z%64<6)|(x%96<5)
         material[road]=np.where(random[road]<65,ID["stone"],ID["andesite"])
-        pond=(x>side//2-12)&(x<side//2+12)&(z>side//3)&(z<2*side//3)&~road
+        pond=(x>side//4-12)&(x<side//4+12)&(z>side//3)&(z<2*side//3)&~road
         material[pond]=ID["water"];ground[pond]=48
         blank=np.full(shape,-32768,np.int16)
         bed=blank.copy();bed[pond]=45
