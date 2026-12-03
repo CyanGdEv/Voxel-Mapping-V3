@@ -31,3 +31,10 @@ class Phase55BridgeTests(unittest.TestCase):
             expected=manifest.get('portable_test_patches',{}).get(name,{}).get('sha256',digest)
             self.assertEqual(hashlib.sha256((root/name).read_bytes()).hexdigest(),expected,name)
         self.assertTrue(all(FLAGS.values()))
+
+    def test_automatic_area_context_retains_existing_park_evidence(self):
+        from voxel_mapper.studio.phase55 import context_profile
+        profiles={'alton-towers':{'bounds_bng':[406912,342896,408992,344016]},'chessington':{'bounds_bng':[516480,161664,518144,163200]}}
+        self.assertEqual(context_profile([407200,343200,407232,343232],profiles),'alton-towers')
+        self.assertEqual(context_profile([530000,180000,530032,180032],profiles),'studio-area')
+        self.assertEqual(context_profile([407200,343200,407232,343232],profiles,'studio-area'),'studio-area')

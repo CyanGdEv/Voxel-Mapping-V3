@@ -29,6 +29,13 @@ def validate(request):
     if request.get('edition')!='bedrock' or request.get('export_format')!='bedrock-mcworld':raise ValueError('The preserved Phase 55 pipeline exports native Bedrock .mcworld. Java translation requires a separate parity implementation; no lower-quality backend will be substituted.')
     if request.get('layers') and set(request['layers'])!={'terrain','building','path','water','parking','attraction','structure'}:raise ValueError('The preserved pipeline uses its complete audited layer configuration. Select the full backend preset.')
 
+def context_profile(bounds,profiles,requested=None):
+    if requested is not None:
+        if requested not in ('studio-area',*profiles):raise ValueError('Unknown reconstruction profile')
+        return requested
+    contained=[name for name,value in profiles.items() if value['bounds_bng'][0]<=bounds[0] and value['bounds_bng'][1]<=bounds[1] and value['bounds_bng'][2]>=bounds[2] and value['bounds_bng'][3]>=bounds[3]]
+    return contained[0] if len(contained)==1 else 'studio-area'
+
 def execute(request,source,output,cache,emit,checkpoint,on_blocks=None):
     from pyproj.transformer import TransformerGroup
     from voxel_mapper.acquisition import ensure_ea_grid
@@ -41,8 +48,7 @@ def execute(request,source,output,cache,emit,checkpoint,on_blocks=None):
     w,s,e,n=group.transformers[0].transform_bounds(*request['bbox'],densify_pts=21)
     bounds=[math.floor(w/16)*16,math.floor(s/16)*16,math.ceil(e/16)*16,math.ceil(n/16)*16]
     if (bounds[2]-bounds[0])*(bounds[3]-bounds[1])>4_000_000:raise ValueError('Aligned native grid exceeds the backend area limit')
-    profile=request.get('profile','studio-area')
-    if profile not in ('studio-area',*engine.PARKS):raise ValueError('Unknown reconstruction profile')
+    profile=context_profile(bounds,engine.PARKS,request.get('profile'))
     name=engine.PARKS[profile]['park'] if profile in engine.PARKS else request.get('name','Studio area')
     config={'park':name,'bounds_bng':bounds}
     def stage(value):checkpoint();emit('stage',stage=str(value))
