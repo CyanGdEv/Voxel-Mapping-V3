@@ -98,7 +98,8 @@ def export(packed,output,work,template_native=None,*,prior_world=None,prior_repo
         else:reuse_status='codec_changed'
     work.mkdir(parents=True)
     raw=level_bytes(meta['park'],meta['spawn_xyz']);tag=nbt.File.parse(io.BytesIO(raw[8:]),byteorder='little')
-    tag.pop('NetworkVersion',None);tag['Generator']=nbt.Int(5)
+    tag.pop('NetworkVersion',None);tag['Generator']=nbt.Int(5);tag['Difficulty']=nbt.Int(0)
+    layers=json.loads(str(tag['FlatWorldLayers']));layers['preset_id']=None;tag['FlatWorldLayers']=nbt.String(json.dumps(layers))
     for key in ('lastOpenedWithVersion','MinimumCompatibleClientVersion'):tag[key]=nbt.List[nbt.Int]([1,21,120,0,0])
     tag['InventoryVersion']=nbt.String('1.21.120');payload=io.BytesIO();tag.write(payload,byteorder='little');data=payload.getvalue()
     (work/'level.dat').write_bytes(struct.pack('<II',10,len(data))+data);(work/'levelname.txt').write_text(meta['park'],encoding='utf-8')

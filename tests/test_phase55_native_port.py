@@ -26,6 +26,10 @@ class Phase55NativePortTests(unittest.TestCase):
             (packed/'park.json').write_text(json.dumps(meta))
             expected,start=chunk_volume(a,0,0,58)
             result=export(packed,p/'first.mcworld',p/'native',chunk_workers=1)
+            import nbtlib as nbt
+            level=nbt.File.parse(io.BytesIO((p/'native/level.dat').read_bytes()[8:]),byteorder='little')
+            self.assertEqual(int(level['Difficulty']),0);self.assertEqual(int(level['Generator']),5)
+            self.assertEqual(int(level['GameType']),1)
             self.assertTrue(result['archive_roundtrip_passed'])
             self.assertEqual(result['full_volume_voxels_checked'],expected.size)
             self.assertEqual(result['blocks'],np.count_nonzero(expected))
