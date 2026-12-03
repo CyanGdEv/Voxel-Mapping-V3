@@ -5,10 +5,38 @@ import unittest
 from pathlib import Path
 import numpy as np
 from voxel_mapper.studio.large_world import partition
-from voxel_mapper.studio.regional_world import coordinates,check_overlap,read_plan,assemble
+from voxel_mapper.studio.regional_world import coordinates,check_overlap,read_plan,assemble,regional_workers,bounded_parallel
+from threading import Barrier,get_ident
+from contextlib import closing
 from voxel_mapper.public_evidence import sha
 
 class RegionTests(unittest.TestCase):
+    def test_worker_limits(self):
+        self.assertEqual(regional_workers(cpu_count=12),8)
+        self.assertEqual(regional_workers(cpu_count=2),1)
+        self.assertEqual(regional_workers(16,cpu_count=6),6)
+        for invalid in (True,0,17,2.5):
+            with self.assertRaises(ValueError):regional_workers(invalid,cpu_count=16)
+    def test_parallel_order_and_coordinator(self):
+        barrier=Barrier(2,timeout=5)
+        main=get_ident();seen=[]
+        def task(value):
+            barrier.wait()
+            return value,get_ident()
+        def checkpoint():seen.append(get_ident())
+        with closing(bounded_parallel(task,range(4),2,checkpoint)) as stream:
+            results=list(stream)
+        self.assertEqual([v for v,_ in results],list(range(4)))
+        self.assertEqual(len({tid for _,tid in results}),2)
+        self.assertTrue(all(tid==main for tid in seen))
+        self.assertTrue(all(tid!=main for _,tid in results))
+    def test_worker_exception(self):
+        def task(value):
+            if value==1:raise RuntimeError("test worker failure")
+            return value
+        with self.assertRaisesRegex(RuntimeError,"test worker failure"):
+            with closing(bounded_parallel(task,range(4),2)) as stream:list(stream)
+
     def test_overlap_gate(self):
         with sqlite3.connect(":memory:") as db:
             db.execute("CREATE TABLE chunks(x INTEGER,z INTEGER,digest TEXT,owner INTEGER,PRIMARY KEY(x,z))")
@@ -52,11 +80,21 @@ class RegionTests(unittest.TestCase):
             def stop(event):
                 if event["stage"]=="region_verified":raise RuntimeError("synthetic interruption")
             with self.assertRaisesRegex(RuntimeError,"synthetic interruption"):
-                assemble(plan,packs,root/"work",root/"world.mcworld",progress=stop)
+                assemble(plan,packs,root/"work",root/"world.mcworld",workers=2,progress=stop)
             self.assertFalse((root/"world.mcworld").exists())
             events=[]
-            report=assemble(plan,packs,root/"work",root/"world.mcworld",progress=events.append)
+            report=assemble(plan,packs,root/"work",root/"world.mcworld",workers=1,progress=events.append)
             self.assertEqual(events[0]["stage"],"resumed")
             self.assertEqual(report["chunks"],8)
             self.assertEqual(report["full_volume_voxels_checked"],8*16*384*16)
             self.assertTrue(report["archive_roundtrip_passed"])
+
+            # Fresh parallel assembly must produce the same exact native records.
+            parallel=assemble(plan,packs,root/"parallel-work",root/"parallel.mcworld",workers=2)
+            from voxel_mapper.studio.phase55_native import compare_records
+            from voxel_mapper.studio.bedrock_storage import Database
+            with Database(root/"work/native/db") as a,Database(root/"parallel-work/native/db") as b:
+                self.assertGreater(compare_records(a.items(),b.items()),0)
+            self.assertEqual(parallel["blocks"],report["blocks"])
+            self.assertEqual(parallel["full_volume_voxels_checked"],report["full_volume_voxels_checked"])
+            self.assertEqual(parallel["performance"]["active_region_packs"],1)

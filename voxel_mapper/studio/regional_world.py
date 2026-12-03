@@ -1,6 +1,7 @@
 """Offline, resumable large-world assembly from prepared context-region packs.
 
-No network calls. Sequential regional scheduling bounds the working set.
+No network calls. One active region bounds raster memory; chunk composition
+and encoding run in a bounded thread pool.
 The original composer remains the authority; an overlap disagreement fails
 closed. This is an experimental assembly tool, not a live acquisition engine.
 """
@@ -16,8 +17,45 @@ import tempfile
 import zipfile
 from pathlib import Path
 from functools import lru_cache
+from concurrent.futures import ThreadPoolExecutor
+from itertools import islice
+from contextlib import closing
+import time
 from .large_world import partition
 from voxel_mapper.public_evidence import sha
+
+def regional_workers(requested=None,cpu_count=None):
+    """Auto leaves up to two logical CPUs free, with a conservative cap."""
+    cpus=max(1,(os.cpu_count() or 1) if cpu_count is None else cpu_count)
+    if requested is None:
+        return max(1,min(8,cpus-2))
+    if type(requested) is not int or not 1<=requested<=16:
+        raise ValueError("Regional workers must be 1–16.")
+    return min(requested,cpus)
+
+def bounded_parallel(fn,items,workers,checkpoint=lambda:None):
+    """Ordered results with at most 2*workers submissions in flight.
+    Only the caller thread invokes checkpoint and owns database handles.
+    Running computations finish at most one bounded batch on interruption.
+    """
+    if workers==1:
+        for item in items:
+            checkpoint()
+            yield fn(item)
+        return
+    iterator=iter(items)
+    with ThreadPoolExecutor(max_workers=workers,thread_name_prefix="voxel-region") as pool:
+        while True:
+            checkpoint()
+            batch=list(islice(iterator,2*workers))
+            if not batch:return
+            futures=[pool.submit(fn,item) for item in batch]
+            try:
+                for future in futures:
+                    checkpoint()
+                    yield future.result()
+            finally:
+                for future in futures:future.cancel()
 
 def canonical(value):
     return hashlib.sha256(json.dumps(value,sort_keys=True,separators=(",",":")).encode()).hexdigest()
@@ -121,13 +159,15 @@ def write_level(folder,name,spawn):
 def disk_check(path,required=256*1024**2):
     if shutil.disk_usage(path).free<required:raise ValueError("Insufficient staging space; checkpoint retained.")
 
-def assemble(plan_path,packs,work,output,*,name="Regional world",checkpoint=lambda:None,progress=lambda event:None):
+def assemble(plan_path,packs,work,output,*,name="Regional world",workers=None,checkpoint=lambda:None,progress=lambda event:None):
     import numpy as np
     from tools.generate_surveyed_park import chunk_volume,NAMES,native_block_spec
     from voxel_mapper.incremental_chunks import digest,codec_identity
     from .bedrock_storage import Database,require_storage
     from .phase55_native import palette,read_section,compare_records,extract,BLOCK_VERSION,BIOMES
     require_storage()
+    started=time.perf_counter();workers=regional_workers(workers)
+    timing={}
     if not isinstance(name,str) or not 1<=len(name)<=100:raise ValueError("Invalid world name.")
     plan=read_plan(plan_path);packs,work,output=map(lambda p:Path(p).resolve(),(packs,work,output))
     if output.suffix.lower()!=".mcworld" or output.exists() or output.with_suffix(".json").exists():
@@ -138,9 +178,16 @@ def assemble(plan_path,packs,work,output,*,name="Regional world",checkpoint=lamb
     disk_check(work)
     # Bind the entire prepared input set, palette and global Y policy to the journal.
     inputs=[];offsets=set();bases=[]
-    for r in plan["regions"]:
-        checkpoint();path,m,identity=region_meta(r,packs,NAMES)
-        inputs.append({"id":r["id"],**identity});offsets.add(m["vertical_offset_m"]);bases.append(m["ground_base_y"])
+    stage_started=time.perf_counter()
+    def inspect(r):
+        _,m,receipt=region_meta(r,packs,NAMES)
+        return r["id"],m["vertical_offset_m"],m["ground_base_y"],receipt
+    # Only metadata and checksum scans are parallel across regions.
+    # Never load two complete region packs concurrently.
+    with closing(bounded_parallel(inspect,plan["regions"],min(workers,2),checkpoint)) as results:
+        for rid,offset,depth,receipt in results:
+            inputs.append({"id":rid,**receipt});offsets.add(offset);bases.append(depth)
+    timing["input_preflight_s"]=time.perf_counter()-stage_started
     if len(offsets)!=1 or next(iter(offsets))!=-32:raise ValueError("Regions must share Phase 55's -32 m vertical offset.")
     base=min(bases)
     if not -64<=base<320:raise ValueError("Global backing depth outside Minecraft vertical range.")
@@ -167,6 +214,7 @@ def assemble(plan_path,packs,work,output,*,name="Regional world",checkpoint=lamb
             folder.mkdir(exist_ok=True)
             if not (folder/"db").exists() and j.execute("SELECT COUNT(*) FROM done").fetchone()[0]:
                 raise ValueError("Checkpoint native database missing.")
+            stage_started=time.perf_counter()
             with Database(folder/"db",create=not (folder/"db").exists()) as db:
                 for index,r in enumerate(plan["regions"]):
                     checkpoint();disk_check(work)
@@ -177,18 +225,23 @@ def assemble(plan_path,packs,work,output,*,name="Regional world",checkpoint=lamb
                     with np.load(path/"park.npz",allow_pickle=False) as data:arrays=dict(data)
                     # A region is journaled only after every core write has verified.
                     # If interrupted, the same input replays deterministic keys.
-                    with j:
-                        for gx,gz,cx,cz,owned in coordinates(plan,r):
-                            checkpoint();v,start=chunk_volume(arrays,cx,cz,base);validate_volume(v,start,NAMES)
-                            check_overlap(j,gx,gz,digest(v,start),owned)
+                    def compose(item):
+                        gx,gz,cx,cz,owned=item
+                        v,start=chunk_volume(arrays,cx,cz,base);validate_volume(v,start,NAMES)
+                        return gx,gz,owned,v,start,digest(v,start),records_for(gx,gz,v,start,states) if owned else None
+                    with j,closing(bounded_parallel(compose,coordinates(plan,r),workers,checkpoint)) as results:
+                        for gx,gz,owned,v,start,content_hash,records in results:
+                            checkpoint()
+                            check_overlap(j,gx,gz,content_hash,owned)
                             if owned:
-                                db.batch(records_for(gx,gz,v,start,states))
+                                db.batch(records)
                                 verify_chunk(db,gx,gz,v,start,decode)
                         j.execute("INSERT INTO done VALUES (?)",(r["id"],))
                     del arrays
                     progress({"stage":"region_verified","region":r["id"],"index":index+1,"total":plan["region_count"]})
                 if j.execute("SELECT COUNT(*) FROM chunks WHERE owner=1").fetchone()[0]!=plan["chunks"] or j.execute("SELECT COUNT(*) FROM chunks WHERE owner=0").fetchone()[0]:
                     raise ValueError("Global chunk ownership incomplete.")
+                timing["compose_encode_write_verify_s"]=time.perf_counter()-stage_started
                 # Find a safe spawn on an actual composed surface, rather than
                 # blindly using an independent region's local spawn.
                 spawn=None
@@ -210,6 +263,7 @@ def assemble(plan_path,packs,work,output,*,name="Regional world",checkpoint=lamb
             size=sum(p.stat().st_size for p in folder.rglob("*") if p.is_file())
             disk_check(work,size+256*1024**2);disk_check(output.parent,size+256*1024**2)
             if os.stat(work).st_dev==os.stat(output.parent).st_dev:disk_check(work,2*size+256*1024**2)
+            stage_started=time.perf_counter()
             staged=output.with_suffix(".mcworld.partial")
             if staged.exists():raise ValueError("Remove stale partial archive after inspecting staging.")
             try:
@@ -228,18 +282,25 @@ def assemble(plan_path,packs,work,output,*,name="Regional world",checkpoint=lamb
                             path,m,receipt=region_meta(r,packs,NAMES)
                             if receipt!={k:v for k,v in inputs[index].items() if k!="id"}:raise ValueError("Region changed before final readback.")
                             with np.load(path/"park.npz",allow_pickle=False) as data:arrays=dict(data)
-                            for gx,gz,cx,cz,owned in coordinates(plan,r):
-                                if not owned:continue
-                                checkpoint();v,start=chunk_volume(arrays,cx,cz,base);validate_volume(v,start,NAMES)
-                                if j.execute("SELECT digest FROM chunks WHERE x=? AND z=?",(gx,gz)).fetchone()!=(digest(v,start),):raise ValueError("Checkpoint chunk hash differs.")
-                                n,k=verify_chunk(reopened,gx,gz,v,start,decode);checked+=n;keys+=k;blocks+=int(np.count_nonzero(v))
+                            def recompose(item):
+                                gx,gz,cx,cz,_=item
+                                v,start=chunk_volume(arrays,cx,cz,base);validate_volume(v,start,NAMES)
+                                return gx,gz,v,start,digest(v,start),int(np.count_nonzero(v))
+                            core=(item for item in coordinates(plan,r) if item[-1])
+                            with closing(bounded_parallel(recompose,core,workers,checkpoint)) as results:
+                                for gx,gz,v,start,content_hash,count in results:
+                                    checkpoint()
+                                    if j.execute("SELECT digest FROM chunks WHERE x=? AND z=?",(gx,gz)).fetchone()!=(content_hash,):raise ValueError("Checkpoint chunk hash differs.")
+                                    n,k=verify_chunk(reopened,gx,gz,v,start,decode);checked+=n;keys+=k;blocks+=count
                             del arrays
                         if keys!=record_count:raise ValueError("Unexpected native database records.")
+                timing["archive_and_final_readback_s"]=time.perf_counter()-stage_started
                 report={"schema":1,"experimental_offline_assembly":True,"plan_sha256":plan["plan_sha256"],"identity":identity,
                         "chunks":plan["chunks"],"regions":plan["region_count"],"blocks":blocks,"global_base_y":base,
                         "vertical_offset_m":-32,"spawn_xyz":spawn,"full_volume_voxels_checked":checked,
                         "archive_roundtrip_passed":True,"overlap_hash_agreement":True,"output_sha256":sha(staged),
-                        "minecraft_client_tested":False,"physical_accuracy_verified":False}
+                        "minecraft_client_tested":False,"physical_accuracy_verified":False,
+                        "performance":{"chunk_workers":workers,"metadata_workers":min(workers,2),"maximum_inflight_chunk_results":2*workers,"active_region_packs":1,"single_database_writer":True,"timings":timing,"elapsed_s":time.perf_counter()-started}}
                 staged.replace(output)
                 output.with_suffix(".json").write_text(json.dumps(report,indent=2),encoding="utf-8")
                 return report
@@ -249,5 +310,6 @@ def assemble(plan_path,packs,work,output,*,name="Regional world",checkpoint=lamb
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("plan",type=Path);p.add_argument("packs",type=Path);p.add_argument("work",type=Path);p.add_argument("output",type=Path);p.add_argument("--name",default="Regional world")
-    a=p.parse_args();print(json.dumps(assemble(a.plan,a.packs,a.work,a.output,name=a.name,progress=lambda e:print(json.dumps(e),flush=True)),indent=2))
+    p.add_argument("--workers",type=int,default=None,help="Chunk worker threads (1–16); default auto")
+    a=p.parse_args();print(json.dumps(assemble(a.plan,a.packs,a.work,a.output,name=a.name,workers=a.workers,progress=lambda e:print(json.dumps(e),flush=True)),indent=2))
 if __name__=="__main__":main()
