@@ -7,6 +7,7 @@ import 'leaflet/dist/leaflet.css';
 import {createIcons, icons} from 'lucide';
 import {Preview} from './preview';
 import './style.css';
+import {areaFeedback,buildFeedback} from './build-feedback.js';
 const $=s=>document.querySelector(s);
 const icon=name=>`<i data-lucide="${name}"></i>`;
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -65,6 +66,11 @@ stats.after(buildDetails);buildDetails.append(stats.parentElement.querySelector(
 const sourceButton=document.querySelector('nav [data-page="sources"]');
 sourceButton.classList.add('secondary-nav');
 const settingsButton=document.querySelector('nav [data-page="settings"]');settingsButton.classList.add('secondary-nav');
+const areaCard=document.createElement('div');areaCard.className='area-card';areaCard.setAttribute('role','status');areaCard.setAttribute('aria-live','polite');
+areaCard.innerHTML='<div><strong id="area-title">Choose your build area</strong><p id="area-message">Select area, then drag across the map.</p></div><div class="area-actions"><button id="fit-area" disabled>Show area</button><button id="clear-area" disabled>Clear</button></div>';
+document.querySelector('.map-panel').after(areaCard);
+const stageDetail=document.createElement('p');stageDetail.id='stage-detail';stageDetail.className='stage-detail';$('#stage').after(stageDetail);$('#stage').setAttribute('role','status');$('#stage').setAttribute('aria-live','polite');
+function showBuildFeedback(event){const feedback=buildFeedback(event);if(!feedback)return;$('#stage').textContent=feedback.title;$('#stage').dataset.tone=feedback.tone;$('#stage-detail').textContent=feedback.detail;}
 function refreshIcons(){createIcons({icons,attrs:{'stroke-width':1.7}});}
 refreshIcons();
 let edition='java';
@@ -76,16 +82,54 @@ const osLayer=new (L.GridLayer.extend({createTile(coords,done){const img=documen
 L.control.layers({'Street map':streets,'OS Outdoor':osLayer}).addTo(map);
 const aerial=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{attribution:'Tiles © Esri — imagery providers',maxZoom:19});
 $('#street').onclick=()=>{map.removeLayer(aerial);streets.addTo(map);$('#street').classList.add('selected');$('#aerial').classList.remove('selected');};$('#aerial').onclick=()=>{map.removeLayer(streets);aerial.addTo(map);$('#aerial').classList.add('selected');$('#street').classList.remove('selected');};
-let drawing=false,start,moveStart,moveBounds;
-function setSelection(bounds){selection=bounds;if(rectangle)rectangle.setBounds(bounds);else{rectangle=L.rectangle(bounds,{color:'#91e2c4',weight:2,fillColor:'#91e2c4',fillOpacity:.12}).addTo(map);rectangle.on('mousedown',e=>{if(drawing)return;L.DomEvent.stopPropagation(e.originalEvent);moveStart=e.latlng;moveBounds=rectangle.getBounds();map.dragging.disable();});}updateSelection();renderHandles();}
+let drawing=false,start,moveStart,moveBounds,previousSelection,selectionLabel;
 let handles=[];
-function renderHandles(){handles.forEach(h=>map.removeLayer(h));handles=[];if(!selection)return;for(const [corner,opposite] of [[selection.getNorthWest(),selection.getSouthEast()],[selection.getNorthEast(),selection.getSouthWest()],[selection.getSouthEast(),selection.getNorthWest()],[selection.getSouthWest(),selection.getNorthEast()]]){const h=L.marker(corner,{draggable:true,icon:L.divIcon({className:'resize-handle',iconSize:[10,10]})}).addTo(map);h.on('drag',()=>{selection=L.latLngBounds(h.getLatLng(),opposite);rectangle.setBounds(selection);updateSelection();});h.on('dragend',renderHandles);handles.push(h);}}
-$('#import-terrain').onclick=async()=>{try{const r=await invoke('import_terrain');if(r){$('#terrain-source').value='imported';document.querySelector('[data-layer=terrain]').checked=true;notify(`Elevation imported · ${r.resolution} m source grid. Resampled to Minecraft blocks.`);}}catch(e){notify(e.message,true);}};
-$('#draw').onclick=()=>{drawing=!drawing;$('#draw').classList.toggle('active',drawing);$('#map-hint').textContent=drawing?'Click and drag to select a rectangular area':'Drag the selection to move it; drag a corner to resize';if(drawing)map.dragging.disable();else map.dragging.enable();};
-map.on('mousedown',e=>{if(drawing){start=e.latlng;}});map.on('mousemove',e=>{if(start&&drawing){selection=L.latLngBounds(start,e.latlng);if(rectangle)rectangle.setBounds(selection);else rectangle=L.rectangle(selection,{color:'#91e2c4',weight:2,fillOpacity:.12}).addTo(map);updateSelection();}else if(moveStart){const lat=e.latlng.lat-moveStart.lat,lng=e.latlng.lng-moveStart.lng;selection=L.latLngBounds([moveBounds.getSouth()+lat,moveBounds.getWest()+lng],[moveBounds.getNorth()+lat,moveBounds.getEast()+lng]);rectangle.setBounds(selection);updateSelection();}});
-function endDraw(){if(start){const b=selection;map.removeLayer(rectangle);rectangle=null;start=null;drawing=false;$('#draw').classList.remove('active');if(b)setSelection(b);$('#map-hint').textContent='Drag selection to move · drag a corner to resize';}if(moveStart){moveStart=null;renderHandles();}map.dragging.enable();}
+const selectionStyle={color:'#d2f394',weight:3,fillColor:'#acd782',fillOpacity:.22,className:'build-boundary'};
+function setSelection(bounds){
+ selection=bounds;
+ if(rectangle)rectangle.setBounds(bounds);
+ else{rectangle=L.rectangle(bounds,selectionStyle).addTo(map);rectangle.on('mousedown',e=>{if(drawing)return;L.DomEvent.stopPropagation(e.originalEvent);moveStart=e.latlng;moveBounds=rectangle.getBounds();map.dragging.disable();$('#map-hint').textContent='Moving build area — release to place';});}
+ updateSelection();renderHandles();
+}
+function renderHandles(){
+ handles.forEach(h=>map.removeLayer(h));handles=[];if(!selection||drawing)return;
+ for(const [index,[corner,opposite]] of [[selection.getNorthWest(),selection.getSouthEast()],[selection.getNorthEast(),selection.getSouthWest()],[selection.getSouthEast(),selection.getNorthWest()],[selection.getSouthWest(),selection.getNorthEast()]].entries()){
+  const h=L.marker(corner,{draggable:true,title:'Drag to resize build area',icon:L.divIcon({className:`resize-handle corner-${index}`,iconSize:[20,20],iconAnchor:[10,10]})}).addTo(map);
+  h.on('dragstart',()=>$('#map-hint').textContent='Resizing build area — release to keep this size');
+  h.on('drag',()=>{selection=L.latLngBounds(h.getLatLng(),opposite);rectangle.setBounds(selection);updateSelection();});
+  h.on('dragend',()=>{renderHandles();$('#map-hint').textContent='Drag inside to move · drag a corner to resize';});handles.push(h);
+ }
+}
+function drawingMode(value){drawing=value;$('#draw').classList.toggle('active',value);$('#draw').setAttribute('aria-pressed',String(value));$('#draw').innerHTML=icon(value?'x':'scan')+(value?' Cancel selection':' '+(selection?'Redraw area':'Select area'));document.querySelector('.map-wrap').classList.toggle('selecting',value);if(value){map.dragging.disable();$('#map-hint').textContent='Drag from one corner to the opposite corner · Esc to cancel';}else{map.dragging.enable();$('#map-hint').textContent=selection?'Drag inside to move · drag a corner to resize':'Select area, then drag across the map';}refreshIcons();renderHandles();updateSelection();}
+function clearSelection(){if(rectangle)map.removeLayer(rectangle);if(selectionLabel)map.removeLayer(selectionLabel);rectangle=null;selectionLabel=null;selection=null;start=null;moveStart=null;drawingMode(false);}
+function cancelDrawing(){start=null;if(previousSelection)setSelection(previousSelection);else clearSelection();drawingMode(false);}
+$('#draw').onclick=()=>{if(drawing){cancelDrawing();return;}previousSelection=selection;drawingMode(true);};
+$('#clear-area').onclick=clearSelection;$('#fit-area').onclick=()=>{if(selection)map.fitBounds(selection,{padding:[55,55],maxZoom:19});};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&drawing)cancelDrawing();});
+$('#import-terrain').onclick=async()=>{try{const r=await invoke('import_terrain');if(r){$('#terrain-source').value='imported';document.querySelector('[data-layer=terrain]').checked=true;notify(`Elevation imported · ${r.resolution} m source grid.`);}}catch(e){notify(e.message,true);}};
+map.on('mousedown',e=>{if(drawing){start=e.latlng;}});
+map.on('mousemove',e=>{
+ if(start&&drawing){setSelection(L.latLngBounds(start,e.latlng));}
+ else if(moveStart){const lat=e.latlng.lat-moveStart.lat,lng=e.latlng.lng-moveStart.lng;selection=L.latLngBounds([moveBounds.getSouth()+lat,moveBounds.getWest()+lng],[moveBounds.getNorth()+lat,moveBounds.getEast()+lng]);rectangle.setBounds(selection);updateSelection();}
+});
+function endDraw(){
+ if(start){const moved=selection&&map.distance(selection.getSouthWest(),selection.getNorthEast())>=1;start=null;if(!moved){$('#map-hint').textContent='Click and drag to draw an area, or press Esc to cancel';return;}drawingMode(false);}
+ if(moveStart){moveStart=null;renderHandles();$('#map-hint').textContent='Drag inside to move · drag a corner to resize';}if(!drawing)map.dragging.enable();
+}
 map.on('mouseup',endDraw);document.addEventListener('mouseup',()=>{if(start||moveStart)endDraw();});
-function updateSelection(){if(!selection)return;const width=map.distance(selection.getSouthWest(),selection.getSouthEast()),height=map.distance(selection.getSouthWest(),selection.getNorthWest()),area=width*height,blocks=area*32;$('#dimensions').innerHTML=`${Math.round(width)} × ${Math.round(height)} <em>m</em>`;$('#chunks').textContent=Math.ceil(width/16)*Math.ceil(height/16);$('#blocks').textContent=new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(blocks);$('#storage').textContent=`${Math.ceil(blocks*110/1e6)} MB`;$('#selection-state').textContent=`${(area/1e6).toFixed(3)} km² selected`;$('#coords').textContent=`${selection.getCenter().lat.toFixed(4)}° N, ${selection.getCenter().lng.toFixed(4)}° E`;$('#area-warning').classList.toggle('hidden',area<100000);$('#area-warning').textContent=area>($('#engine').value==='phase55'?3950000:250000)?($('#engine').value==='phase55'?'Area exceeds the full backend’s aligned 4 km² limit. Resize the selection.':'Area exceeds the 0.25 km² legacy preview limit. Resize the selection.'):'Large selection: generation may reach the 2 million voxel budget.';}
+function updateSelection(){
+ $('#fit-area').disabled=!selection;$('#clear-area').disabled=!selection;
+ if(!selection){$('#generate').disabled=true;$('#area-title').textContent='Choose your build area';$('#area-message').textContent='Select area, then drag across the map.';areaCard.dataset.tone='idle';for(const id of ['dimensions','chunks','blocks','storage'])$('#'+id).textContent='—';$('#selection-state').textContent='Select an area to begin';$('#coords').textContent='No area selected';$('#area-warning').classList.add('hidden');return;}
+ const width=map.distance(selection.getSouthWest(),selection.getSouthEast()),height=map.distance(selection.getSouthWest(),selection.getNorthWest()),area=width*height,blocks=area*32,feedback=areaFeedback(width,height,$('#engine').value);
+ const dimensions=`${Math.round(width)} × ${Math.round(height)} m`;
+ $('#dimensions').textContent=dimensions;$('#chunks').textContent=Math.ceil(width/16)*Math.ceil(height/16);$('#blocks').textContent=new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(blocks);$('#storage').textContent=`${Math.ceil(blocks*110/1e6)} MB`;$('#selection-state').textContent=`${(area/1e6).toFixed(3)} km² selected`;$('#coords').textContent=`${selection.getCenter().lat.toFixed(4)}°, ${selection.getCenter().lng.toFixed(4)}°`;
+ $('#area-title').textContent=`${dimensions} · ${(area/1e6).toFixed(3)} km²`;$('#area-message').textContent=drawing?'Release to select this area.':feedback.message;areaCard.dataset.tone=feedback.tone;$('#generate').disabled=!feedback.valid||drawing||active;
+ rectangle?.setStyle({color:feedback.valid?'#d2f394':'#f0b27b',fillColor:feedback.valid?'#acd782':'#e6a46c'});
+ if(!selectionLabel)selectionLabel=L.marker(selection.getCenter(),{interactive:false,keyboard:false,icon:L.divIcon({className:'area-map-label',html:'',iconSize:[180,30],iconAnchor:[90,15]})}).addTo(map);
+ selectionLabel.setLatLng(selection.getCenter());selectionLabel.getElement().textContent=dimensions;
+ $('#area-warning').classList.toggle('hidden',feedback.tone==='ready');$('#area-warning').textContent=feedback.message;
+}
+updateSelection();
 $('#search-form').onsubmit=async e=>{e.preventDefault();const button=$('#search-form button');button.disabled=true;button.textContent='Searching…';try{const results=await invoke('search',{query:$('#query').value});$('#search-results').innerHTML=results.length?results.map((r,i)=>`<button data-result="${i}">${icon('map-pin')}<span>${escape(r.display_name)}</span>${icon('arrow-up-right')}</button>`).join(''):'<p class="micro">No matching places found.</p>';document.querySelectorAll('[data-result]').forEach(b=>b.onclick=()=>{const result=results[Number(b.dataset.result)];map.setView([+result.lat,+result.lon],17);$('#search-results').innerHTML='';});refreshIcons();}catch(err){notify(err.message,true);}finally{button.disabled=false;button.innerHTML=`Search ${icon('arrow-right')}`;refreshIcons();}};
 function setEdition(value,format){
   if($('#engine').value==='phase55'){value='bedrock';}
@@ -99,10 +143,10 @@ function setEdition(value,format){
 document.querySelectorAll('[data-edition]').forEach(b=>b.onclick=()=>setEdition(b.dataset.edition));document.querySelectorAll('[data-layer]').forEach(b=>b.onchange=()=>$('#layer-count').textContent=`${document.querySelectorAll('[data-layer]:checked').length} active`);
 $('#test-os').onclick=async()=>{try{await invoke('test_os');$('#key-result').textContent='OS Maps API connected. Select OS Outdoor in the map layer control.';}catch(e){$('#key-result').textContent=e.message;}};
 $('#output').onclick=async()=>{try{output=await invoke('choose_output');$('#output span').textContent=output;}catch(e){notify(e.message,true);}};
-async function generate(request){if(active){notify('A generation is already running.');return;}try{const result=await invoke('start',request);active=true;currentRequest=request;page('studio');preview?.reset();$('#preview-empty').classList.add('hidden');$('#quality').textContent='Accuracy findings will appear after reconstruction.';$('#job-status').textContent='RUNNING';$('#generation-subtitle').textContent=`${request.name} / Job ${result.id} / 1:1 metric draft`;for(const id of ['records','rate','chunks-live','features-live','requests-live','native-chunks','native-blocks'])$('#'+id).textContent='0';$('#eta').textContent='Not estimated';$('#coverage').textContent='Unavailable';$('#native-chunks').previousElementSibling.textContent='Native chunks written';$('#native-blocks').previousElementSibling.textContent='Native blocks composed';}catch(e){notify(e.message,true);}}
+async function generate(request){if(active){notify('A generation is already running.');return;}try{$('#generate').disabled=true;const result=await invoke('start',request);active=true;updateSelection();showBuildFeedback({stage:'Preparing reconstruction'});currentRequest=request;page('studio');preview?.reset();$('#preview-empty').classList.add('hidden');$('#quality').textContent='Accuracy findings will appear after reconstruction.';$('#job-status').textContent='RUNNING';$('#generation-subtitle').textContent=`${request.name} / Job ${result.id} / 1:1 metric draft`;for(const id of ['records','rate','chunks-live','features-live','requests-live','native-chunks','native-blocks'])$('#'+id).textContent='0';$('#eta').textContent='Not estimated';$('#coverage').textContent='Unavailable';$('#native-chunks').previousElementSibling.textContent='Native chunks written';$('#native-blocks').previousElementSibling.textContent='Native blocks composed';}catch(e){updateSelection();notify(e.message,true);}}
 function setEngine(){const full=$('#engine').value==='phase55';document.querySelector('.automatic-build strong').textContent=full?'Full-detail build':'Legacy preview';document.querySelector('.automatic-build p').textContent=full?'1 m terrain, surface heights & LiDAR':'Reduced detail · optional coarse terrain';document.querySelector('.automatic-build small').textContent=full?'Bedrock Edition · data chosen automatically':'Choose edition and layers in advanced settings';document.querySelectorAll('[data-layer]').forEach(e=>{e.disabled=full;if(full)e.checked=true;});document.querySelector('[data-edition=java]').disabled=full;$('#terrain-source').disabled=full;$('#terrain-source').closest('details').classList.toggle('hidden',full);document.querySelector('.layer-panel details').classList.toggle('hidden',full);document.querySelector('[data-layer=terrain]').closest('label').querySelector('small').textContent=full?'EA DTM/DSM 1m and LiDAR evidence':'OS Terrain 50 or imported grid';$('#api-plan').textContent=full?`Planning envelope at 32m height. Full acquisition is paginated across multiple providers; an exact request estimate is unavailable. Local cap: ${settings.generation??'—'} attempts per generation.`:'Planning envelope at 32m height. Legacy geometry typically needs 0–2 attempts with cache/retry; map tiles and searches are separate.';if(full){setEdition('bedrock');$('#engine-status').textContent=fullBackend?.available?`Full engine ready · EA DTM 1m, DSM, LiDAR and OS audits. Local request cap: ${settings.generation??'—'} per generation. Existing limits are never raised automatically.`:fullBackend?'Full engine dependencies missing: '+fullBackend.missing.join(', '):'Full backend selected. Missing data stops generation; no coarse fallback.';}else{$('#engine-status').textContent='Explicit legacy preview mode: lower-detail extrusion and optional Terrain 50. This does not match the latest reconstruction backend.';setEdition(edition);}}
-$('#engine').onchange=setEngine;
-$('#generate').onclick=()=>{if(!selection){notify('Select an area on the map first.',true);return;}generate({engine:$('#engine').value,name:$('#world-name').value.trim()||'Untitled world',bbox:[selection.getWest(),selection.getSouth(),selection.getEast(),selection.getNorth()],edition,export_format:$('#export-format').value,provider:$('#provider').value,terrain_source:$('#terrain-source').value,layers:[...document.querySelectorAll('[data-layer]:checked')].map(e=>e.dataset.layer)});};
+$('#engine').onchange=()=>{setEngine();updateSelection();};
+$('#generate').onclick=()=>{if($('#generate').disabled)return;if(!selection){notify('Select an area on the map first.',true);return;}generate({engine:$('#engine').value,name:$('#world-name').value.trim()||'Untitled world',bbox:[selection.getWest(),selection.getSouth(),selection.getEast(),selection.getNorth()],edition,export_format:$('#export-format').value,provider:$('#provider').value,terrain_source:$('#terrain-source').value,layers:[...document.querySelectorAll('[data-layer]:checked')].map(e=>e.dataset.layer)});};
 function viewStats(stats){
   $('#view-count').textContent=`${stats.played.toLocaleString()} / ${stats.available.toLocaleString()} source records · ${stats.blocks.toLocaleString()} world blocks`;
   $('#view-state').textContent=!stats.available?'Waiting for source blocks':stats.paused?'View paused · generation continues':stats.caughtUp?(active?'Live · caught up':'Construction playback complete'):`Printing blocks${stats.meshing?' · meshing chunks':''}`;
@@ -114,9 +158,9 @@ function viewStats(stats){
 function onEvent(event){
   if(event.type==='paused')$('#job-status').textContent='PAUSED';
   if(event.type==='resumed')$('#job-status').textContent='RUNNING';
-  if(event.stage)$('#stage').textContent=event.stage;
+  showBuildFeedback(event);
   if(event.elapsed!==undefined)$('#elapsed').textContent=event.elapsed+'s';
-  if(event.type==='download')$('#stage').textContent=`Downloading OS terrain · ${(event.downloaded_bytes/1e6).toFixed(1)} / ${(event.total_bytes/1e6).toFixed(1)} MB`;
+  
   if(event.type==='palette'){
     if(preview)preview.begin(event.job,event.palette).catch(error=>notify(error.message,true));
   }
@@ -134,7 +178,7 @@ function onEvent(event){
   }
   if(event.type==='usage')$('#requests-live').textContent=Object.values(event.providers).reduce((a,b)=>a+b,0)+(event.cached?' · cached':'');
   if(['complete','error','cancelled'].includes(event.type)){
-    active=false;
+    active=false;updateSelection();
     $('#job-status').textContent=event.type==='complete'?'COMPLETE':event.type.toUpperCase();
     if(event.type==='complete'){
       const native=event.native_export&&event.export;
@@ -150,7 +194,7 @@ function onEvent(event){
       $('#eta').textContent='Complete';
       notify(native?(event.export.edition==='bedrock'?'Bedrock':'Java')+' world exported and validated.':'Reconstruction complete. Voxel data and accuracy report saved.');
       refreshIcons();
-    }else if(event.message){$('#stage').textContent=event.message;notify(event.message,true);}
+    }else if(event.message){notify(event.message,true);}
     loadState();
   }
 }
@@ -166,7 +210,7 @@ async function watchBuild(id){
 }
 async function revealJob(id){try{await invoke('reveal_job',{id});}catch(e){notify(e.message,true);}}
 
-for(const [id,action]of [['pause-job','pause'],['resume-job','resume'],['cancel-job','cancel']])$('#'+id).onclick=async()=>{try{await invoke(action);$('#stage').textContent=action==='pause'?'Pause requested at next safe batch boundary':action==='cancel'?'Cancellation requested…':'Resuming reconstruction…';}catch(e){notify(e.message,true);}};
+for(const [id,action]of [['pause-job','pause'],['resume-job','resume'],['cancel-job','cancel']])$('#'+id).onclick=async()=>{try{await invoke(action);$('#stage').textContent=action==='pause'?'Pausing safely…':action==='cancel'?'Stopping build…':'Resuming build…';$('#stage-detail').textContent='Waiting for the engine to confirm. Current work may finish first.';$('#stage').dataset.tone='working';}catch(e){notify(e.message,true);}};
 $('#fit-view').onclick=()=>{if(preview){preview.manualCamera=false;preview.fit();}};
 $('#texture-pack').onclick=async()=>{try{const pack=await invoke('texture_pack');if(pack&&preview){await preview.textures(pack);notify('Local resource-pack textures applied. Exported block assignments are unchanged.');}}catch(error){notify(error.message,true);}};
 $('#pause-preview').onclick=()=>{visualizePaused=!visualizePaused;if(preview)preview.paused=visualizePaused;$('#pause-preview').innerHTML=icon(visualizePaused?'play':'pause')+(visualizePaused?' Resume preview':' Pause preview');refreshIcons();};$('#speed').onchange=e=>{if(preview)preview.speed=+e.target.value;};$('#cinematic').onchange=e=>{if(preview){preview.cinematic=e.target.checked;if(e.target.checked)preview.manualCamera=true;}};
