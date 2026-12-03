@@ -14,6 +14,8 @@ from .palette import FEATURE_PALETTE
 RECORD=struct.Struct('<iiii')
 FORMAT='voxel-mapper-placements-v1'
 SURFACE_FORMAT='voxel-mapper-surface-v2'
+OVERVIEW_FORMAT='voxel-mapper-overview-v3'
+MAX_TILES=65536
 COMPACT=struct.Struct('<hhhH')
 SAMPLE_SIDE=6
 PER_CHUNK=2048
@@ -113,10 +115,67 @@ class SurfaceWriter:
         self.count+=len(cells);self.sample_chunks+=1
     def close(self):self.stream.close()
 
+def overview_step(shape):
+    h,w=shape
+    if min(h,w)<16 or h%16 or w%16 or h*w>4_000_000:raise ValueError("Invalid preview extent.")
+    for step in (1,2,4,8,16):
+        if (h//step)*(w//step)<=MAX_TILES and max(h,w)//step<=32767:return step
+    raise ValueError("Overview extent exceeds compact coordinate range.")
+
+def overview_cells(volume,step,start):
+    """One measured/composed column top per occupied tile.
+    Prefer the column nearest the centre, not the highest outlier.
+    The material and height come from the same actual voxel.
+    """
+    import numpy as np
+    if volume.ndim!=3 or volume.shape[0]!=16 or volume.shape[2]!=16 or not 1<=volume.shape[1]<=384 or start<-64 or start+volume.shape[1]>320:
+        raise ValueError("Invalid overview volume.")
+    if step not in (1,2,4,8,16):raise ValueError("Invalid overview step.")
+    solid=volume!=0
+    occupied=solid.any(axis=1)
+    tops=volume.shape[1]-1-np.argmax(solid[:,::-1,:],axis=1)
+    n=16//step
+    cells=occupied.reshape(n,step,n,step).transpose(0,2,1,3).reshape(n,n,step*step)
+    axis=np.arange(step)*2-(step-1)
+    distance=(axis[:,None]**2+axis[None,:]**2).ravel()
+    scores=np.where(cells,distance,10000)
+    choice=scores.argmin(axis=2)
+    tx,tz=np.where(cells.any(axis=2))
+    pick=choice[tx,tz]
+    x=tx*step+pick//step;z=tz*step+pick%step
+    y=tops[x,z]
+    return np.column_stack((tx,y+start,tz,volume[x,y,z].astype(np.int32)+1))
+
+class OverviewWriter:
+    """Whole-extent area-adaptive surface tiles. Visual LOD only."""
+    def __init__(self,folder,palette,shape):
+        self.folder=Path(folder);self.count=0;self.sample_chunks=0
+        h,w=shape;self.step=overview_step(shape)
+        self.width=w;self.height=h;self.palette_size=len(palette)
+        self.info={"format":OVERVIEW_FORMAT,"stride":COMPACT.size,"palette":palette,
+                   "origin":[0,0,0],"preview_kind":"whole_area_overview",
+                   "sample_extent_m":[w,h],"tile_size_m":self.step,
+                   "total_chunks":w*h//256,"maximum_records":w*h//self.step**2,
+                   "coordinates":"Tile indices x and reflected z; y is actual block altitude.",
+                   "materials":"Representative composed column tops expanded to visual tiles; not exact geometry at coarse resolution."}
+        self.stream=(self.folder/"placements.bin").open("wb")
+        (self.folder/"preview.json").write_text(json.dumps(self.info),encoding="utf-8")
+    def write_native(self,cx,cz,volume,start):
+        import numpy as np
+        if not (0<=cx<self.width//16 and 0<=cz<self.height//16):raise ValueError("Overview chunk outside extent.")
+        if int(volume.min())<0 or int(volume.max())>=self.palette_size:raise ValueError("Invalid overview palette.")
+        cells=overview_cells(volume,self.step,start)
+        cells[:,0]+=cx*(16//self.step)
+        cells[:,2]=-(cells[:,2]+cz*(16//self.step))-1
+        if self.count+len(cells)>self.info["maximum_records"]:raise ValueError("Overview tile cap exceeded.")
+        self.stream.write(cells.astype("<i2").tobytes());self.stream.flush()
+        self.count+=len(cells);self.sample_chunks+=1
+    def close(self):self.stream.close()
+
 def metadata(folder):
     folder=Path(folder)
     result=json.loads((folder/'preview.json').read_text(encoding='utf-8'))
-    stride={FORMAT:RECORD.size,SURFACE_FORMAT:COMPACT.size}.get(result['format'])
+    stride={FORMAT:RECORD.size,SURFACE_FORMAT:COMPACT.size,OVERVIEW_FORMAT:COMPACT.size}.get(result['format'])
     if not stride or result['stride']!=stride:raise ValueError('Unsupported construction stream')
     result['records']=(folder/'placements.bin').stat().st_size//stride
     return result
@@ -133,7 +192,7 @@ def read_page(folder,offset,limit=4096,compressed=False):
         stream.seek(offset*stride);data=stream.read(count*stride)
     if len(data)%stride:raise ValueError('Construction stream is truncated')
     result={'offset':offset,'count':len(data)//stride,'available':available}
-    if info['format']==SURFACE_FORMAT:
+    if info['format'] in (SURFACE_FORMAT,OVERVIEW_FORMAT):
         result.update(encoding='i16-relative-v1',origin=info['origin'],compression='none')
         if compressed is True and data:
             packed=zlib.compress(data,1)

@@ -84,7 +84,7 @@ def publish_world(source,destination,receipt):
 def worker(root,job_dir,request,events,cancel,pause,settings):
     from .acquisition import Acquisition
     from .backend_http import guard
-    from .preview_stream import SurfaceWriter,SURFACE_FORMAT
+    from .preview_stream import OverviewWriter,OVERVIEW_FORMAT
     from tools.generate_surveyed_park import NAMES
     root,job_dir=Path(root),Path(job_dir);job_dir.mkdir(parents=True,exist_ok=True)
     started=time.monotonic();seq=0;writer=None;event_lock=threading.Lock()
@@ -114,8 +114,8 @@ def worker(root,job_dir,request,events,cancel,pause,settings):
         def prepare_preview(shape):
             nonlocal writer
             try:
-                writer=SurfaceWriter(job_dir,legend,shape)
-                emit('palette',palette=legend,preview_format=SURFACE_FORMAT,preview_kind=writer.info['preview_kind'],sample_extent_m=writer.info['sample_extent_m'],sample_chunk_limit=writer.info['sample_chunk_limit'],total_chunks=writer.info['total_chunks'])
+                writer=OverviewWriter(job_dir,legend,shape)
+                emit('palette',palette=legend,preview_format=OVERVIEW_FORMAT,preview_kind=writer.info['preview_kind'],sample_extent_m=writer.info['sample_extent_m'],tile_size_m=writer.info['tile_size_m'],maximum_records=writer.info['maximum_records'],total_chunks=writer.info['total_chunks'])
             except (OSError,ValueError):
                 emit('preview_warning',message='Surface preview unavailable; native generation continues.')
         last_update=0.0
@@ -144,7 +144,7 @@ def worker(root,job_dir,request,events,cancel,pause,settings):
         emit('blocks',records=total,preview_records=writer.count if writer else 0,chunks_touched=result['chunks'],features=None,rate=round(total/max(.001,time.monotonic()-started)))
         emit('export',chunks_written=result['chunks'],blocks_written=total)
         artifact=publish_world(artifact,job_dir/artifact.name,result)
-        report={'voxel_records':total,'preview_records':writer.count if writer else 0,'preview_kind':'bounded_surface_sample','issues':[{'severity':'limitation','reason':reason} for reason in result['limitations']],'limitations':result['limitations'],'backend_report':str(private/'generation/private-export-report.json'),'source_commit':SOURCE_COMMIT}
+        report={'voxel_records':total,'preview_records':writer.count if writer else 0,'preview_kind':'whole_area_overview','issues':[{'severity':'limitation','reason':reason} for reason in result['limitations']],'limitations':result['limitations'],'backend_report':str(private/'generation/private-export-report.json'),'source_commit':SOURCE_COMMIT}
         export_info={'path':str(artifact),'edition':'bedrock','target_version':'1.21.120','format':'bedrock-mcworld','archive_ok':True,'block_states_ok':True,'chunks_read_back':result['chunks'],'blocks_read_back':total,'valid':True}
         manifest.update(status='completed',report=report,blocks=total,export=export_info,elapsed=round(time.monotonic()-started,2))
         atomic_json(job_dir/'quality-report.json',report);atomic_json(job_dir/'export-validation.json',export_info)
