@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from PySide6.QtCore import QObject, QTimer, QUrl, Signal, Slot, QStandardPaths
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow
+from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow, QMessageBox
 from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
@@ -58,6 +58,37 @@ class Bridge(QObject):
                         self.respond(ident,{k:v for k,v in plan.items() if k!="regions"})
                     except Exception as exc:self.respond(ident,error=str(exc) if isinstance(exc,ValueError) else "Accurate large-area planning unavailable.")
                 self.pool.submit(plan_large)
+            elif action == "save_large_plan":
+                from .large_world import from_wgs84
+                plan=from_wgs84(data.get("bbox"),self.root/"backend-cache"/"datum")
+                path,_=QFileDialog.getSaveFileName(None,"Save regional plan","","JSON plan (*.json)")
+                if not path:self.respond(ident,None)
+                else:
+                    dest=Path(path)
+                    if dest.suffix.lower()!=".json":raise ValueError("Choose a JSON plan file.")
+                    # No overwrite: a plan is an immutable identity for existing packs.
+                    with dest.open("x",encoding="utf-8") as stream:json.dump(plan,stream,indent=2)
+                    self.respond(ident,{"saved":True,"regions":plan["region_count"]})
+            elif action == "start_regional":
+                if self.process and self.process.is_alive():raise ValueError("A generation is already running")
+                from .regional_desktop import worker as regional_worker,validate_plan
+                from .regional_world import read_plan
+                from .bedrock_storage import require_storage
+                require_storage()
+                path,_=QFileDialog.getOpenFileName(None,"Choose the exact saved regional plan","","JSON plan (*.json)")
+                if not path:self.respond(ident,None);return
+                if Path(path).stat().st_size>8*1024**2:raise ValueError("Regional plan exceeds the input budget.")
+                plan=validate_plan(read_plan(path))
+                packs=QFileDialog.getExistingDirectory(None,"Choose authorised private prepared regional packs")
+                if not packs:self.respond(ident,None);return
+                name=data.get("name","Regional world")
+                if not isinstance(name,str) or not 1<=len(name)<=100:raise ValueError("Invalid world name.")
+                if QMessageBox.question(None,"Experimental offline assembly",f"Build {plan['area_m2']/1e6:.3f} km² from {plan['region_count']} existing region packs? No paid acquisition. Confirm authorised private use of the source and derived world. Construction preview is unavailable.")!=QMessageBox.StandardButton.Yes:
+                    self.respond(ident,None);return
+                self.job_dir=self.output/new_job_id()
+                self.events=self.ctx.Queue(maxsize=128);self.cancel=self.ctx.Event();self.pause=self.ctx.Event();self.terminal=False
+                self.process=self.ctx.Process(target=regional_worker,args=(str(self.root),str(self.job_dir),path,packs,name,self.events,self.cancel,self.pause))
+                self.process.start();self.respond(ident,{"id":self.job_dir.name})
             elif action == "search":
                 if time.monotonic() - self.last_search < 1:
                     raise ValueError("Wait a second before searching again")
