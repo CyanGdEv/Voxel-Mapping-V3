@@ -66,17 +66,17 @@ export class Preview {
   setAvailable(count){this.available=Math.max(this.available,count);this.pull();}
   async pull(){
     if(!this.visible||!this.job||(!this.overview&&(!this.worker||!this.materials))||this.fetching||this.paused||this.received>=this.available||(!this.overview&&this.received-this.played>=32768))return;
-    const job=this.job,generation=this.generation;this.fetching=true;
+    const job=this.job,generation=this.generation;const initialReceived=this.received;this.fetching=true;
     try{
       const page=await this.read(job,this.received,4096,typeof DecompressionStream!=='undefined');
       if(generation!==this.generation)return;
       if(page.offset!==this.received)throw new Error('Construction stream position mismatch');
       if(page.count){const buffer=await decodePage(page);
         if(generation!==this.generation)return;
-        if(this.overview){this.overview.append(buffer);this.received+=page.count;this.bounds=this.overview.bounds;if(!this.manualCamera)this.fit();}
+        if(this.overview){this.overview.append(buffer);this.received+=page.count;this.bounds=this.overview.bounds;if(!this.manualCamera)this.fit();this.dirtyFrame=true;}
         else{this.worker.postMessage({type:'batch',job:this.token,buffer},[buffer]);this.received+=page.count;}}
     }catch(error){if(generation===this.generation){this.paused=true;this.onError(error.message);}}
-    finally{if(generation===this.generation){this.fetching=false;if(this.overview&&this.received<this.available&&!this.paused&&this.visible&&this.received>0)this.pull();}}
+    finally{if(generation===this.generation){this.fetching=false;if(this.overview&&this.received<this.available&&!this.paused&&this.visible&&this.received>initialReceived)this.pull();}}
   }
   message(message){
     if(message.job!==this.token)return;
