@@ -3,6 +3,11 @@ from voxel_mapper.studio.large_world import partition
 from voxel_mapper.studio.regional_desktop import validate_plan
 
 class RegionalDesktopTests(unittest.TestCase):
+    def setUp(self):
+        from unittest.mock import patch
+        # Resource policy is separately tested with deterministic injected values.
+        preflight=patch("voxel_mapper.studio.regional_desktop.require_resources",return_value={"ready":True})
+        preflight.start();self.addCleanup(preflight.stop)
     def test_initial_validated_envelope(self):
         self.assertEqual(validate_plan(partition([400000,340000,402000,342000]))["chunks"],15625)
         self.assertEqual(validate_plan(partition([400000,340000,405008,345008]))["chunks"],97969)
@@ -82,7 +87,7 @@ class RegionalDesktopTests(unittest.TestCase):
                 kwargs["progress"]({"index":1,"total":2,"stage":"region_verified"})
                 raise Cancelled()
             def finish(plan_path,pack_path,staging,artifact,**kwargs):
-                self.assertEqual(Path(pack_path),packs)
+                self.assertEqual(Path(pack_path).resolve(),packs.resolve())
                 self.assertEqual(json.loads(Path(plan_path).read_text()),plan)
                 v=np.full((16,1,16),ID["stone"],np.uint16)
                 kwargs["on_verified_chunk"](0,0,v,0)

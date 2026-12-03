@@ -8,7 +8,8 @@ from pathlib import Path
 from .jobs import atomic_json,Cancelled
 from .regional_world import assemble,read_plan,disk_check
 from .phase55 import publish_world
-MAX_DESKTOP_AREA=25_080_064
+from .regional_resources import VALIDATED_OFFLINE_AREA,require_resources,ResourceError,describe
+MAX_DESKTOP_AREA=VALIDATED_OFFLINE_AREA
 
 def validate_plan(plan):
     if plan["area_m2"]>MAX_DESKTOP_AREA:
@@ -81,6 +82,9 @@ def worker(root,job_dir,plan_file,packs,name,events,cancel,pause,approval=None,r
         disk_check(private);disk_check(job_dir)
         snapshot=private/"plan.json"
         manifest["plan_sha256"]=plan["plan_sha256"];atomic_json(job_dir/"job.json",manifest)
+        resources=require_resources(plan,private,job_dir,live=live)
+        atomic_json(private/"resource-preflight.json",resources)
+        emit("resources",stage="Checking local generation resources",resources=resources)
         if live:
             approved=approve(root/"cache",plan,load(root),**{k:approval[k] for k in APPROVAL_KEYS})
             if approved["paid_attempts_upper_bound"]<1:raise BudgetExceeded("No approved paid attempts remain.")
@@ -94,6 +98,8 @@ def worker(root,job_dir,plan_file,packs,name,events,cancel,pause,approval=None,r
             acquisition=live_prepare(snapshot,root,packs,**{k:approved[k] for k in APPROVAL_KEYS},progress=acquired,checkpoint=checkpoint,binding_path=private/"live-binding.txt")
             atomic_json(private/"acquisition-summary.json",acquisition)
             emit("regional_budget",stage="Source acquisition complete; validating overlaps",budget=acquisition["budget"])
+            resources=require_resources(plan,private,job_dir,live=False)
+            atomic_json(private/"resource-before-assembly.json",resources)
         else:emit("stage",stage="Validating prepared regional packs (offline)")
         from .regional_preview import RegionalOverview
         from tools.generate_surveyed_park import NAMES
@@ -148,6 +154,9 @@ def worker(root,job_dir,plan_file,packs,name,events,cancel,pause,approval=None,r
         emit("complete",stage="Regional native archive validated",report=report,path=str(job_dir),native_export=True,export=export)
     except Cancelled:
         manifest["status"]="cancelled";emit("cancelled",stage="Cancelled; private checkpoints retained")
+    except ResourceError as exc:
+        manifest.update(status="failed",error=str(exc))
+        emit("error",message=manifest["error"])
     except BudgetExceeded:
         manifest.update(status="failed",error="Approved local request or monetary budget reached. No world published; private checkpoints retained.")
         emit("error",message=manifest["error"])

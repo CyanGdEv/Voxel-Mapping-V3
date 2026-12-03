@@ -59,7 +59,10 @@ class Bridge(QObject):
                     try:
                         from .large_world import from_wgs84
                         plan=from_wgs84(data.get("bbox"),self.root/"backend-cache"/"datum")
-                        self.respond(ident,{k:v for k,v in plan.items() if k!="regions"})
+                        from .regional_resources import inspect_resources
+                        result={k:v for k,v in plan.items() if k!="regions"}
+                        result["resources"]=inspect_resources(plan,self.root,self.output)
+                        self.respond(ident,result)
                     except Exception as exc:self.respond(ident,error=str(exc) if isinstance(exc,ValueError) else "Accurate large-area planning unavailable.")
                 self.pool.submit(plan_large)
             elif action == "save_large_plan":
@@ -88,7 +91,9 @@ class Bridge(QObject):
                         raise ValueError("Original live approval expired or the pilot is disabled. No new spend authorised.")
                     detail=f"Continue with the original approved total cap of £{d['approval']['job_cap_pence']/100:.2f}, including prior attempts. Check your current dashboard and close other clients. No budget is reset or increased; incomplete regions may need further requests."
                 else:detail="Reuse the original prepared packs and verified regional checkpoints. No paid acquisition."
-                if QMessageBox.question(None,"Recover regional generation",detail)!=QMessageBox.StandardButton.Yes:
+                from .regional_resources import require_resources,describe
+                resources=require_resources(plan,private,folder,live=live)
+                if QMessageBox.question(None,"Recover regional generation",detail+"\n\n"+describe(resources))!=QMessageBox.StandardButton.Yes:
                     self.respond(ident,None);return
                 self.job_dir=folder
                 self.events=self.ctx.Queue(maxsize=128);self.cancel=self.ctx.Event();self.pause=self.ctx.Event();self.terminal=False
@@ -108,6 +113,10 @@ class Bridge(QObject):
                 if plan["area_m2"]>LIVE_MAX_AREA:raise ValueError("Live pilot is limited to 4 km²; offline assembly supports larger plans.")
                 name=data.get("name","Regional world")
                 if not isinstance(name,str) or not 1<=len(name)<=100:raise ValueError("Invalid world name.")
+                from .regional_resources import require_resources,describe
+                resources=require_resources(plan,self.root,self.output,live=True)
+                if QMessageBox.question(None,"Local resource preflight",describe(resources))!=QMessageBox.StandardButton.Yes:
+                    self.respond(ident,None);return
                 approval=approval_dialog(self.root/"cache",plan,self.settings,self.parent())
                 if approval is None:self.respond(ident,None);return
                 self.job_dir=self.output/new_job_id()
@@ -129,7 +138,9 @@ class Bridge(QObject):
                 if not packs:self.respond(ident,None);return
                 name=data.get("name","Regional world")
                 if not isinstance(name,str) or not 1<=len(name)<=100:raise ValueError("Invalid world name.")
-                if QMessageBox.question(None,"Experimental offline assembly",f"Build {plan['area_m2']/1e6:.3f} km² from {plan['region_count']} existing region packs? No paid acquisition. Confirm authorised private use of the source and derived world. A sampled surface overview will be attempted during verified assembly.")!=QMessageBox.StandardButton.Yes:
+                from .regional_resources import require_resources,describe
+                resources=require_resources(plan,self.root,self.output)
+                if QMessageBox.question(None,"Experimental offline assembly",f"Build {plan['area_m2']/1e6:.3f} km² from {plan['region_count']} existing region packs? No paid acquisition. Confirm authorised private use of the source and derived world. A sampled surface overview will be attempted during verified assembly.\n\n{describe(resources)}")!=QMessageBox.StandardButton.Yes:
                     self.respond(ident,None);return
                 self.job_dir=self.output/new_job_id()
                 self.events=self.ctx.Queue(maxsize=128);self.cancel=self.ctx.Event();self.pause=self.ctx.Event();self.terminal=False
