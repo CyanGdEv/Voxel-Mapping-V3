@@ -72,7 +72,7 @@ def source_inventory(folder):
 def policy_identity():
     from .phase55 import SOURCE_COMMIT,FLAGS
     return {"schema":SCHEMA,"backend_commit":SOURCE_COMMIT,"flags":FLAGS,
-            "mode":"offline_reuse_only","profile_policy":"phase55-context-profile-v1"}
+            "mode":"offline_reuse_only","profile_policy":"phase55-context-profile-v1","regional_pattern_policy":"bng-pattern-v1"}
 
 class Prepared(Exception):
     pass
@@ -106,12 +106,13 @@ def run_phase55(region,source,output,*,live=False,cache=None,checkpoint=lambda:N
     original_audit=engine.path_audit
     from contextlib import nullcontext
     from .python_worker import frozen_scripts
+    from .regional_variant import prepare as regional_prepare
     kwargs={}
     if live:
         if cache is None:raise ValueError('Private live cache root required.')
         cache=Path(cache);cache.mkdir(parents=True,exist_ok=True)
         kwargs={'public_elevation_cache':cache/'ea'/canonical(bounds),'public_lidar_cache':cache/'lidar','progress':lambda stage:checkpoint()}
-    with (nullcontext() if live else offline_guard()),frozen_scripts(),patch.dict(engine.PARKS,{profile:config}),patch.object(engine,"path_audit",audit),patch.object(engine,"make_reference",stop):
+    with (nullcontext() if live else offline_guard()),frozen_scripts(),patch.dict(engine.PARKS,{profile:config}),patch.object(engine,"prepare",regional_prepare),patch.object(engine,"path_audit",audit),patch.object(engine,"make_reference",stop):
         try:
             engine.run(profile,source,output,fetch_os=live,reuse_sources=not live,**kwargs,**FLAGS)
         except Prepared:pass

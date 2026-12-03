@@ -161,7 +161,8 @@ def disk_check(path,required=256*1024**2):
 
 def assemble(plan_path,packs,work,output,*,name="Regional world",workers=None,checkpoint=lambda:None,progress=lambda event:None):
     import numpy as np
-    from tools.generate_surveyed_park import chunk_volume,NAMES,native_block_spec
+    from tools.generate_surveyed_park import NAMES,native_block_spec
+    from .regional_patterns import composer
     from voxel_mapper.incremental_chunks import digest,codec_identity
     from .bedrock_storage import Database,require_storage
     from .phase55_native import palette,read_section,compare_records,extract,BLOCK_VERSION,BIOMES
@@ -177,16 +178,18 @@ def assemble(plan_path,packs,work,output,*,name="Regional world",workers=None,ch
     work.mkdir(parents=True,exist_ok=True);output.parent.mkdir(parents=True,exist_ok=True)
     disk_check(work)
     # Bind the entire prepared input set, palette and global Y policy to the journal.
-    inputs=[];offsets=set();bases=[]
+    inputs=[];offsets=set();bases=[];policies=set()
     stage_started=time.perf_counter()
     def inspect(r):
         _,m,receipt=region_meta(r,packs,NAMES)
-        return r["id"],m["vertical_offset_m"],m["ground_base_y"],receipt
+        composer(m) # validate regional origin and policy before staging
+        return r["id"],m["vertical_offset_m"],m["ground_base_y"],m.get("regional_pattern_policy","legacy-local"),receipt
     # Only metadata and checksum scans are parallel across regions.
     # Never load two complete region packs concurrently.
     with closing(bounded_parallel(inspect,plan["regions"],min(workers,2),checkpoint)) as results:
-        for rid,offset,depth,receipt in results:
-            inputs.append({"id":rid,**receipt});offsets.add(offset);bases.append(depth)
+        for rid,offset,depth,policy,receipt in results:
+            inputs.append({"id":rid,**receipt});offsets.add(offset);bases.append(depth);policies.add(policy)
+    if len(policies)!=1:raise ValueError("Mixed regional pattern policies; rebuild old region packs.")
     timing["input_preflight_s"]=time.perf_counter()-stage_started
     if len(offsets)!=1 or next(iter(offsets))!=-32:raise ValueError("Regions must share Phase 55's -32 m vertical offset.")
     base=min(bases)
@@ -223,6 +226,7 @@ def assemble(plan_path,packs,work,output,*,name="Regional world",workers=None,ch
                     path,m,receipt=region_meta(r,packs,NAMES)
                     if receipt!={k:v for k,v in inputs[index].items() if k!="id"}:raise ValueError("Region changed during assembly.")
                     with np.load(path/"park.npz",allow_pickle=False) as data:arrays=dict(data)
+                    chunk_volume=composer(m)
                     # A region is journaled only after every core write has verified.
                     # If interrupted, the same input replays deterministic keys.
                     def compose(item):
@@ -250,7 +254,7 @@ def assemble(plan_path,packs,work,output,*,name="Regional world",workers=None,ch
                     sx,sy,sz=m["spawn_xyz"];w,s,e,n=r["context_bounds_bng"];cw,cs,ce,cn=r["core_bounds_bng"]
                     if not (cw<=w+sx<ce and cs<n-sz<=cn and -64<sy<319):continue
                     with np.load(path/"park.npz",allow_pickle=False) as data:arrays=dict(data)
-                    v,start=chunk_volume(arrays,sx//16,sz//16,base);del arrays
+                    v,start=composer(m)(arrays,sx//16,sz//16,base);del arrays
                     i=sy-start;col=v[sx%16,:,sz%16]
                     below=col[:max(0,i)]
                     if len(below) and below.any() and not col[max(0,i-1):i+2].any():
@@ -282,6 +286,7 @@ def assemble(plan_path,packs,work,output,*,name="Regional world",workers=None,ch
                             path,m,receipt=region_meta(r,packs,NAMES)
                             if receipt!={k:v for k,v in inputs[index].items() if k!="id"}:raise ValueError("Region changed before final readback.")
                             with np.load(path/"park.npz",allow_pickle=False) as data:arrays=dict(data)
+                            chunk_volume=composer(m)
                             def recompose(item):
                                 gx,gz,cx,cz,_=item
                                 v,start=chunk_volume(arrays,cx,cz,base);validate_volume(v,start,NAMES)
@@ -297,7 +302,7 @@ def assemble(plan_path,packs,work,output,*,name="Regional world",workers=None,ch
                 timing["archive_and_final_readback_s"]=time.perf_counter()-stage_started
                 report={"schema":1,"experimental_offline_assembly":True,"plan_sha256":plan["plan_sha256"],"identity":identity,
                         "chunks":plan["chunks"],"regions":plan["region_count"],"blocks":blocks,"global_base_y":base,
-                        "vertical_offset_m":-32,"spawn_xyz":spawn,"full_volume_voxels_checked":checked,
+                        "vertical_offset_m":-32,"regional_pattern_policy":next(iter(policies)),"spawn_xyz":spawn,"full_volume_voxels_checked":checked,
                         "archive_roundtrip_passed":True,"overlap_hash_agreement":True,"output_sha256":sha(staged),
                         "minecraft_client_tested":False,"physical_accuracy_verified":False,
                         "performance":{"chunk_workers":workers,"metadata_workers":min(workers,2),"maximum_inflight_chunk_results":2*workers,"active_region_packs":1,"single_database_writer":True,"timings":timing,"elapsed_s":time.perf_counter()-started}}
