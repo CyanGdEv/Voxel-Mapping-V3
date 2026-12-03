@@ -4,7 +4,7 @@
 It bundles Python, Qt WebEngine, the frontend, and native Bedrock LevelDB storage.
 Python, Node.js and a compiler are not needed to **run** the executable.
 
-Download the Windows artifact, extract its ZIP and run `VoxelMapperStudio.exe`.
+Download `VoxelMapperStudio.exe` from the GitHub release and run it directly on Windows x64. This is a portable application, not an installer. If downloading a workflow artifact ZIP instead, extract it first.
 The executable extracts bundled components to the user's temporary directory on
 launch; the first startup can take several seconds. Keep the accompanying notices
 and SHA256 file when redistributing this development build. SmartScreen may identify
@@ -19,8 +19,9 @@ The packaged app can export Java 1.20.4 and Bedrock 1.20.50. Existing reconstruc
 limits and inferred-material warnings still apply. A successful executable test is
 not a Minecraft client import certification or a survey-accuracy guarantee.
 
-The [verified build report](WINDOWS-BUILD-VALIDATION.json) records the exact source
-commit, executable checksum, Windows test count and frozen diagnostic results.
+The [archived first-build report](WINDOWS-BUILD-VALIDATION.json) describes the original executable. For a newer release, use its SHA256.txt, voxel-exe-check.json and linked Windows workflow run.
+
+Terrain is acquired automatically for Great Britain. First use downloads about 160 MB of OS Terrain 50 data; unchanged data is reused. The source elevation resolution is 50 m, resampled into 1 m blocks. No manual elevation import is required. Saving an OS Data Hub key tests OS Maps API and selects OS Outdoor on success. The key needs OS Maps API permission; open terrain acquisition does not require a paid key.
 
 ## Build locally on Windows
 
