@@ -1,0 +1,78 @@
+{
+  "schema": "minecraft-saved-v9-height-observations-v1",
+  "source_uploaded_zip_sha256": "ccf12cdb64f085cf3a16ee2ce2b6e101f5dbc007f8cc88a10a94ebab1ef90c1d",
+  "minimum_world_y": -64,
+  "chunks": [
+    {
+      "chunk": [
+        179,
+        28
+      ],
+      "data3d_sha256": "5299ecdc6fd5aaddf388f9e15e116cf2211d6bcfbafbdc1d77ecfbbcae5a7565",
+      "observed_columns": 256,
+      "constant_offset_from_absolute_top_plus_one": 64,
+      "samples": [
+        {
+          "local_x": 0,
+          "local_z": 0,
+          "top_block_y": 85,
+          "stored_height": 150
+        },
+        {
+          "local_x": 0,
+          "local_z": 1,
+          "top_block_y": 86,
+          "stored_height": 151
+        },
+        {
+          "local_x": 0,
+          "local_z": 2,
+          "top_block_y": 86,
+          "stored_height": 151
+        },
+        {
+          "local_x": 0,
+          "local_z": 3,
+          "top_block_y": 80,
+          "stored_height": 145
+        }
+      ]
+    },
+    {
+      "chunk": [
+        180,
+        28
+      ],
+      "data3d_sha256": "1e9a832fe27bdf8bd2db12fa73a76198f8b764facc1d4ed8c44b0dbeacdafa59",
+      "observed_columns": 256,
+      "constant_offset_from_absolute_top_plus_one": 64,
+      "samples": [
+        {
+          "local_x": 0,
+          "local_z": 0,
+          "top_block_y": 84,
+          "stored_height": 149
+        },
+        {
+          "local_x": 0,
+          "local_z": 1,
+          "top_block_y": 83,
+          "stored_height": 148
+        },
+        {
+          "local_x": 0,
+          "local_z": 2,
+          "top_block_y": 83,
+          "stored_height": 148
+        },
+        {
+          "local_x": 0,
+          "local_z": 3,
+          "top_block_y": 83,
+          "stored_height": 148
+        }
+      ]
+    }
+  ],
+  "scope": "Eight scalar height observations from two Minecraft-saved chunks; no world binary or training imagery."
+}

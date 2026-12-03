@@ -1,0 +1,11 @@
+{
+  "schema": "explicit-material-area-overrides-v1",
+  "source": "User world review 2026-12-01: lakeside brick is weathered asphalt; all garden paving is weathered asphalt",
+  "priority": "User area correction overrides point-seeded brick inference",
+  "gardens_envelope_bng": [407170, 343130, 407750, 343405],
+  "gardens_envelope_source": "Existing Gardens OS acquisition envelope; operational scope, not surveyed garden boundary",
+  "weathered_route_toids": ["osgb1000002616152139"],
+  "material": "weathered_asphalt",
+  "render_recipe": "70 percent approved asphalt plus 30 percent approved stone",
+  "geometry_changed": false
+}
