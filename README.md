@@ -13,7 +13,7 @@ storage component; see [Bedrock setup and validation](docs/BEDROCK-EXPORT.md).
 
 ## Standalone Windows executable
 
-**[Download VoxelMapperStudio.exe for Windows x64](https://github.com/CyanGdEv/Voxel-Mapping-V3/releases/download/v3.2.0-dev2/VoxelMapperStudio.exe)**
+**[Download VoxelMapperStudio.exe for Windows x64](https://github.com/CyanGdEv/Voxel-Mapping-V3/releases/download/v3.2.0-dev3/VoxelMapperStudio.exe)**
 
 
 The Windows x64 development executable bundles Python, Qt, the interface and native

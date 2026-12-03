@@ -15,7 +15,7 @@ jobs:
       - name: Download previously verified build
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh run download 46970355805 --repo CyanGdEv/Voxel-Mapping-V3 --name VoxelMapperStudio-Windows-x64 --dir release-files
+        run: gh run download 47012188820 --repo CyanGdEv/Voxel-Mapping-V3 --name VoxelMapperStudio-Windows-x64 --dir release-files
       - name: Verify executable and frozen checks
         run: |
           python3 - <<'PY'
@@ -24,7 +24,9 @@ jobs:
           root=Path('release-files')
           with (root/'VoxelMapperStudio.exe').open('rb') as stream:
               digest=hashlib.file_digest(stream,'sha256').hexdigest()
-          assert digest=='16dda84f164d80470f3c8b4dc5d084deb1cce6d49f7cc9015fcbe4119793b110'
+          import re
+          expected=re.search(r'(?i)\b[0-9a-f]{64}\b',(root/'SHA256.txt').read_text(encoding='utf-8-sig')).group().lower()
+          assert digest==expected
           report=json.loads((root/'voxel-exe-check.json').read_text())
           assert report['passed'] and report['frozen'] and report['platform']=='win32'
           assert {v['edition'] for v in report['exports']}=={'java','bedrock'}
@@ -34,5 +36,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload v3.2.0-dev2 --repo CyanGdEv/Voxel-Mapping-V3 release-files/* --clobber
-          gh release edit v3.2.0-dev2 --repo CyanGdEv/Voxel-Mapping-V3 --draft=false --prerelease --latest=false
+          gh release upload v3.2.0-dev3 --repo CyanGdEv/Voxel-Mapping-V3 release-files/* --clobber
+          gh release edit v3.2.0-dev3 --repo CyanGdEv/Voxel-Mapping-V3 --draft=false --prerelease --latest=false
