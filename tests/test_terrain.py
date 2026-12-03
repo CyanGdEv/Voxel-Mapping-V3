@@ -24,7 +24,7 @@ class TerrainTests(unittest.TestCase):
     def test_os_key_is_header_only(self):
         acquisition=Mock();acquisition.cached.side_effect=lambda key,load,*args:(load(),False)
         response=Mock(status_code=200,content=b'\x89PNG\r\n\x1a\nbytes')
-        with patch('keyring.get_password',return_value='private-test-key'),patch('requests.get',return_value=response) as get:
+        with patch.dict('sys.modules',{'keyring':Mock(get_password=Mock(return_value='private-test-key'))}),patch('requests.get',return_value=response) as get:
             self.assertTrue(tile(acquisition,14,8186,5448).startswith('data:image/png'))
             self.assertNotIn('private-test-key',get.call_args.args[0])
             self.assertEqual(get.call_args.kwargs['headers'],{'key':'private-test-key'})
@@ -36,6 +36,8 @@ class TerrainTests(unittest.TestCase):
         from queue import Queue
         for edition,fmt in [('java','java-zip'),('bedrock','bedrock-mcworld')]:
             with self.subTest(edition=edition),tempfile.TemporaryDirectory() as tmp:
+                from voxel_mapper.studio.bedrock_storage import available
+                if edition=="bedrock" and not available():self.skipTest("Install native/bedrock_storage for Bedrock terrain checks")
                 root=Path(tmp)
                 (root/'terrain.asc').write_text('ncols 4\nnrows 4\nxllcorner 529900\nyllcorner 179900\ncellsize 50\nNODATA_value -9999\n'+('42 42 42 42\n'*4))
                 lon,lat=Transformer.from_crs(27700,4326,always_xy=True).transform(530000,180000)
