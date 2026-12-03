@@ -87,7 +87,7 @@ function onEvent(event){
     $('#records').textContent=event.records.toLocaleString();
     $('#rate').textContent=event.rate.toLocaleString();
     $('#chunks-live').textContent=event.chunks_touched;
-    $('#features-live').textContent=event.features;
+    $('#features-live').textContent=event.features??'Unavailable';
 
   }
   if(event.type==='export'){

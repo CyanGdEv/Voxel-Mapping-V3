@@ -91,12 +91,13 @@ def worker(root,job_dir,request,events,cancel,pause,settings):
         writer=PlacementWriter(job_dir,legend);emit('palette',palette=legend,preview_format='voxel-mapper-placements-v1')
         def blocks(cx,cz,volume,start,total,chunks):
             checkpoint();writer.write_native(cx,cz,volume,start)
-            emit('blocks',records=total,chunks_touched=chunks,features=0,rate=round(total/max(.001,time.monotonic()-started)))
+            emit('blocks',records=total,chunks_touched=chunks,features=None,rate=round(total/max(.001,time.monotonic()-started)))
+            emit('export',chunks_written=chunks,blocks_written=total)
         with guard(acquisition,job_dir.name,key,checkpoint):
             result,artifact=execute(request,job_dir/'source',job_dir/'generation',root/'backend-cache',emit,checkpoint,blocks)
         if not result.get('archive_roundtrip_passed'):raise ValueError('Native archive validation failed')
         native=json.loads(artifact.with_suffix('.json').read_text());total=native['blocks']
-        report={'voxel_records':total,'issues':[],'limitations':result['limitations'],'backend_report':str(job_dir/'generation/private-export-report.json'),'source_commit':SOURCE_COMMIT}
+        report={'voxel_records':total,'issues':[{'severity':'limitation','reason':reason} for reason in result['limitations']],'limitations':result['limitations'],'backend_report':str(job_dir/'generation/private-export-report.json'),'source_commit':SOURCE_COMMIT}
         export_info={'path':str(artifact),'edition':'bedrock','target_version':'1.21.120','format':'bedrock-mcworld','archive_ok':True,'block_states_ok':True,'chunks_read_back':result['chunks'],'blocks_read_back':total,'valid':True}
         manifest.update(status='completed',report=report,blocks=total,export=export_info,elapsed=round(time.monotonic()-started,2))
         atomic_json(job_dir/'quality-report.json',report);atomic_json(job_dir/'export-validation.json',export_info)

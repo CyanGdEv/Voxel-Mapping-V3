@@ -37,3 +37,12 @@ test('full backend palette fits the atlas without clipping high material IDs',()
   const mesh=world.mesh('0,0,0');
   assert.ok([...mesh.layers[0].uv].every(n=>n>=0&&n<=1));
 });
+
+test('native slab palette entries retain half-height and expose the adjacent upper face',()=>{
+  const world=new VoxelWorld([{id:1,name:'stone',priority:0},{id:2,name:'white_wool_slab',priority:0}]);
+  world.place(0,0,0,2);let mesh=world.mesh('0,0,0');
+  const ys=[...mesh.layers[0].position].filter((_,i)=>i%3===1);
+  assert.equal(Math.max(...ys),.5);
+  world.place(1,0,0,1);mesh=world.mesh('0,0,0');
+  assert.equal(mesh.layers[0].faces,11);
+});
