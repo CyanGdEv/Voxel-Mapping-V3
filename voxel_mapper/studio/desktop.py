@@ -242,6 +242,8 @@ class Bridge(QObject):
                     item["status"] = "interrupted"
                 item["path"] = str(path.parent)
                 item["construction_available"] = (path.parent/"preview.json").is_file() and (path.parent/"placements.bin").is_file()
+                if item.get("request",{}).get("engine") in ("regional-offline","regional-live"):
+                    item["construction_available"] = item["construction_available"] and item.get("status")=="completed" and item.get("regional_preview_complete") is True
                 jobs.append(item)
             except (ValueError, OSError):
                 continue

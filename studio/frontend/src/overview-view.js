@@ -26,8 +26,8 @@ export class OverviewView{
     for(let i=0;i<cells.length;i+=4){
       const [x,y,z,id]=cells.subarray(i,i+4),t=tileTransform(this.spec,x,y,z,id);
       if(!this.palette.has(id)||this.palette.get(id)==='air')throw Error('Unknown overview block');
-      const k=x+(-z-1)*(this.spec.w/this.spec.step);if(this.seen.has(k))throw Error('Duplicate overview tile');this.seen.add(k);
-      this.matrix.makeScale(t.step,1,t.step);this.matrix.setPosition(t.x,t.y,t.z);
+      const k=x+(-z-1)*this.spec.nx;if(this.seen.has(k))throw Error('Duplicate overview tile');this.seen.add(k);
+      this.matrix.makeScale(t.width??t.step,1,t.depth??t.step);this.matrix.setPosition(t.x,t.y,t.z);
       this.mesh.setMatrixAt(this.received,this.matrix);this.mesh.setColorAt(this.received,this.color.setHex(materialColor(this.palette.get(id))));
       this.received++;
       this.bounds=[0,Math.min(this.bounds?.[1]??y,y),0,this.spec.w,Math.max(this.bounds?.[4]??y+1,y+1),this.spec.h];

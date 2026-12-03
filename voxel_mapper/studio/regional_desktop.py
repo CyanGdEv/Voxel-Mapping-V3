@@ -45,6 +45,7 @@ def worker(root,job_dir,plan_file,packs,name,events,cancel,pause,approval=None):
         if paused and threading.get_ident()==main_thread:emit("resumed",stage="Resuming regional assembly")
     job_dir.mkdir(parents=True,exist_ok=False)
     atomic_json(job_dir/"job.json",manifest)
+    preview=None;preview_error=False
     try:
         if live:
             plan=partition(plan_file["bounds_bng"],plan_file["core_side_m"],plan_file["halo_m"])
@@ -70,21 +71,55 @@ def worker(root,job_dir,plan_file,packs,name,events,cancel,pause,approval=None):
             atomic_json(private/"acquisition-summary.json",acquisition)
             emit("regional_budget",stage="Source acquisition complete; validating overlaps",budget=acquisition["budget"])
         else:emit("stage",stage="Validating prepared regional packs (offline)")
+        from .regional_preview import RegionalOverview
+        from tools.generate_surveyed_park import NAMES
+        def disable_preview():
+            nonlocal preview,preview_error
+            if preview:
+                try:preview.close()
+                except OSError:pass
+            preview=None;preview_error=True
+            emit("preview_warning",message="Regional overview unavailable; export verification continues.")
+        try:
+            legend=[{"id":i+1,"kind":n,"name":n,"priority":0,"confidence":"see backend provenance"} for i,n in enumerate(NAMES)]
+            preview=RegionalOverview(job_dir,legend,(plan["height_m"],plan["width_m"]))
+            emit("palette",**preview.info)
+        except Exception:disable_preview()
+        total_blocks=0;total_chunks=0
+        def verified(x,z,v,start):
+            nonlocal total_blocks,total_chunks
+            total_chunks+=1
+            # The count is from the verified native input, never estimated.
+            import numpy as np
+            total_blocks+=int(np.count_nonzero(v))
+            if preview is not None:
+                try:preview.write_native(x,z,v,start)
+                except Exception:disable_preview()
         def progress(e):
+            if preview is not None:
+                try:preview.commit_region()
+                except Exception:disable_preview()
+            emit("blocks",records=total_blocks,preview_records=preview.count if preview else 0,
+                 chunks_touched=total_chunks,features=None,rate=round(total_blocks/max(.001,time.monotonic()-started)))
             emit("stage",stage=f"Verified region {e['index']} of {e['total']} — {e['stage']}")
         artifact=private/"regional.mcworld"
-        receipt=assemble(snapshot,packs,private/"assembly",artifact,name=name,checkpoint=checkpoint,progress=progress)
+        receipt=assemble(snapshot,packs,private/"assembly",artifact,name=name,checkpoint=checkpoint,progress=progress,on_verified_chunk=verified)
         checkpoint()
+        if preview is not None:
+            try:preview.close()
+            except Exception:disable_preview()
         path=publish_world(artifact,job_dir/"regional.mcworld",receipt)
         export={"path":str(path),"edition":"bedrock","target_version":"1.21.120","format":"bedrock-mcworld",
                 "chunks_read_back":receipt["chunks"],"blocks_read_back":receipt["blocks"]}
         report={"issues":[],"voxel_records":receipt["blocks"],"limitations":[
             ("Experimental automatic regional acquisition; local estimates are not verified provider billing." if live else "Offline experimental regional assembly of existing packs, not fresh geographical acquisition."),
             "Exact overlap and native voxel readback passed; real-world source accuracy and in-game import are not certified.",
-            ("No construction preview was generated. Inspect private acquisition receipts for local spending reservations." if live else "No construction preview was generated. No paid requests were made.")]}
+            ("Inspect private acquisition receipts for local spending reservations." if live else "No paid requests were made."),
+            ("Construction overview shows representative verified surface samples, not full block geometry." if preview and preview.count else "Construction overview unavailable.")],
+            "preview_records":preview.count if preview else 0}
         if live:report["regional_budget"]=acquisition["budget"]
         atomic_json(job_dir/"quality-report.json",report);atomic_json(job_dir/"export-validation.json",receipt)
-        manifest.update(status="completed",report=report,blocks=receipt["blocks"],export=export)
+        manifest.update(status="completed",report=report,blocks=receipt["blocks"],export=export,regional_preview_complete=bool(preview and preview.count and not preview_error))
         atomic_json(job_dir/"job.json",manifest)
         emit("complete",stage="Regional native archive validated",report=report,path=str(job_dir),native_export=True,export=export)
     except Cancelled:
@@ -95,4 +130,6 @@ def worker(root,job_dir,plan_file,packs,name,events,cancel,pause,approval=None):
     except Exception:
         manifest.update(status="failed",error=("Regional acquisition or assembly stopped. Check source permissions, budget, completeness, overlap and disk space. Private staging retained." if live else "Regional assembly stopped. Check matching pack identities, overlap consistency and free disk space. Private staging retained."))
         emit("error",message=manifest["error"])
-    finally:atomic_json(job_dir/"job.json",manifest)
+    finally:
+        if preview is not None:preview.close()
+        atomic_json(job_dir/"job.json",manifest)

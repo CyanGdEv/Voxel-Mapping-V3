@@ -134,7 +134,11 @@ class RegionTests(unittest.TestCase):
             self.assertTrue(report["archive_roundtrip_passed"])
 
             # Fresh parallel assembly must produce the same exact native records.
-            parallel=assemble(plan,packs,root/"parallel-work",root/"parallel.mcworld",workers=2,write_chunks=16)
+            samples=[]
+            parallel=assemble(plan,packs,root/"parallel-work",root/"parallel.mcworld",workers=2,write_chunks=16,on_verified_chunk=lambda x,z,v,start:samples.append((x,z,int(np.count_nonzero(v)))))
+            self.assertEqual(len(samples),8)
+            self.assertEqual(len({(x,z) for x,z,_ in samples}),8)
+            self.assertEqual(sum(n for _,_,n in samples),parallel["blocks"])
             from voxel_mapper.studio.phase55_native import compare_records
             from voxel_mapper.studio.bedrock_storage import Database
             with Database(root/"work/native/db") as a,Database(root/"parallel-work/native/db") as b:

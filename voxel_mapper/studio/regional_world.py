@@ -202,11 +202,11 @@ class ChunkBatch:
     The caller's regional SQLite transaction commits only after flush succeeds.
     A failed/interrupted batch leaves deterministic native keys to replay.
     """
-    def __init__(self,db,decode,checkpoint,stats,*,limit=DEFAULT_WRITE_CHUNKS,max_bytes=MAX_WRITE_BYTES,verify=None):
+    def __init__(self,db,decode,checkpoint,stats,*,limit=DEFAULT_WRITE_CHUNKS,max_bytes=MAX_WRITE_BYTES,verify=None,on_verified=None):
         self.db=db;self.decode=decode;self.checkpoint=checkpoint;self.stats=stats
         self.limit=write_chunk_limit(limit);self.max_bytes=max_bytes
         if type(max_bytes) is not int or not 1<=max_bytes<=MAX_WRITE_BYTES:raise ValueError("Invalid write byte budget.")
-        self.verify=verify or verify_chunk
+        self.verify=verify or verify_chunk;self.on_verified=on_verified
         self.pending=[];self.records={};self.bytes=0
     def add(self,x,z,v,start,records):
         # Bound both retained volume arrays and encoded key/value payloads.
@@ -229,10 +229,11 @@ class ChunkBatch:
         start=time.perf_counter()
         for x,z,v,y in self.pending:
             self.checkpoint();self.verify(self.db,x,z,v,y,self.decode)
+            if self.on_verified is not None:self.on_verified(x,z,v,y)
         self.stats["immediate_readback_s"]+=time.perf_counter()-start
         self.pending.clear();self.records.clear();self.bytes=0
 
-def assemble(plan_path,packs,work,output,*,name="Regional world",workers=None,write_chunks=DEFAULT_WRITE_CHUNKS,checkpoint=lambda:None,progress=lambda event:None):
+def assemble(plan_path,packs,work,output,*,name="Regional world",workers=None,write_chunks=DEFAULT_WRITE_CHUNKS,checkpoint=lambda:None,progress=lambda event:None,on_verified_chunk=None):
     import numpy as np
     from tools.generate_surveyed_park import NAMES,native_block_spec
     from .regional_patterns import composer
@@ -316,7 +317,7 @@ def assemble(plan_path,packs,work,output,*,name="Regional world",workers=None,wr
                         workers,calibration=calibrate_workers(compose,sample,cap,checkpoint)
                         calibration['elapsed_s']=time.perf_counter()-started_calibration
                         calibration['region']=r['id'];calibrated=True
-                    batch=ChunkBatch(db,decode,checkpoint,write_stats,limit=write_chunks)
+                    batch=ChunkBatch(db,decode,checkpoint,write_stats,limit=write_chunks,on_verified=on_verified_chunk)
                     with j,closing(bounded_parallel(compose,coordinates(plan,r),workers,checkpoint)) as results:
                         for gx,gz,owned,v,start,content_hash,records in results:
                             checkpoint()
