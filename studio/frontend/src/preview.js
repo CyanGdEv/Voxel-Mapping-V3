@@ -28,6 +28,7 @@ export class Preview {
       if(this.dirtyFrame||this.cinematic||now<this.settleUntil){this.dirtyFrame=false;this.renderer.render(this.scene,this.camera);}
     };animate();
   }
+  setPaused(value){this.paused=Boolean(value);this.dirtyFrame=true;if(!this.paused)this.pull();}
   setVisible(value){this.visible=Boolean(value);if(this.visible){this.dirtyFrame=true;this.pull();}}
   async begin(job,palette){
     this.generation++;this.job=job;this.token=`${job}:${this.generation}`;this.palette=palette;this.available=this.received=this.played=0;this.busy=false;this.fetching=false;this.manualCamera=false;this.bounds=null;this.meshing=0;this.dirtyFrame=true;
@@ -48,7 +49,7 @@ export class Preview {
         shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nfloat growth = smoothstep(0.0, 0.16, constructionTime - placedAt);\ntransformed = cellCenter + (transformed-cellCenter)*max(0.01,growth);');};
       return material;
     });
-    for(const meshes of this.meshes.values())meshes.forEach((mesh,i)=>{if(mesh)mesh.material=this.materials[i];});
+    for(const meshes of this.meshes.values())meshes.forEach((mesh,i)=>{if(mesh)mesh.material=this.materials[i];});this.dirtyFrame=true;
   }
   setAvailable(count){this.available=Math.max(this.available,count);this.pull();}
   async pull(){
@@ -88,8 +89,8 @@ export class Preview {
     if(!this.bounds||!this.controls)return;
     const [x,y,z,x2,y2,z2]=this.bounds,center=new THREE.Vector3((x+x2)/2,(y+y2)/2,(z+z2)/2);
     const radius=Math.max(24,Math.hypot(x2-x,y2-y,z2-z)/2),distance=radius/Math.sin(this.camera.fov*Math.PI/360)*1.15;
-    this.controls.target.copy(center);this.camera.position.copy(center).add(new THREE.Vector3(.8,1,.9).normalize().multiplyScalar(distance));
+    this.controls.target.copy(center);this.camera.position.copy(center).add(new THREE.Vector3(.8,1,.9).normalize().multiplyScalar(distance));this.dirtyFrame=true;
     this.grid.position.y=y-.03;this.grid.scale.setScalar(Math.max(1,Math.max(x2-x,z2-z)/800));
   }
-  reset(){this.job=null;this.token=null;this.generation++;this.available=this.received=this.played=0;for(const meshes of this.meshes.values())for(const mesh of meshes)if(mesh){this.scene.remove(mesh);mesh.geometry.dispose();}this.meshes.clear();this.meshing=0;this.dirtyFrame=true;this.onStats({played:0,available:0,blocks:0,caughtUp:false,meshing:0,paused:this.paused});}
+  reset(){this.job=null;this.token=null;this.generation++;this.available=this.received=this.played=0;this.busy=false;this.fetching=false;for(const meshes of this.meshes.values())for(const mesh of meshes)if(mesh){this.scene.remove(mesh);mesh.geometry.dispose();}this.meshes.clear();this.meshing=0;this.dirtyFrame=true;this.onStats({played:0,available:0,blocks:0,caughtUp:false,meshing:0,paused:this.paused});}
 }

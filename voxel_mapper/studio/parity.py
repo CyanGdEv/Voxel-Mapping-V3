@@ -41,6 +41,9 @@ def compare(reference,candidate,compose=None):
                 if u.dtype.kind in "fc":same|=np.isnan(u)&np.isnan(v)
                 different+=int(np.count_nonzero(~same))
             report["arrays"][k]={"status":"equal" if not different else "different","different_cells":different}
+        if any(x['status'] in ('missing','shape_or_dtype') for x in report['arrays'].values()):
+            report['elapsed_s']=round(time.perf_counter()-started,3)
+            return report
         # Materialize once per run; NpzFile otherwise reloads every chunk lookup.
         av,bv=dict(a),dict(b)
         for cz in range(h//16):
