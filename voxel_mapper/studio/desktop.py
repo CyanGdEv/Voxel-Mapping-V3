@@ -15,6 +15,7 @@ from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from .acquisition import Acquisition, DEFAULTS
 from .bedrock_storage import available as bedrock_available
+from .preview_stream import metadata as preview_metadata, read_page as read_preview_page
 from .jobs import worker, new_job_id, atomic_json, validate_request
 
 class Bridge(QObject):
@@ -58,12 +59,39 @@ class Bridge(QObject):
                     except Exception:
                         self.respond(ident, error="Search unavailable or request budget reached. Try again or select directly on the map.")
                 self.pool.submit(search)
+            elif action in ("os_tile", "test_os"):
+                def load_tile():
+                    try:
+                        from .os_maps import tile
+                        self.respond(ident,tile(Acquisition(self.root/"cache",self.settings),*( (14,8186,5448) if action=="test_os" else (data["z"],data["x"],data["y"]) )))
+                    except Exception as exc:
+                        self.respond(ident,error=str(exc) if isinstance(exc,ValueError) else "OS connection failed; credentials were not logged.")
+                self.pool.submit(load_tile)
+            elif action == "import_terrain":
+                from .terrain import Terrain
+                path,_=QFileDialog.getOpenFileName(None,"Choose British National Grid elevation","","ASCII elevation (*.asc)")
+                if path:
+                    if Path(path).stat().st_size>64000000:raise ValueError("Elevation file exceeds the 64 MB import limit")
+                    text=Path(path).read_text();grid=Terrain(text)
+                    (self.root/"terrain.asc").write_text(text)
+                    self.respond(ident,{"resolution":grid.cell})
+                else:self.respond(ident,None)
+            elif action == "texture_pack":
+                from .texture_packs import load_pack
+                path,_=QFileDialog.getOpenFileName(None,"Choose your Java resource pack","","Resource pack (*.zip)")
+                self.respond(ident, load_pack(path) if path else None)
             elif action == "choose_output":
                 directory = QFileDialog.getExistingDirectory(None, "Choose reconstruction folder", str(self.output))
                 if directory:
                     self.output = Path(directory)
                     atomic_json(self.root / "preferences.json", {"output": directory})
                 self.respond(ident, str(self.output))
+            elif action in ("preview_manifest", "preview_records"):
+                folder = self.job_folder(data.get("id"))
+                if action == "preview_manifest":
+                    self.respond(ident, preview_metadata(folder))
+                else:
+                    self.respond(ident, read_preview_page(folder, data.get("offset"), data.get("limit",4096)))
             elif action == "reveal_job":
                 job_id = data.get("id", "")
                 if not isinstance(job_id, str) or not re.fullmatch(r"[0-9a-f]{12}", job_id):
@@ -118,11 +146,19 @@ class Bridge(QObject):
                 if not 8 <= len(key) <= 500:
                     raise ValueError("Enter a valid key")
                 keyring.set_password("VoxelMapperStudio", "os-data-hub", key)
-                self.respond(ident, "Saved in the operating system credential vault. OS acquisition is not yet available.")
+                self.respond(ident, "Saved securely. Use Test connection to check OS Maps API permissions.")
             else:
                 raise ValueError("Unknown desktop action")
         except Exception as exc:
             self.respond(ident, error=str(exc) if isinstance(exc, ValueError) else "Desktop operation failed; no credentials were logged.")
+
+    def job_folder(self, job_id):
+        if not isinstance(job_id,str) or not re.fullmatch(r"[0-9a-f]{12}",job_id):
+            raise ValueError("Invalid reconstruction ID")
+        folder=(self.output/job_id).resolve()
+        if folder.parent!=self.output.resolve() or not folder.is_dir():
+            raise ValueError("Reconstruction folder is unavailable")
+        return folder
 
     def history(self):
         jobs = []
@@ -132,6 +168,7 @@ class Bridge(QObject):
                 if item["status"] == "running" and (not self.job_dir or path.parent != self.job_dir or not self.process or not self.process.is_alive()):
                     item["status"] = "interrupted"
                 item["path"] = str(path.parent)
+                item["construction_available"] = (path.parent/"preview.json").is_file() and (path.parent/"placements.bin").is_file()
                 jobs.append(item)
             except (ValueError, OSError):
                 continue

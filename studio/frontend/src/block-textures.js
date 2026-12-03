@@ -1,0 +1,33 @@
+import * as THREE from 'three';
+// Original deterministic pixel art. No Mojang/game files are distributed.
+function pixel(name,x,y,face){
+  const noise=((x*7349+y*193+((x*y+17)*913))%19)-9;
+  let base={grass_block:face===0?[90,145,64]:[114,88,58],dirt:[114,88,58],stone_bricks:[132,132,130],stone:[123,124,121],gray_concrete:[126,133,137],black_concrete:[29,32,37],orange_concrete:[198,106,35],water:[47,112,192]}[name]||[160,160,160];
+  if(name==='stone_bricks'&&(y%8===0||(x+(y<8?0:8))%16===0))base=[81,83,80];
+  if(name==='stone'&&((x*3+y*5)%17<3))base=[105,108,105];
+  const n=name.includes('concrete')?noise*.32:noise;
+  return base.map(v=>Math.max(0,Math.min(255,v+n)));
+}
+export async function makeBlockAtlas(palette,custom={}){
+  const images={};
+  await Promise.all(Object.entries(custom).map(async([name,url])=>{const img=new Image();await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(new Error('Texture image could not be decoded'));img.src=url;});images[name]=img;}));
+  const size=Math.max(16,...Object.values(images).map(i=>Math.min(128,i.width))),pitch=size*2;
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=pitch*8;
+  const context=canvas.getContext('2d');context.imageSmoothingEnabled=false;
+  for(const entry of palette)for(let face=0;face<3;face++){
+    const tile=(entry.id-1)*3+face,col=tile%8,row=Math.floor(tile/8),x=col*pitch,y=row*pitch;
+    const image=images[entry.name];
+    const source=document.createElement('canvas');source.width=source.height=16;
+    const ctx=source.getContext('2d');const data=ctx.createImageData(16,16);
+    for(let v=0;v<16;v++)for(let u=0;u<16;u++){const at=(v*16+u)*4;data.data.set([...pixel(entry.name,u,v,face),255],at);}ctx.putImageData(data,0,0);
+    // Repeat edge pixels into padding to keep mipmaps from bleeding between tiles.
+    context.drawImage(image||source,0,0,image?.width||16,image?.width||16,x+size/2,y+size/2,size,size);
+    context.drawImage(canvas,x+size/2,y+size/2,1,size,x,y+size/2,size/2,size);
+    context.drawImage(canvas,x+size*1.5-1,y+size/2,1,size,x+size*1.5,y+size/2,size/2,size);
+    context.drawImage(canvas,x,y+size/2,pitch,1,x,y,pitch,size/2);
+    context.drawImage(canvas,x,y+size*1.5-1,pitch,1,x,y+size*1.5,pitch,size/2);
+  }
+  const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
+  texture.magFilter=THREE.NearestFilter;texture.minFilter=THREE.NearestMipmapLinearFilter;texture.anisotropy=4;
+  return texture;
+}

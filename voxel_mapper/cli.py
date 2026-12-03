@@ -52,7 +52,7 @@ def parse_osm(data):
     return {"type": "FeatureCollection", "features": features}, data, skipped
 
 
-def build(config, collection, output, on_batch=None, checkpoint=None):
+def build(config, collection, output, on_batch=None, checkpoint=None, terrain=None):
     west, south, east, north = config["bbox"]
     if not (-180 <= west < east <= 180 and -90 < south < north < 90):
         raise ValueError("bbox must be west,south,east,north; antimeridian areas must be split")
@@ -61,6 +61,7 @@ def build(config, collection, output, on_batch=None, checkpoint=None):
         raise ValueError("voxel_size_m must be positive")
     crs = CRS.from_proj4(f'+proj=aeqd +lat_0={(south+north)/2} +lon_0={(west+east)/2} +datum=WGS84 +units=m')
     projector = Transformer.from_crs("EPSG:4326", crs, always_xy=True)
+    inverse = Transformer.from_crs(crs, "EPSG:4326", always_xy=True)
     area = transform(projector.transform, shape({"type": "Polygon", "coordinates": [[[west,south],[east,south],[east,north],[west,north],[west,south]]]}))
     if area.area > config.get("max_area_m2", 4_000_000):
         raise ValueError("Area exceeds configured build budget; split into smaller areas")
@@ -75,6 +76,22 @@ def build(config, collection, output, on_batch=None, checkpoint=None):
     voxel_path = output / "voxels.jsonl"
     try:
         with voxel_path.open("w") as stream:
+            if terrain:
+                minx,minz,maxx,maxz=area.bounds
+                for x in range(math.floor(minx/resolution),math.ceil(maxx/resolution)):
+                    for z in range(math.floor(minz/resolution),math.ceil(maxz/resolution)):
+                        if not area.covers(Point((x+.5)*resolution,(z+.5)*resolution)):continue
+                        top=math.floor(terrain.height_at(*inverse.transform((x+.5)*resolution,(z+.5)*resolution))/resolution)
+                        for y in range(top-3,top+1):
+                            count+=1
+                            if count>budget:raise ValueError("Voxel budget exceeded; reduce selected area")
+                            record={"x":x,"y":y,"z":z,"kind":"terrain" if y==top else "ground","feature":"terrain-grid","source":"terrain"}
+                            stream.write(json.dumps(record)+"\n")
+                            if on_batch:
+                                batch.append(record)
+                                if len(batch)>=1024:
+                                    if checkpoint:checkpoint()
+                                    on_batch(batch,count);batch=[]
             for feature in collection["features"]:
                 fid = feature.get("id", len(accepted))
                 properties = feature.get("properties", {})
@@ -98,7 +115,7 @@ def build(config, collection, output, on_batch=None, checkpoint=None):
                         raise ValueError(f"Invalid width on {fid}")
                     geometry = geometry.buffer(width / 2).intersection(area)
                 base = float(properties.get("base_elevation_m", 0))
-                if "base_elevation_m" not in properties:
+                if "base_elevation_m" not in properties and not terrain:
                     assumptions.append("base elevation assumed 0 m; terrain unavailable")
                 height = properties.get("height_m", properties.get("height"))
                 if height is None:
@@ -120,7 +137,10 @@ def build(config, collection, output, on_batch=None, checkpoint=None):
                     for z in range(math.floor(miny/resolution), math.ceil(maxy/resolution)):
                         if not geometry.covers(Point((x+.5)*resolution, (z+.5)*resolution)):
                             continue
-                        for y in range(math.floor(base/resolution), math.ceil((base+height)/resolution)):
+                        column_base=base
+                        if terrain and "base_elevation_m" not in properties:
+                            column_base=math.floor(terrain.height_at(*inverse.transform((x+.5)*resolution,(z+.5)*resolution))/resolution)*resolution+resolution
+                        for y in range(math.floor(column_base/resolution), math.ceil((column_base+height)/resolution)):
                             count += 1
                             if count > budget:
                                 raise ValueError("Voxel budget exceeded; reduce area or increase voxel size")

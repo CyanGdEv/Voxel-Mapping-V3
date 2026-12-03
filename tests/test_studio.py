@@ -51,7 +51,10 @@ class JobTests(unittest.TestCase):
             self.assertEqual(events[-1]['type'],'complete')
             records=[json.loads(line) for line in (root/'job/voxels.jsonl').read_text().splitlines()]
             batches=[e for e in events if e['type']=='blocks']
-            self.assertEqual(sum(len(e['blocks']) for e in batches),len(records))
+            from voxel_mapper.studio.preview_stream import RECORD
+            data=(root/'job/placements.bin').read_bytes()
+            self.assertEqual(len(data)//RECORD.size,len(records))
+            self.assertEqual([r[:3] for r in RECORD.iter_unpack(data)],[(r['x'],r['y'],r['z']) for r in records])
             self.assertEqual(batches[-1]['records'],len(records))
             self.assertTrue(all(r['source']=='test' for r in records))
             self.assertEqual(json.loads((root/'job/job.json').read_text())['status'],'completed')

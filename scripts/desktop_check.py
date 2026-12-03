@@ -51,6 +51,7 @@ def main():
           status:document.querySelector('#job-status')?.textContent,
           records:document.querySelector('#records')?.textContent,
           canvas:document.querySelectorAll('#viewport canvas').length,
+          view:document.querySelector('#viewport')?.dataset,
           toast:document.querySelector('#toast')?.textContent})'''
         def observed(raw):
             state['busy']=False
@@ -102,7 +103,12 @@ def main():
                     finish('WebGL preview unavailable');return
                 state['stage']='visualize'
                 state['finish_at']=time.monotonic()+5
-            elif state['stage']=='visualize' and time.monotonic()>state['finish_at']:
+            elif state['stage']=='visualize' and time.monotonic()>state['finish_at'] and info.get('view',{}).get('caughtUp')=='true':
+                result['construction']=info['view']
+                if int(info['view']['played'])!=result['actual_voxel_records']:
+                    finish('Construction viewer omitted records');return
+                if args.export and int(info['view']['worldBlocks'])!=result['native_export']['blocks']:
+                    finish('Construction viewer differs from exported world');return
                 finish()
         window.page.runJavaScript(script,observed)
     timer=QTimer();timer.timeout.connect(poll);timer.start(300)

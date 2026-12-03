@@ -29,6 +29,7 @@ FEATURE_PALETTE = {
     "parking": ("black_concrete", 10), "path": ("gray_concrete", 20),
     "water": ("water", 30), "building": ("stone_bricks", 40),
     "structure": ("stone", 50), "attraction": ("orange_concrete", 60),
+    "terrain": ("grass_block", 0), "ground": ("dirt", -1),
 }
 
 def java_state(name, states=()):

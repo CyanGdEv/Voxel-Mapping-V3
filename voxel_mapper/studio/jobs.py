@@ -8,8 +8,9 @@ from dataclasses import asdict
 from pathlib import Path
 from voxel_mapper.cli import build
 from .acquisition import Acquisition
+from .preview_stream import PlacementWriter, PALETTE
 
-LAYERS = {"building", "path", "parking", "water", "structure", "attraction"}
+LAYERS = {"building", "path", "parking", "water", "structure", "attraction", "terrain"}
 
 class Cancelled(Exception):
     pass
@@ -51,6 +52,7 @@ def worker(root, job_dir, request, events, cancel, pause, settings, fixture=None
     job_dir, root = Path(job_dir), Path(root)
     manifest = {"id": job_dir.name, "name": request.get("name", "Untitled world")[:100], "request": request, "status": "running", "created": time.time()}
     sequence = 0
+    placements = None
     def emit(kind, **payload):
         nonlocal sequence
         sequence += 1
@@ -77,7 +79,10 @@ def worker(root, job_dir, request, events, cancel, pause, settings, fixture=None
         checkpoint()
         emit("stage", stage="Acquiring source geometry")
         acquisition = Acquisition(root / "cache", settings, lambda usage: emit("usage", providers=usage, cached=False))
-        if fixture:
+        if set(request["layers"])=={"terrain"}:
+            collection={"type":"FeatureCollection","features":[]}
+            skipped,cached,sources=[],True,[]
+        elif fixture:
             collection = json.loads(Path(fixture).read_text())
             skipped, cached = [], True
             sources = request.get("sources", [])
@@ -87,23 +92,33 @@ def worker(root, job_dir, request, events, cancel, pause, settings, fixture=None
             sources = [{"id": "osm", "url": "https://www.openstreetmap.org/copyright", "license": "ODbL-1.0"}]
         emit("usage", providers=acquisition.usage(job_dir.name), cached=cached)
         collection["features"] = [f for f in collection["features"] if f.get("properties", {}).get("kind", "structure") in request["layers"]]
-        if not collection["features"]:
+        terrain=None
+        if "terrain" in request["layers"]:
+            from .terrain import Terrain
+            grid=(root / "terrain.asc")
+            if not grid.exists():raise ValueError("Import a British National Grid ASCII elevation file before enabling terrain.")
+            terrain_text=grid.read_text()
+            terrain=Terrain(terrain_text)
+            (job_dir/"terrain.asc").write_text(terrain_text)
+            sources.append({"id":"terrain","url":"https://osdatahub.os.uk/downloads/open/Terrain50","license":"User-supplied BNG elevation; verify original dataset licence","resolution_m":terrain.cell,"sha256":__import__("hashlib").sha256(terrain_text.encode()).hexdigest()})
+        if not collection["features"] and not terrain:
             raise ValueError("No supported source geometry was found in the selected area/layers.")
         atomic_json(job_dir / "input.geojson", collection)
         checkpoint()
         emit("stage", stage="Reconstructing at 1 metre per block")
-        chunks, features, shown = set(), set(), 0
+        chunks, features = set(), set()
+        placements = PlacementWriter(job_dir)
+        emit("palette", palette=PALETTE, preview_format="voxel-mapper-placements-v1")
         def batch(records, count):
-            nonlocal shown
             checkpoint()
             for block in records:
                 chunks.add((block["x"]//16, block["z"]//16))
                 features.add(block["feature"])
-            # A bounded visual sample never blocks the full-resolution artifact.
-            preview = records[:max(0, 100000-shown)]
-            shown += len(preview)
-            emit("blocks", blocks=preview, records=count, chunks_touched=len(chunks), features=len(features), rate=round(count/max(.001,time.monotonic()-started)), preview_sampled=count>shown)
-        report = build({"bbox": request["bbox"], "sources": sources, "voxel_size_m": 1, "max_area_m2": 250000, "max_voxels": 2000000}, collection, job_dir, batch, checkpoint)
+            placements.write(records)
+            emit("blocks", records=count, chunks_touched=len(chunks), features=len(features), rate=round(count/max(.001,time.monotonic()-started)))
+        report = build({"bbox": request["bbox"], "sources": sources, "voxel_size_m": 1, "max_area_m2": 250000, "max_voxels": 2000000}, collection, job_dir, batch, checkpoint, terrain)
+        if terrain:
+            report["limitations"].extend([f"Elevation sampled from a {terrain.cell:g} m BNG grid using nearest cells; 1 m blocks do not imply 1 m source accuracy", "Terrain is a four-block surface shell; no measured geology or underground structures"])
         report["skipped_osm"] = skipped
         atomic_json(job_dir / "quality-report.json", report)
         checkpoint()
@@ -156,6 +171,8 @@ def worker(root, job_dir, request, events, cancel, pause, settings, fixture=None
         atomic_json(job_dir / "job.json", manifest)
         emit("error", message=message)
     finally:
+        if placements:
+            placements.close()
         atomic_json(job_dir / "job.json", manifest)
 
 def new_job_id():
