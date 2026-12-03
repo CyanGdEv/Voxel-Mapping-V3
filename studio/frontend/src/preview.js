@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import MeshWorker from './construction.worker.js?worker&inline';
 import {makeBlockAtlas} from './block-textures';
+import {decodePage} from './preview-codec.js';
 export class Preview {
   constructor(host,{read,onStats=()=>{},onError=()=>{}}={}){
     Object.assign(this,{host,read,onStats,onError,job:null,available:0,received:0,played:0,paused:false,speed:6000,meshes:new Map(),palette:[],custom:{},busy:false,fetching:false,generation:0,manualCamera:false,visible:true,dirtyFrame:true,meshing:0,settleUntil:0});
@@ -30,7 +31,8 @@ export class Preview {
   }
   setPaused(value){this.paused=Boolean(value);this.dirtyFrame=true;if(!this.paused)this.pull();}
   setVisible(value){this.visible=Boolean(value);if(this.visible){this.dirtyFrame=true;this.pull();}}
-  async begin(job,palette){
+  async begin(job,palette,info={}){
+    this.sample=info.preview_kind==='bounded_surface_sample';this.sampleInfo=info;
     this.generation++;this.job=job;this.token=`${job}:${this.generation}`;this.palette=palette;this.available=this.received=this.played=0;this.busy=false;this.fetching=false;this.manualCamera=false;this.bounds=null;this.meshing=0;this.dirtyFrame=true;
     for(const meshes of this.meshes.values())for(const mesh of meshes){if(mesh){this.scene.remove(mesh);mesh.geometry.dispose();}}this.meshes.clear();
     this.worker?.postMessage({type:'reset',job:this.token,palette});
@@ -56,11 +58,11 @@ export class Preview {
     if(!this.visible||!this.job||!this.worker||!this.materials||this.fetching||this.paused||this.received>=this.available||this.received-this.played>=32768)return;
     const job=this.job,generation=this.generation;this.fetching=true;
     try{
-      const page=await this.read(job,this.received,4096);
+      const page=await this.read(job,this.received,4096,typeof DecompressionStream!=='undefined');
       if(generation!==this.generation)return;
       if(page.offset!==this.received)throw new Error('Construction stream position mismatch');
-      if(page.count){const binary=atob(page.data),buffer=new ArrayBuffer(binary.length),bytes=new Uint8Array(buffer);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
-        if(buffer.byteLength!==page.count*16)throw new Error('Truncated construction page');
+      if(page.count){const buffer=await decodePage(page);
+        if(generation!==this.generation)return;
         this.worker.postMessage({type:'batch',job:this.token,buffer},[buffer]);this.received+=page.count;}
     }catch(error){if(generation===this.generation){this.paused=true;this.onError(error.message);}}
     finally{if(generation===this.generation)this.fetching=false;}
@@ -82,7 +84,7 @@ export class Preview {
     if(message.type==='status'){
       this.busy=false;this.played=message.played;this.meshing=message.meshing;const changed=message.bounds&&(!this.bounds||message.bounds.some((value,i)=>value!==this.bounds[i]));this.bounds=message.bounds;
       if(changed&&!this.manualCamera)this.fit();
-      this.onStats({...message,available:this.available,caughtUp:this.played===this.available&&message.meshing===0,paused:this.paused});this.pull();
+      this.onStats({...message,sample:this.sample,sampleInfo:this.sampleInfo,available:this.available,caughtUp:this.played===this.available&&message.meshing===0,paused:this.paused});this.pull();
     }
   }
   fit(){

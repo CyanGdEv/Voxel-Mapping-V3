@@ -74,7 +74,7 @@ function showBuildFeedback(event){const feedback=buildFeedback(event);if(!feedba
 function refreshIcons(){createIcons({icons,attrs:{'stroke-width':1.7}});}
 refreshIcons();
 let edition='java';
-function page(name){document.querySelectorAll('.page').forEach(p=>p.classList.toggle('hidden',p.id!==`page-${name}`));document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===name));$('#breadcrumb').textContent=nav.find(n=>n[0]===name)?.[2]||name;if(name==='create')setTimeout(()=>map.invalidateSize(),30);if(name==='studio'&&!preview){preview=new Preview($('#viewport'),{read:(id,offset,limit)=>invoke('preview_records',{id,offset,limit}),onStats:viewStats,onError:message=>notify(message,true)});preview.paused=visualizePaused;preview.speed=+$('#speed').value;preview.cinematic=$('#cinematic').checked;}preview?.setVisible(name==='studio');if(name==='library'||name==='dashboard'||name==='settings')loadState();}
+function page(name){document.querySelectorAll('.page').forEach(p=>p.classList.toggle('hidden',p.id!==`page-${name}`));document.querySelectorAll('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===name));$('#breadcrumb').textContent=nav.find(n=>n[0]===name)?.[2]||name;if(name==='create')setTimeout(()=>map.invalidateSize(),30);if(name==='studio'&&!preview){preview=new Preview($('#viewport'),{read:(id,offset,limit,compressed)=>invoke('preview_records',{id,offset,limit,compressed}),onStats:viewStats,onError:message=>notify(message,true)});preview.paused=visualizePaused;preview.speed=+$('#speed').value;preview.cinematic=$('#cinematic').checked;}preview?.setVisible(name==='studio');if(name==='library'||name==='dashboard'||name==='settings')loadState();}
 document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>page(b.dataset.page));document.querySelectorAll('[data-goto]').forEach(b=>b.onclick=()=>page(b.dataset.goto));$('.brand').onclick=e=>{e.preventDefault();page('dashboard');};
 map=L.map('map',{zoomControl:false,attributionControl:true}).setView([51.505,-.12],15);L.control.zoom({position:'bottomright'}).addTo(map);
 const streets=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:19}).addTo(map);
@@ -148,7 +148,7 @@ function setEngine(){const full=$('#engine').value==='phase55';document.querySel
 $('#engine').onchange=()=>{setEngine();updateSelection();};
 $('#generate').onclick=()=>{if($('#generate').disabled)return;if(!selection){notify('Select an area on the map first.',true);return;}generate({engine:$('#engine').value,name:$('#world-name').value.trim()||'Untitled world',bbox:[selection.getWest(),selection.getSouth(),selection.getEast(),selection.getNorth()],edition,export_format:$('#export-format').value,provider:$('#provider').value,terrain_source:$('#terrain-source').value,layers:[...document.querySelectorAll('[data-layer]:checked')].map(e=>e.dataset.layer)});};
 function viewStats(stats){
-  $('#view-count').textContent=`${stats.played.toLocaleString()} / ${stats.available.toLocaleString()} source records · ${stats.blocks.toLocaleString()} world blocks`;
+  $('#view-count').textContent=stats.sample?`${stats.played.toLocaleString()} / ${stats.available.toLocaleString()} sampled surface blocks · ${(stats.sampleInfo?.sample_extent_m||[]).join(' × ')} m central patch`:`${stats.played.toLocaleString()} / ${stats.available.toLocaleString()} source records · ${stats.blocks.toLocaleString()} world blocks`;
   $('#view-state').textContent=!stats.available?'Waiting for source blocks':stats.paused?'View paused · generation continues':stats.caughtUp?(active?'Live · caught up':'Construction playback complete'):`Printing blocks${stats.meshing?' · meshing chunks':''}`;
   $('#viewport').dataset.played=String(stats.played);
   $('#viewport').dataset.available=String(stats.available);
@@ -162,10 +162,10 @@ function onEvent(event){
   if(event.elapsed!==undefined)$('#elapsed').textContent=event.elapsed+'s';
   
   if(event.type==='palette'){
-    if(preview)preview.begin(event.job,event.palette).catch(error=>notify(error.message,true));
+    if(preview)preview.begin(event.job,event.palette,event).catch(error=>notify(error.message,true));
   }
   if(event.type==='blocks'){
-    preview?.setAvailable(event.records);
+    preview?.setAvailable(event.preview_records??event.records);
     $('#records').textContent=event.records.toLocaleString();
     $('#rate').textContent=event.rate.toLocaleString();
     $('#chunks-live').textContent=event.chunks_touched;
@@ -176,6 +176,7 @@ function onEvent(event){
     $('#native-chunks').textContent=event.chunks_written.toLocaleString();
     $('#native-blocks').textContent=event.blocks_written.toLocaleString();
   }
+  if(event.type==='preview_warning')notify(event.message,true);
   if(event.type==='usage')$('#requests-live').textContent=Object.values(event.providers).reduce((a,b)=>a+b,0)+(event.cached?' · cached':'');
   if(['complete','error','cancelled'].includes(event.type)){
     active=false;updateSelection();
@@ -204,8 +205,8 @@ async function watchBuild(id){
     const manifest=await invoke('preview_manifest',{id});page('studio');
     $('#preview-empty').classList.add('hidden');$('#generation-subtitle').textContent='Recorded construction replay · '+id;
     $('#stage').textContent='Replaying saved backend placements';$('#job-status').textContent='REPLAY';
-    await preview.begin(id,manifest.palette);preview.setAvailable(manifest.records);
-    $('#records').textContent=manifest.records.toLocaleString();
+    await preview.begin(id,manifest.palette,manifest);preview.setAvailable(manifest.records);
+    $('#records').textContent=manifest.preview_kind==='bounded_surface_sample'?'See saved world report':manifest.records.toLocaleString();
   }catch(error){notify(error.message,true);}
 }
 async function revealJob(id){try{await invoke('reveal_job',{id});}catch(e){notify(e.message,true);}}

@@ -37,7 +37,7 @@ def context_profile(bounds,profiles,requested=None):
     contained=[name for name,value in profiles.items() if value['bounds_bng'][0]<=bounds[0] and value['bounds_bng'][1]<=bounds[1] and value['bounds_bng'][2]>=bounds[2] and value['bounds_bng'][3]>=bounds[3]]
     return contained[0] if len(contained)==1 else 'studio-area'
 
-def execute(request,source,output,cache,emit,checkpoint,on_blocks=None):
+def execute(request,source,output,cache,emit,checkpoint,on_blocks=None,on_preview_grid=None):
     from pyproj.transformer import TransformerGroup
     from voxel_mapper.acquisition import ensure_ea_grid
     from tools import build_os_park as engine
@@ -53,7 +53,10 @@ def execute(request,source,output,cache,emit,checkpoint,on_blocks=None):
     name=engine.PARKS[profile]['park'] if profile in engine.PARKS else request.get('name','Studio area')
     config={'park':name,'bounds_bng':bounds}
     def stage(value):checkpoint();emit('stage',stage=str(value))
-    def native(*args,**kwargs):return export(*args,**kwargs,checkpoint=checkpoint,on_blocks=on_blocks)
+    def native(*args,**kwargs):
+        if on_preview_grid is not None:
+            on_preview_grid(json.loads((Path(args[0])/'park.json').read_text())['shape'])
+        return export(*args,**kwargs,checkpoint=checkpoint,on_blocks=on_blocks)
     def reference(path):
         from .bedrock_storage import require_storage
         require_storage();return path
@@ -81,7 +84,7 @@ def publish_world(source,destination,receipt):
 def worker(root,job_dir,request,events,cancel,pause,settings):
     from .acquisition import Acquisition
     from .backend_http import guard
-    from .preview_stream import PlacementWriter
+    from .preview_stream import SurfaceWriter,SURFACE_FORMAT
     from tools.generate_surveyed_park import NAMES
     root,job_dir=Path(root),Path(job_dir);job_dir.mkdir(parents=True,exist_ok=True)
     started=time.monotonic();seq=0;writer=None;event_lock=threading.Lock()
@@ -108,14 +111,25 @@ def worker(root,job_dir,request,events,cancel,pause,settings):
         os.environ['OS_DATA_HUB_API_KEY']=key
         acquisition=Acquisition(root/'cache',settings,lambda usage:emit('usage',providers=usage,cached=False))
         legend=[{'id':i+1,'kind':name,'name':name,'priority':0,'confidence':'see backend provenance'} for i,name in enumerate(NAMES)]
-        writer=PlacementWriter(job_dir,legend);emit('palette',palette=legend,preview_format='voxel-mapper-placements-v1')
+        def prepare_preview(shape):
+            nonlocal writer
+            try:
+                writer=SurfaceWriter(job_dir,legend,shape)
+                emit('palette',palette=legend,preview_format=SURFACE_FORMAT,preview_kind=writer.info['preview_kind'],sample_extent_m=writer.info['sample_extent_m'],sample_chunk_limit=writer.info['sample_chunk_limit'],total_chunks=writer.info['total_chunks'])
+            except (OSError,ValueError):
+                emit('preview_warning',message='Surface preview unavailable; native generation continues.')
         last_update=0.0
         def blocks(cx,cz,volume,start,total,chunks):
-            nonlocal last_update
-            checkpoint();writer.write_native(cx,cz,volume,start)
+            nonlocal last_update,writer
+            checkpoint()
+            if writer is not None:
+                try:writer.write_native(cx,cz,volume,start)
+                except (OSError,ValueError):
+                    writer.close();writer=None
+                    emit('preview_warning',message='Surface preview stopped; native generation continues.')
             now=time.monotonic()
             if now-last_update>=.1:
-                emit('blocks',records=total,chunks_touched=chunks,features=None,rate=round(total/max(.001,now-started)))
+                emit('blocks',records=total,preview_records=writer.count if writer else 0,chunks_touched=chunks,features=None,rate=round(total/max(.001,now-started)))
                 emit('export',chunks_written=chunks,blocks_written=total)
                 last_update=now
         private_root=root/'private-backend'
@@ -123,14 +137,14 @@ def worker(root,job_dir,request,events,cancel,pause,settings):
         private=private_root/job_dir.name;private.mkdir(mode=0o700)
         with guard(acquisition,job_dir.name,key,checkpoint) as transport:
             def guarded_checkpoint():transport.check();checkpoint()
-            result,artifact=execute(request,private/'source',private/'generation',root/'backend-cache',emit,guarded_checkpoint,blocks)
+            result,artifact=execute(request,private/'source',private/'generation',root/'backend-cache',emit,guarded_checkpoint,blocks,prepare_preview)
             transport.check()
         if not result.get('archive_roundtrip_passed'):raise ValueError('Native archive validation failed')
         native=json.loads(artifact.with_suffix('.json').read_text());total=native['blocks']
-        emit('blocks',records=total,chunks_touched=result['chunks'],features=None,rate=round(total/max(.001,time.monotonic()-started)))
+        emit('blocks',records=total,preview_records=writer.count if writer else 0,chunks_touched=result['chunks'],features=None,rate=round(total/max(.001,time.monotonic()-started)))
         emit('export',chunks_written=result['chunks'],blocks_written=total)
         artifact=publish_world(artifact,job_dir/artifact.name,result)
-        report={'voxel_records':total,'issues':[{'severity':'limitation','reason':reason} for reason in result['limitations']],'limitations':result['limitations'],'backend_report':str(private/'generation/private-export-report.json'),'source_commit':SOURCE_COMMIT}
+        report={'voxel_records':total,'preview_records':writer.count if writer else 0,'preview_kind':'bounded_surface_sample','issues':[{'severity':'limitation','reason':reason} for reason in result['limitations']],'limitations':result['limitations'],'backend_report':str(private/'generation/private-export-report.json'),'source_commit':SOURCE_COMMIT}
         export_info={'path':str(artifact),'edition':'bedrock','target_version':'1.21.120','format':'bedrock-mcworld','archive_ok':True,'block_states_ok':True,'chunks_read_back':result['chunks'],'blocks_read_back':total,'valid':True}
         manifest.update(status='completed',report=report,blocks=total,export=export_info,elapsed=round(time.monotonic()-started,2))
         atomic_json(job_dir/'quality-report.json',report);atomic_json(job_dir/'export-validation.json',export_info)

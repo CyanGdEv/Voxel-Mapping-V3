@@ -100,7 +100,7 @@ class Bridge(QObject):
                 if action == "preview_manifest":
                     self.respond(ident, preview_metadata(folder))
                 else:
-                    self.respond(ident, read_preview_page(folder, data.get("offset"), data.get("limit",4096)))
+                    self.respond(ident, read_preview_page(folder, data.get("offset"), data.get("limit",4096),data.get("compressed") is True))
             elif action == "reveal_job":
                 job_id = data.get("id", "")
                 if not isinstance(job_id, str) or not re.fullmatch(r"[0-9a-f]{12}", job_id):
