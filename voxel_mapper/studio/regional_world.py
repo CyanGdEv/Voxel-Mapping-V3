@@ -159,7 +159,50 @@ def write_level(folder,name,spawn):
 def disk_check(path,required=256*1024**2):
     if shutil.disk_usage(path).free<required:raise ValueError("Insufficient staging space; checkpoint retained.")
 
-def assemble(plan_path,packs,work,output,*,name="Regional world",workers=None,checkpoint=lambda:None,progress=lambda event:None):
+DEFAULT_WRITE_CHUNKS=16
+MAX_WRITE_BYTES=8*1024**2
+
+def write_chunk_limit(value):
+    if type(value) is not int or not 1<=value<=64:
+        raise ValueError("Write batch must contain 1–64 chunks.")
+    return value
+
+class ChunkBatch:
+    """Bounded synchronous native writes; verify every committed chunk.
+    The caller's regional SQLite transaction commits only after flush succeeds.
+    A failed/interrupted batch leaves deterministic native keys to replay.
+    """
+    def __init__(self,db,decode,checkpoint,stats,*,limit=DEFAULT_WRITE_CHUNKS,max_bytes=MAX_WRITE_BYTES,verify=None):
+        self.db=db;self.decode=decode;self.checkpoint=checkpoint;self.stats=stats
+        self.limit=write_chunk_limit(limit);self.max_bytes=max_bytes
+        if type(max_bytes) is not int or not 1<=max_bytes<=MAX_WRITE_BYTES:raise ValueError("Invalid write byte budget.")
+        self.verify=verify or verify_chunk
+        self.pending=[];self.records={};self.bytes=0
+    def add(self,x,z,v,start,records):
+        # Bound both retained volume arrays and encoded key/value payloads.
+        cost=v.nbytes+sum(len(k)+len(value)+64 for k,value in records.items())
+        if cost>self.max_bytes:raise ValueError("Single chunk exceeds write batch memory budget.")
+        if self.pending and (len(self.pending)>=self.limit or self.bytes+cost>self.max_bytes):self.flush()
+        if self.records.keys()&records.keys():raise ValueError("Duplicate native key in write batch.")
+        self.records.update(records);self.pending.append((x,z,v,start));self.bytes+=cost
+        if len(self.pending)>=self.limit:self.flush()
+    def flush(self):
+        if not self.pending:return
+        self.checkpoint()
+        start=time.perf_counter()
+        self.db.batch(self.records) # native adapter retains synchronous durability
+        self.stats["native_write_s"]+=time.perf_counter()-start
+        self.stats["write_batches"]+=1
+        self.stats["written_chunks"]+=len(self.pending)
+        self.stats["max_batch_chunks"]=max(self.stats["max_batch_chunks"],len(self.pending))
+        self.stats["max_batch_payload_bytes"]=max(self.stats["max_batch_payload_bytes"],self.bytes)
+        start=time.perf_counter()
+        for x,z,v,y in self.pending:
+            self.checkpoint();self.verify(self.db,x,z,v,y,self.decode)
+        self.stats["immediate_readback_s"]+=time.perf_counter()-start
+        self.pending.clear();self.records.clear();self.bytes=0
+
+def assemble(plan_path,packs,work,output,*,name="Regional world",workers=None,write_chunks=DEFAULT_WRITE_CHUNKS,checkpoint=lambda:None,progress=lambda event:None):
     import numpy as np
     from tools.generate_surveyed_park import NAMES,native_block_spec
     from .regional_patterns import composer
@@ -168,7 +211,8 @@ def assemble(plan_path,packs,work,output,*,name="Regional world",workers=None,ch
     from .phase55_native import palette,read_section,compare_records,extract,BLOCK_VERSION,BIOMES
     require_storage()
     started=time.perf_counter();workers=regional_workers(workers)
-    timing={}
+    timing={};write_chunks=write_chunk_limit(write_chunks)
+    write_stats={k:0 for k in ('native_write_s','immediate_readback_s','write_batches','written_chunks','max_batch_chunks','max_batch_payload_bytes')}
     if not isinstance(name,str) or not 1<=len(name)<=100:raise ValueError("Invalid world name.")
     plan=read_plan(plan_path);packs,work,output=map(lambda p:Path(p).resolve(),(packs,work,output))
     if output.suffix.lower()!=".mcworld" or output.exists() or output.with_suffix(".json").exists():
@@ -233,13 +277,13 @@ def assemble(plan_path,packs,work,output,*,name="Regional world",workers=None,ch
                         gx,gz,cx,cz,owned=item
                         v,start=chunk_volume(arrays,cx,cz,base);validate_volume(v,start,NAMES)
                         return gx,gz,owned,v,start,digest(v,start),records_for(gx,gz,v,start,states) if owned else None
+                    batch=ChunkBatch(db,decode,checkpoint,write_stats,limit=write_chunks)
                     with j,closing(bounded_parallel(compose,coordinates(plan,r),workers,checkpoint)) as results:
                         for gx,gz,owned,v,start,content_hash,records in results:
                             checkpoint()
                             check_overlap(j,gx,gz,content_hash,owned)
-                            if owned:
-                                db.batch(records)
-                                verify_chunk(db,gx,gz,v,start,decode)
+                            if owned:batch.add(gx,gz,v,start,records)
+                        batch.flush()
                         j.execute("INSERT INTO done VALUES (?)",(r["id"],))
                     del arrays
                     progress({"stage":"region_verified","region":r["id"],"index":index+1,"total":plan["region_count"]})
@@ -305,7 +349,7 @@ def assemble(plan_path,packs,work,output,*,name="Regional world",workers=None,ch
                         "vertical_offset_m":-32,"regional_pattern_policy":next(iter(policies)),"spawn_xyz":spawn,"full_volume_voxels_checked":checked,
                         "archive_roundtrip_passed":True,"overlap_hash_agreement":True,"output_sha256":sha(staged),
                         "minecraft_client_tested":False,"physical_accuracy_verified":False,
-                        "performance":{"chunk_workers":workers,"metadata_workers":min(workers,2),"maximum_inflight_chunk_results":2*workers,"active_region_packs":1,"single_database_writer":True,"timings":timing,"elapsed_s":time.perf_counter()-started}}
+                        "performance":{"chunk_workers":workers,"metadata_workers":min(workers,2),"maximum_inflight_chunk_results":2*workers,"active_region_packs":1,"single_database_writer":True,"write_batch_limit_chunks":write_chunks,"write_batch_limit_payload_bytes":MAX_WRITE_BYTES,"write_statistics":write_stats,"timings":timing,"elapsed_s":time.perf_counter()-started}}
                 staged.replace(output)
                 output.with_suffix(".json").write_text(json.dumps(report,indent=2),encoding="utf-8")
                 return report
@@ -316,5 +360,6 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("plan",type=Path);p.add_argument("packs",type=Path);p.add_argument("work",type=Path);p.add_argument("output",type=Path);p.add_argument("--name",default="Regional world")
     p.add_argument("--workers",type=int,default=None,help="Chunk worker threads (1–16); default auto")
-    a=p.parse_args();print(json.dumps(assemble(a.plan,a.packs,a.work,a.output,name=a.name,workers=a.workers,progress=lambda e:print(json.dumps(e),flush=True)),indent=2))
+    p.add_argument("--write-chunks",type=int,default=DEFAULT_WRITE_CHUNKS,help="Maximum chunks per synchronous write (1–64)")
+    a=p.parse_args();print(json.dumps(assemble(a.plan,a.packs,a.work,a.output,name=a.name,workers=a.workers,write_chunks=a.write_chunks,progress=lambda e:print(json.dumps(e),flush=True)),indent=2))
 if __name__=="__main__":main()

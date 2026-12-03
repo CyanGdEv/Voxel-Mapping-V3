@@ -91,15 +91,15 @@ class MemorySampler:
         self.stop.set()
         if self.thread:self.thread.join()
 
-def one_case(plan,packs,work,workers,report):
+def one_case(plan,packs,work,workers,report,write_chunks=16):
     work=Path(work);work.mkdir(exist_ok=False)
     begin=time.perf_counter()
     with MemorySampler() as sampler:
-        result=assemble(plan,packs,work/"stage",work/"world.mcworld",workers=workers,
+        result=assemble(plan,packs,work/"stage",work/"world.mcworld",workers=workers,write_chunks=write_chunks,
                         progress=lambda e:print(json.dumps(e),flush=True))
         digest,count=native_digest(work/"stage/native")
     elapsed=time.perf_counter()-begin
-    out={"requested_workers":workers,"effective_workers":result["performance"]["chunk_workers"],
+    out={"write_chunks":write_chunks,"requested_workers":workers,"effective_workers":result["performance"]["chunk_workers"],
          "chunks":result["chunks"],"blocks":result["blocks"],"regions":result["regions"],
          "full_volume_voxels_checked":result["full_volume_voxels_checked"],
          "archive_roundtrip_passed":result["archive_roundtrip_passed"],
@@ -116,27 +116,32 @@ def planning_scales():
                      "native_cells_to_check":p["chunks"]*16*384*16,"generated":False})
     return rows
 
-def benchmark(root,report,*,side=256,core=128,halo=16,workers=(1,4)):
+def benchmark(root,report,*,side=256,core=128,halo=16,workers=(1,4),write_sizes=(1,16)):
     root,report=Path(root).resolve(),Path(report).resolve()
     if report.exists() or root.exists() or root==report or root in report.parents:
         raise ValueError("Use a fresh private benchmark directory and separate report path.")
     if len(workers)<2 or len(set(workers))!=len(workers) or any(type(v) is not int or not 1<=v<=16 for v in workers):
         raise ValueError("Specify at least two distinct worker counts, 1–16.")
+    if len(write_sizes)<2 or len(set(write_sizes))!=len(write_sizes) or any(type(v) is not int or not 1<=v<=64 for v in write_sizes):
+        raise ValueError("Specify distinct write sizes, 1–64.")
     begin=time.perf_counter();plan,packs,p=fixture(root,side,core,halo)
     seam=audit(plan,packs,workers=min(max(workers),4),temp_root=root)
     if not seam["passed"]:raise ValueError("Synthetic seam test failed.")
     cases=[]
-    for n in workers:
-        path=root/f"case-{n}.json"
+    # Compare batching at a fixed worker count, then thread scaling with
+    # the largest configured batch. Avoid a full combinatorial test matrix.
+    settings=[(workers[0],size) for size in write_sizes]+[(n,max(write_sizes)) for n in workers[1:]]
+    for n,size in settings:
+        label=f"{n}-batch-{size}";path=root/f"case-{label}.json"
         subprocess.run([sys.executable,"-m","voxel_mapper.studio.regional_benchmark","case",str(plan),str(packs),
-                        str(root/f"run-{n}"),str(n),str(path)],check=True)
+                        str(root/f"run-{label}"),str(n),str(path),"--write-chunks",str(size)],check=True)
         cases.append(json.loads(path.read_text(encoding="utf-8")))
         case=cases[-1]
         if case["chunks"]!=p["chunks"] or case["full_volume_voxels_checked"]!=p["chunks"]*16*384*16 or not case["archive_roundtrip_passed"]:
             raise ValueError("Benchmark native verification incomplete.")
         if case["native_record_sha256"]!=cases[0]["native_record_sha256"] or case["blocks"]!=cases[0]["blocks"]:
             raise ValueError("Worker-count native output differs.")
-        shutil.rmtree(root/f"run-{n}")
+        shutil.rmtree(root/f"run-{label}")
     for case in cases:case["speedup_vs_first"]=cases[0]["elapsed_s"]/case["elapsed_s"]
     result={"schema":1,"fixture":"Synthetic packed rasters; not source acquisition or real-place accuracy evidence.",
             "passed":True,"area_m2":p["area_m2"],"chunks":p["chunks"],"regions":p["region_count"],"worker_cases":cases,
@@ -153,9 +158,10 @@ def main():
     sub=parser.add_subparsers(dest="cmd",required=True)
     p=sub.add_parser("run");p.add_argument("work",type=Path);p.add_argument("--report",type=Path,required=True)
     p.add_argument("--side",type=int,default=256);p.add_argument("--core",type=int,default=128)
-    p.add_argument("--halo",type=int,default=16);p.add_argument("--workers",type=int,nargs="+",default=[1,4])
+    p.add_argument("--halo",type=int,default=16);p.add_argument("--workers",type=int,nargs="+",default=[1,4]);p.add_argument("--write-sizes",type=int,nargs="+",default=[1,16])
     c=sub.add_parser("case");c.add_argument("plan");c.add_argument("packs");c.add_argument("work");c.add_argument("workers",type=int);c.add_argument("report")
+    c.add_argument("--write-chunks",type=int,default=16)
     a=parser.parse_args()
-    if a.cmd=="case":one_case(a.plan,a.packs,a.work,a.workers,a.report)
-    else:print(json.dumps(benchmark(a.work,a.report,side=a.side,core=a.core,halo=a.halo,workers=a.workers),indent=2))
+    if a.cmd=="case":one_case(a.plan,a.packs,a.work,a.workers,a.report,a.write_chunks)
+    else:print(json.dumps(benchmark(a.work,a.report,side=a.side,core=a.core,halo=a.halo,workers=a.workers,write_sizes=a.write_sizes),indent=2))
 if __name__=="__main__":main()

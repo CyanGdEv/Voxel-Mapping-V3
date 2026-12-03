@@ -29,7 +29,7 @@ jobs:
       - run: python -m pip install ./native/bedrock_storage
       - run: python -m pip install -e ".[gis]" psutil
       - name: Synthetic 512 m square native assembly
-        run: python -m voxel_mapper.studio.regional_benchmark run benchmark-private --side 512 --core 256 --halo 32 --workers 1 4 8 --report benchmark-results/regional-512.json
+        run: python -m voxel_mapper.studio.regional_benchmark run benchmark-private --side 512 --core 256 --halo 32 --workers 1 4 8 --write-sizes 1 16 --report benchmark-results/regional-512.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

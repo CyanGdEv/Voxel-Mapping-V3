@@ -7,10 +7,30 @@ import numpy as np
 from voxel_mapper.studio.large_world import partition
 from voxel_mapper.studio.regional_world import coordinates,check_overlap,read_plan,assemble,regional_workers,bounded_parallel
 from threading import Barrier,get_ident
+from unittest.mock import patch
 from contextlib import closing
+from voxel_mapper.studio.regional_world import ChunkBatch,write_chunk_limit
 from voxel_mapper.public_evidence import sha
 
 class RegionTests(unittest.TestCase):
+    def test_bounded_write_batch(self):
+        class DB:
+            def __init__(self):self.calls=[];self.data={}
+            def batch(self,records):self.calls.append(dict(records));self.data.update(records)
+        db=DB();stats={k:0 for k in ("native_write_s","immediate_readback_s","write_batches","written_chunks","max_batch_chunks","max_batch_payload_bytes")}
+        v=np.zeros((16,16,16),np.uint16);verified=[]
+        def verify(db,x,z,v,y,decode):
+            self.assertIn(bytes([x]),db.data);verified.append(x)
+        batch=ChunkBatch(db,None,lambda:None,stats,limit=3,max_bytes=20000,verify=verify)
+        for x in range(5):batch.add(x,0,v,0,{bytes([x]):b"v"})
+        batch.flush()
+        self.assertEqual([len(x) for x in db.calls],[2,2,1])
+        self.assertEqual(verified,list(range(5)))
+        self.assertEqual(stats["written_chunks"],5)
+        self.assertLessEqual(stats["max_batch_payload_bytes"],20000)
+        for invalid in (0,65,True,2.5):
+            with self.assertRaises(ValueError):write_chunk_limit(invalid)
+
     def test_worker_limits(self):
         self.assertEqual(regional_workers(cpu_count=12),8)
         self.assertEqual(regional_workers(cpu_count=2),1)
@@ -80,17 +100,17 @@ class RegionTests(unittest.TestCase):
             def stop(event):
                 if event["stage"]=="region_verified":raise RuntimeError("synthetic interruption")
             with self.assertRaisesRegex(RuntimeError,"synthetic interruption"):
-                assemble(plan,packs,root/"work",root/"world.mcworld",workers=2,progress=stop)
+                assemble(plan,packs,root/"work",root/"world.mcworld",workers=2,write_chunks=2,progress=stop)
             self.assertFalse((root/"world.mcworld").exists())
             events=[]
-            report=assemble(plan,packs,root/"work",root/"world.mcworld",workers=1,progress=events.append)
+            report=assemble(plan,packs,root/"work",root/"world.mcworld",workers=1,write_chunks=1,progress=events.append)
             self.assertEqual(events[0]["stage"],"resumed")
             self.assertEqual(report["chunks"],8)
             self.assertEqual(report["full_volume_voxels_checked"],8*16*384*16)
             self.assertTrue(report["archive_roundtrip_passed"])
 
             # Fresh parallel assembly must produce the same exact native records.
-            parallel=assemble(plan,packs,root/"parallel-work",root/"parallel.mcworld",workers=2)
+            parallel=assemble(plan,packs,root/"parallel-work",root/"parallel.mcworld",workers=2,write_chunks=16)
             from voxel_mapper.studio.phase55_native import compare_records
             from voxel_mapper.studio.bedrock_storage import Database
             with Database(root/"work/native/db") as a,Database(root/"parallel-work/native/db") as b:
@@ -98,3 +118,19 @@ class RegionTests(unittest.TestCase):
             self.assertEqual(parallel["blocks"],report["blocks"])
             self.assertEqual(parallel["full_volume_voxels_checked"],report["full_volume_voxels_checked"])
             self.assertEqual(parallel["performance"]["active_region_packs"],1)
+
+            self.assertEqual(parallel["performance"]["write_statistics"]["write_batches"],2)
+            self.assertEqual(parallel["performance"]["write_statistics"]["written_chunks"],8)
+            # Fail after a durable native batch, before region journal commit.
+            native_batch=Database.batch
+            def fail_after_write(db,values):
+                native_batch(db,values)
+                raise RuntimeError("synthetic mid-region write interruption")
+            with patch.object(Database,"batch",fail_after_write):
+                with self.assertRaisesRegex(RuntimeError,"mid-region"):
+                    assemble(plan,packs,root/"crash-work",root/"crash.mcworld",workers=2,write_chunks=2)
+            self.assertFalse((root/"crash.mcworld").exists())
+            recovered=assemble(plan,packs,root/"crash-work",root/"crash.mcworld",workers=1,write_chunks=16)
+            self.assertEqual(recovered["blocks"],parallel["blocks"])
+            with Database(root/"crash-work/native/db") as a,Database(root/"parallel-work/native/db") as b:
+                self.assertGreater(compare_records(a.items(),b.items()),0)
