@@ -57,6 +57,31 @@ def bounded_parallel(fn,items,workers,checkpoint=lambda:None):
             finally:
                 for future in futures:future.cancel()
 
+def select_workers(timings):
+    """Require a meaningful observed gain over serial before adding threads."""
+    if 1 not in timings or any(v<=0 for v in timings.values()):
+        raise ValueError("Invalid worker calibration timings.")
+    best=min(timings,key=lambda k:(timings[k],k))
+    return best if timings[best]<timings[1]*.90 else 1
+
+def calibrate_workers(compose,items,cap,checkpoint=lambda:None,clock=time.perf_counter):
+    # A fixed, bounded representative sample from the current region.
+    # Warm one sample, then compare two passes at each candidate count.
+    sample=list(items)
+    if len(sample)>64:raise ValueError("Worker calibration sample exceeds limit.")
+    if len(sample)<16 or cap<2:return 1,{}
+    candidates=sorted({1,*[n for n in (2,4,8) if n<=cap],cap})
+    checkpoint();compose(sample[0])
+    measurements={n:[] for n in candidates}
+    for order in (candidates,list(reversed(candidates))):
+        for n in order:
+            start=clock()
+            with closing(bounded_parallel(compose,sample,n,checkpoint)) as stream:
+                for _ in stream:pass
+            measurements[n].append(max(1e-9,clock()-start))
+    timings={n:sum(values)/len(values) for n,values in measurements.items()}
+    return select_workers(timings),{"sample_chunks":len(sample),"mean_seconds":timings,"passes":2}
+
 def canonical(value):
     return hashlib.sha256(json.dumps(value,sort_keys=True,separators=(",",":")).encode()).hexdigest()
 
@@ -132,13 +157,18 @@ def verify_chunk(db,x,z,v,start,decode):
     for sy in range(-4,20):
         raw=get_optional(db,prefix+b"\x2f"+struct.pack("b",sy))
         i=sy*16-start
-        expected=v[:,i:i+16,:] if 0<=i<v.shape[1] else np.zeros((16,16,16),np.uint16)
-        if raw is not None:
+        # For an absent native section, air is implicit. Avoid allocating
+        # and comparing two 4096-cell zero arrays for every empty Y section.
+        expected=v[:,i:i+16,:] if 0<=i<v.shape[1] else None
+        if raw is None:
+            if expected is not None and expected.any():raise ValueError("Regional native voxel readback differs.")
+        else:
             keys+=1
             actual=decode(raw,sy)
-        else:actual=np.zeros((16,16,16),np.uint16)
-        if not np.array_equal(actual,expected):raise ValueError("Regional native voxel readback differs.")
-        checked+=expected.size
+            if actual.shape!=(16,16,16):raise ValueError("Invalid decoded section shape.")
+            if (actual.any() if expected is None else not np.array_equal(actual,expected)):
+                raise ValueError("Regional native voxel readback differs.")
+        checked+=4096
     top=np.max(np.where(v!=0,np.arange(v.shape[1])[None,:,None]+start,-65),axis=1)
     if db.get(prefix+b"\x2b")!=(top.T+65).astype("<i2").tobytes()+BIOMES:
         raise ValueError("Regional native heightmap differs.")
@@ -210,7 +240,8 @@ def assemble(plan_path,packs,work,output,*,name="Regional world",workers=None,wr
     from .bedrock_storage import Database,require_storage
     from .phase55_native import palette,read_section,compare_records,extract,BLOCK_VERSION,BIOMES
     require_storage()
-    started=time.perf_counter();workers=regional_workers(workers)
+    started=time.perf_counter();automatic=workers is None;cap=regional_workers(workers)
+    workers=1 if automatic else cap;calibration={};calibrated=not automatic
     timing={};write_chunks=write_chunk_limit(write_chunks)
     write_stats={k:0 for k in ('native_write_s','immediate_readback_s','write_batches','written_chunks','max_batch_chunks','max_batch_payload_bytes')}
     if not isinstance(name,str) or not 1<=len(name)<=100:raise ValueError("Invalid world name.")
@@ -230,7 +261,7 @@ def assemble(plan_path,packs,work,output,*,name="Regional world",workers=None,wr
         return r["id"],m["vertical_offset_m"],m["ground_base_y"],m.get("regional_pattern_policy","legacy-local"),receipt
     # Only metadata and checksum scans are parallel across regions.
     # Never load two complete region packs concurrently.
-    with closing(bounded_parallel(inspect,plan["regions"],min(workers,2),checkpoint)) as results:
+    with closing(bounded_parallel(inspect,plan["regions"],min(cap,2),checkpoint)) as results:
         for rid,offset,depth,policy,receipt in results:
             inputs.append({"id":rid,**receipt});offsets.add(offset);bases.append(depth);policies.add(policy)
     if len(policies)!=1:raise ValueError("Mixed regional pattern policies; rebuild old region packs.")
@@ -277,6 +308,14 @@ def assemble(plan_path,packs,work,output,*,name="Regional world",workers=None,wr
                         gx,gz,cx,cz,owned=item
                         v,start=chunk_volume(arrays,cx,cz,base);validate_volume(v,start,NAMES)
                         return gx,gz,owned,v,start,digest(v,start),records_for(gx,gz,v,start,states) if owned else None
+                    if not calibrated:
+                        # Spread the sample over the first unfinished context, including core and halo.
+                        context=list(coordinates(plan,r));size=min(64,len(context))
+                        sample=[context[i*len(context)//size] for i in range(size)]
+                        started_calibration=time.perf_counter()
+                        workers,calibration=calibrate_workers(compose,sample,cap,checkpoint)
+                        calibration['elapsed_s']=time.perf_counter()-started_calibration
+                        calibration['region']=r['id'];calibrated=True
                     batch=ChunkBatch(db,decode,checkpoint,write_stats,limit=write_chunks)
                     with j,closing(bounded_parallel(compose,coordinates(plan,r),workers,checkpoint)) as results:
                         for gx,gz,owned,v,start,content_hash,records in results:
@@ -349,7 +388,7 @@ def assemble(plan_path,packs,work,output,*,name="Regional world",workers=None,wr
                         "vertical_offset_m":-32,"regional_pattern_policy":next(iter(policies)),"spawn_xyz":spawn,"full_volume_voxels_checked":checked,
                         "archive_roundtrip_passed":True,"overlap_hash_agreement":True,"output_sha256":sha(staged),
                         "minecraft_client_tested":False,"physical_accuracy_verified":False,
-                        "performance":{"chunk_workers":workers,"metadata_workers":min(workers,2),"maximum_inflight_chunk_results":2*workers,"active_region_packs":1,"single_database_writer":True,"write_batch_limit_chunks":write_chunks,"write_batch_limit_payload_bytes":MAX_WRITE_BYTES,"write_statistics":write_stats,"timings":timing,"elapsed_s":time.perf_counter()-started}}
+                        "performance":{"chunk_workers":workers,"worker_mode":"calibrated" if automatic else "manual","worker_cap":cap,"calibration":calibration,"metadata_workers":min(cap,2),"maximum_inflight_chunk_results":2*workers,"active_region_packs":1,"single_database_writer":True,"write_batch_limit_chunks":write_chunks,"write_batch_limit_payload_bytes":MAX_WRITE_BYTES,"write_statistics":write_stats,"timings":timing,"elapsed_s":time.perf_counter()-started}}
                 staged.replace(output)
                 output.with_suffix(".json").write_text(json.dumps(report,indent=2),encoding="utf-8")
                 return report

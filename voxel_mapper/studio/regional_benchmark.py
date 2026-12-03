@@ -95,11 +95,11 @@ def one_case(plan,packs,work,workers,report,write_chunks=16):
     work=Path(work);work.mkdir(exist_ok=False)
     begin=time.perf_counter()
     with MemorySampler() as sampler:
-        result=assemble(plan,packs,work/"stage",work/"world.mcworld",workers=workers,write_chunks=write_chunks,
+        result=assemble(plan,packs,work/"stage",work/"world.mcworld",workers=None if workers==0 else workers,write_chunks=write_chunks,
                         progress=lambda e:print(json.dumps(e),flush=True))
         digest,count=native_digest(work/"stage/native")
     elapsed=time.perf_counter()-begin
-    out={"write_chunks":write_chunks,"requested_workers":workers,"effective_workers":result["performance"]["chunk_workers"],
+    out={"write_chunks":write_chunks,"requested_workers":"auto" if workers==0 else workers,"effective_workers":result["performance"]["chunk_workers"],
          "chunks":result["chunks"],"blocks":result["blocks"],"regions":result["regions"],
          "full_volume_voxels_checked":result["full_volume_voxels_checked"],
          "archive_roundtrip_passed":result["archive_roundtrip_passed"],
@@ -120,8 +120,8 @@ def benchmark(root,report,*,side=256,core=128,halo=16,workers=(1,4),write_sizes=
     root,report=Path(root).resolve(),Path(report).resolve()
     if report.exists() or root.exists() or root==report or root in report.parents:
         raise ValueError("Use a fresh private benchmark directory and separate report path.")
-    if len(workers)<2 or len(set(workers))!=len(workers) or any(type(v) is not int or not 1<=v<=16 for v in workers):
-        raise ValueError("Specify at least two distinct worker counts, 1–16.")
+    if len(workers)<2 or len(set(workers))!=len(workers) or any(type(v) is not int or not 0<=v<=16 for v in workers):
+        raise ValueError("Specify at least two distinct worker counts, 0 (auto) or 1–16.")
     if len(write_sizes)<2 or len(set(write_sizes))!=len(write_sizes) or any(type(v) is not int or not 1<=v<=64 for v in write_sizes):
         raise ValueError("Specify distinct write sizes, 1–64.")
     begin=time.perf_counter();plan,packs,p=fixture(root,side,core,halo)

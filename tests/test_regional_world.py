@@ -9,10 +9,34 @@ from voxel_mapper.studio.regional_world import coordinates,check_overlap,read_pl
 from threading import Barrier,get_ident
 from unittest.mock import patch
 from contextlib import closing
-from voxel_mapper.studio.regional_world import ChunkBatch,write_chunk_limit
+from voxel_mapper.studio.regional_world import ChunkBatch,write_chunk_limit,select_workers,calibrate_workers,verify_chunk
 from voxel_mapper.public_evidence import sha
 
 class RegionTests(unittest.TestCase):
+    def test_worker_calibration_selection(self):
+        self.assertEqual(select_workers({1:1.,2:.96,4:1.2}),1)
+        self.assertEqual(select_workers({1:1.,2:.75,4:.7}),4)
+        self.assertEqual(select_workers({1:1.,2:.7,4:.7}),2)
+        self.assertEqual(calibrate_workers(lambda x:x,range(8),4),(1,{}))
+        with self.assertRaises(ValueError):calibrate_workers(lambda x:x,range(65),4)
+
+    def test_empty_section_validation(self):
+        import struct
+        from voxel_mapper.studio.regional_world import records_for
+        from voxel_mapper.studio.phase55_native import BIOMES
+        prefix=struct.pack("<ii",0,0)
+        class DB:
+            def __init__(self,records):self.records=records
+            def get(self,k):return self.records[k]
+        air=np.zeros((16,16,16),np.uint16)
+        data={prefix+b"\x2c":b"\x2a",prefix+b"\x36":struct.pack("<i",2),
+              prefix+b"\x2b":np.zeros((16,16),dtype="<i2").tobytes()+BIOMES}
+        db=DB(data);self.assertEqual(verify_chunk(db,0,0,air,0,lambda raw,sy:air),(98304,3))
+        v=air.copy();v[0,0,0]=1
+        with self.assertRaisesRegex(ValueError,"readback differs"):verify_chunk(db,0,0,v,0,lambda raw,sy:air)
+        data[prefix+b"\x2f"+struct.pack("b",-4)]=b"unexpected"
+        with self.assertRaisesRegex(ValueError,"readback differs"):verify_chunk(db,0,0,air,0,lambda raw,sy:v)
+
     def test_bounded_write_batch(self):
         class DB:
             def __init__(self):self.calls=[];self.data={}
@@ -130,7 +154,7 @@ class RegionTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError,"mid-region"):
                     assemble(plan,packs,root/"crash-work",root/"crash.mcworld",workers=2,write_chunks=2)
             self.assertFalse((root/"crash.mcworld").exists())
-            recovered=assemble(plan,packs,root/"crash-work",root/"crash.mcworld",workers=1,write_chunks=16)
+            recovered=assemble(plan,packs,root/"crash-work",root/"crash.mcworld",workers=None,write_chunks=16)
             self.assertEqual(recovered["blocks"],parallel["blocks"])
             with Database(root/"crash-work/native/db") as a,Database(root/"parallel-work/native/db") as b:
                 self.assertGreater(compare_records(a.items(),b.items()),0)
