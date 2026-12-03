@@ -25,7 +25,8 @@ class Bridge(QObject):
         super().__init__(parent)
         self.root = Path(root)
         self.root.mkdir(parents=True, exist_ok=True)
-        self.settings = {**DEFAULTS, **(json.loads((self.root / "settings.json").read_text()) if (self.root / "settings.json").exists() else {})}
+        from .settings import load as load_settings
+        self.settings = load_settings(self.root)
         self.pool = ThreadPoolExecutor(max_workers=1)
         self.process = None
         self.ctx = mp.get_context("spawn")
