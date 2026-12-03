@@ -50,6 +50,14 @@ class Bridge(QObject):
         try:
             if action == "init":
                 self.respond(ident, {"capabilities": {"bedrock_export": bedrock_available(), "full_backend": __import__("voxel_mapper.studio.phase55",fromlist=["capabilities"]).capabilities()}, "settings": self.settings, "output": str(self.output), "history": self.history(), "usage": Acquisition(self.root / "cache", self.settings).usage()})
+            elif action == "large_world_plan":
+                def plan_large():
+                    try:
+                        from .large_world import from_wgs84
+                        plan=from_wgs84(data.get("bbox"),self.root/"backend-cache"/"datum")
+                        self.respond(ident,{k:v for k,v in plan.items() if k!="regions"})
+                    except Exception as exc:self.respond(ident,error=str(exc) if isinstance(exc,ValueError) else "Accurate large-area planning unavailable.")
+                self.pool.submit(plan_large)
             elif action == "search":
                 if time.monotonic() - self.last_search < 1:
                     raise ValueError("Wait a second before searching again")
