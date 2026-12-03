@@ -22,6 +22,8 @@ from .regional_approval import live_enabled
 class Bridge(QObject):
     event = Signal(str)
     result = Signal(str)
+    navigate = Signal(str)
+    page_changed = Signal(str)
     def __init__(self, root, parent=None):
         super().__init__(parent)
         self.root = Path(root)
@@ -52,7 +54,11 @@ class Bridge(QObject):
         try:
             if self.regional_live_active and self.process and self.process.is_alive() and action in ("search","test_backend_sources","os_tile","test_os","save_key","settings","choose_output"):
                 raise ValueError("Live regional generation owns the local acquisition budget. Finish or cancel it first.")
-            if action == "init":
+            if action == "workspace_page":
+                page=data.get("page")
+                if page not in ("dashboard","create","studio","library","sources","settings"):raise ValueError("Unknown workspace page")
+                self.page_changed.emit(page);self.respond(ident,True)
+            elif action == "init":
                 self.respond(ident, {"capabilities": {"bedrock_export": bedrock_available(), "regional_live_experimental":live_enabled(), "full_backend": __import__("voxel_mapper.studio.phase55",fromlist=["capabilities"]).capabilities()}, "settings": self.settings, "output": str(self.output), "history": self.history(), "usage": Acquisition(self.root / "cache", self.settings).usage()})
             elif action == "large_world_plan":
                 def plan_large():
@@ -334,7 +340,8 @@ class Window(QMainWindow):
         self.bridge = Bridge(root, self)
         self.channel.registerObject("desktop", self.bridge)
         self.page.setWebChannel(self.channel)
-        self.setCentralWidget(self.view)
+        from .native_shell import NativeShell
+        self.shell=NativeShell(self,self.view,self.bridge)
         self.view.load(QUrl.fromLocalFile(str(assets / "index.html")))
 
     def closeEvent(self, event):
