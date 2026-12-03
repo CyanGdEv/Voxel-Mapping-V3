@@ -4,7 +4,7 @@ import MeshWorker from './construction.worker.js?worker&inline';
 import {makeBlockAtlas} from './block-textures';
 export class Preview {
   constructor(host,{read,onStats=()=>{},onError=()=>{}}={}){
-    Object.assign(this,{host,read,onStats,onError,job:null,available:0,received:0,played:0,paused:false,speed:6000,meshes:new Map(),palette:[],custom:{},busy:false,fetching:false,generation:0,manualCamera:false});
+    Object.assign(this,{host,read,onStats,onError,job:null,available:0,received:0,played:0,paused:false,speed:6000,meshes:new Map(),palette:[],custom:{},busy:false,fetching:false,generation:0,manualCamera:false,visible:true,dirtyFrame:true,meshing:0,settleUntil:0});
     this.scene=new THREE.Scene();this.scene.background=new THREE.Color('#111c23');
     this.scene.fog=new THREE.FogExp2('#111c23',.00035);
     this.camera=new THREE.PerspectiveCamera(45,1,.1,100000);this.camera.position.set(150,180,210);
@@ -12,21 +12,25 @@ export class Preview {
     catch{this.onError('GPU construction view unavailable. Generation continues.');return;}
     this.renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));host.append(this.renderer.domElement);
     this.controls=new OrbitControls(this.camera,this.renderer.domElement);this.controls.enableDamping=true;this.controls.maxPolarAngle=Math.PI*.49;
-    this.controls.addEventListener('start',()=>this.manualCamera=true);
+    this.controls.addEventListener('start',()=>{this.manualCamera=true;this.dirtyFrame=true;});
+    this.controls.addEventListener('change',()=>{this.dirtyFrame=true;});
     this.scene.add(new THREE.HemisphereLight(0xe8f2ff,0x677356,2));const sun=new THREE.DirectionalLight(0xfff1dc,2.6);sun.position.set(-100,250,120);this.scene.add(sun);
     this.grid=new THREE.GridHelper(1024,64,0x3e5558,0x263438);this.grid.position.y=-.03;this.scene.add(this.grid);
     this.worker=new MeshWorker();this.worker.onmessage=e=>this.message(e.data);this.worker.onerror=e=>{this.busy=false;this.onError('Construction worker failed: '+e.message);};
     this.uniform={value:0};this.last=performance.now();
-    this.resize=new ResizeObserver(()=>{const {width,height}=host.getBoundingClientRect();if(width&&height){this.renderer.setSize(width,height);this.camera.aspect=width/height;this.camera.updateProjectionMatrix();}});this.resize.observe(host);
+    this.resize=new ResizeObserver(()=>{const {width,height}=host.getBoundingClientRect();if(width&&height){this.renderer.setSize(width,height);this.camera.aspect=width/height;this.camera.updateProjectionMatrix();this.dirtyFrame=true;}});this.resize.observe(host);
     const animate=()=>{
       this.frame=requestAnimationFrame(animate);const now=performance.now()/1000,dt=Math.min(.1,now-this.last/1000);this.last=now*1000;
       if(!this.paused)this.uniform.value=now;
-      if(this.job&&!this.busy){this.busy=true;this.worker.postMessage({type:'tick',job:this.token,now:this.uniform.value,dt,speed:this.speed,paused:this.paused});}
-      this.controls.autoRotate=Boolean(this.cinematic);this.controls.autoRotateSpeed=.6;this.controls.update();this.renderer.render(this.scene,this.camera);
+      if(this.visible&&this.job&&!this.busy&&!this.paused&&(this.played<this.received||this.meshing>0)){this.busy=true;this.worker.postMessage({type:'tick',job:this.token,now:this.uniform.value,dt,speed:this.speed,paused:this.paused});}
+      if(!this.visible)return;
+      this.controls.autoRotate=Boolean(this.cinematic);this.controls.autoRotateSpeed=.6;this.controls.update();
+      if(this.dirtyFrame||this.cinematic||now<this.settleUntil){this.dirtyFrame=false;this.renderer.render(this.scene,this.camera);}
     };animate();
   }
+  setVisible(value){this.visible=Boolean(value);if(this.visible){this.dirtyFrame=true;this.pull();}}
   async begin(job,palette){
-    this.generation++;this.job=job;this.token=`${job}:${this.generation}`;this.palette=palette;this.available=this.received=this.played=0;this.busy=false;this.fetching=false;this.manualCamera=false;this.bounds=null;
+    this.generation++;this.job=job;this.token=`${job}:${this.generation}`;this.palette=palette;this.available=this.received=this.played=0;this.busy=false;this.fetching=false;this.manualCamera=false;this.bounds=null;this.meshing=0;this.dirtyFrame=true;
     for(const meshes of this.meshes.values())for(const mesh of meshes){if(mesh){this.scene.remove(mesh);mesh.geometry.dispose();}}this.meshes.clear();
     this.worker?.postMessage({type:'reset',job:this.token,palette});
     if(this.renderer)await this.textures(this.custom);
@@ -48,7 +52,7 @@ export class Preview {
   }
   setAvailable(count){this.available=Math.max(this.available,count);this.pull();}
   async pull(){
-    if(!this.job||!this.worker||!this.materials||this.fetching||this.paused||this.received>=this.available||this.received-this.played>=32768)return;
+    if(!this.visible||!this.job||!this.worker||!this.materials||this.fetching||this.paused||this.received>=this.available||this.received-this.played>=32768)return;
     const job=this.job,generation=this.generation;this.fetching=true;
     try{
       const page=await this.read(job,this.received,4096);
@@ -72,10 +76,10 @@ export class Preview {
         for(const [attribute,field,size]of [['position','position',3],['normal','normal',3],['uv','uv',2],['cellCenter','center',3],['placedAt','born',1]])geometry.setAttribute(attribute,new THREE.BufferAttribute(layer[field],size));
         geometry.setIndex(new THREE.BufferAttribute(layer.index,1));geometry.computeBoundingSphere();
         const mesh=new THREE.Mesh(geometry,this.materials[i]);mesh.position.set(...message.origin);this.scene.add(mesh);return mesh;
-      });this.meshes.set(message.key,meshes);
+      });this.meshes.set(message.key,meshes);this.dirtyFrame=true;this.settleUntil=performance.now()/1000+.2;
     }
     if(message.type==='status'){
-      this.busy=false;this.played=message.played;const changed=message.bounds&&(!this.bounds||message.bounds.some((value,i)=>value!==this.bounds[i]));this.bounds=message.bounds;
+      this.busy=false;this.played=message.played;this.meshing=message.meshing;const changed=message.bounds&&(!this.bounds||message.bounds.some((value,i)=>value!==this.bounds[i]));this.bounds=message.bounds;
       if(changed&&!this.manualCamera)this.fit();
       this.onStats({...message,available:this.available,caughtUp:this.played===this.available&&message.meshing===0,paused:this.paused});this.pull();
     }
@@ -87,5 +91,5 @@ export class Preview {
     this.controls.target.copy(center);this.camera.position.copy(center).add(new THREE.Vector3(.8,1,.9).normalize().multiplyScalar(distance));
     this.grid.position.y=y-.03;this.grid.scale.setScalar(Math.max(1,Math.max(x2-x,z2-z)/800));
   }
-  reset(){this.job=null;this.token=null;this.generation++;this.available=this.received=this.played=0;for(const meshes of this.meshes.values())for(const mesh of meshes)if(mesh){this.scene.remove(mesh);mesh.geometry.dispose();}this.meshes.clear();this.onStats({played:0,available:0,blocks:0,caughtUp:false,meshing:0,paused:this.paused});}
+  reset(){this.job=null;this.token=null;this.generation++;this.available=this.received=this.played=0;for(const meshes of this.meshes.values())for(const mesh of meshes)if(mesh){this.scene.remove(mesh);mesh.geometry.dispose();}this.meshes.clear();this.meshing=0;this.dirtyFrame=true;this.onStats({played:0,available:0,blocks:0,caughtUp:false,meshing:0,paused:this.paused});}
 }
