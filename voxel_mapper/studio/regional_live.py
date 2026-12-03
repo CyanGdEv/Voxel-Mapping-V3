@@ -72,7 +72,7 @@ def verify_cache(target,region,packs,names,identity):
     if receipt.get("ngd")!=ngd_complete(target/"source",region):raise ValueError("Cached NGD status differs.")
     return receipt
 
-def live_prepare(plan_path,root,packs,*,baseline_pence,ceiling_pence,job_cap_pence,buffer_pence,account_month,authorised=False,progress=lambda e:None,checkpoint=lambda:None):
+def live_prepare(plan_path,root,packs,*,baseline_pence,ceiling_pence,job_cap_pence,buffer_pence,account_month,authorised=False,progress=lambda e:None,checkpoint=lambda:None,binding_path=None):
     if not authorised or os.environ.get("VOXEL_STUDIO_EXPERIMENTAL_LIVE")!="1" or os.environ.get("GITHUB_ACTIONS")=="true":
         raise ValueError("Experimental local acquisition requires explicit opt-in and authorised private use; disabled in CI.")
     if not isinstance(ceiling_pence,int) or isinstance(ceiling_pence,bool):raise ValueError("Confirm integer paid-attempt price ceiling.")
@@ -92,6 +92,14 @@ def live_prepare(plan_path,root,packs,*,baseline_pence,ceiling_pence,job_cap_pen
     import hashlib,hmac
     identity=hmac.new(key.encode(),canonical({"plan":plan["plan_sha256"],"policy":policy_identity(),"packs":str(packs)}).encode(),hashlib.sha256).hexdigest()
     job="regional:"+identity
+    if binding_path is not None:
+        # Bind the same account, plan, policy and pack directory before any
+        # paid request. A changed key cannot reset a recovered job budget.
+        binding=Path(binding_path)
+        if binding.exists():
+            if binding.read_text(encoding="utf-8")!=job:raise ValueError("Recovered live account or policy differs.")
+        else:
+            with binding.open("x",encoding="utf-8") as out:out.write(job);out.flush();os.fsync(out.fileno())
     packs.mkdir(parents=True,exist_ok=True)
     # Serialize experimental live jobs across the same application root.
     # Other OS clients and standard app instances are outside this lock.

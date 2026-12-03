@@ -297,12 +297,26 @@ def assemble(plan_path,packs,work,output,*,name="Regional world",workers=None,wr
             with Database(folder/"db",create=not (folder/"db").exists()) as db:
                 for index,r in enumerate(plan["regions"]):
                     checkpoint();disk_check(work)
-                    if j.execute("SELECT 1 FROM done WHERE id=?",(r["id"],)).fetchone():
+                    completed=j.execute("SELECT 1 FROM done WHERE id=?",(r["id"],)).fetchone()
+                    if completed and on_verified_chunk is None:
                         progress({"stage":"resumed","region":r["id"],"index":index+1,"total":plan["region_count"]});continue
                     path,m,receipt=region_meta(r,packs,NAMES)
                     if receipt!={k:v for k,v in inputs[index].items() if k!="id"}:raise ValueError("Region changed during assembly.")
                     with np.load(path/"park.npz",allow_pickle=False) as data:arrays=dict(data)
                     chunk_volume=composer(m)
+                    if completed:
+                        # Recover display/counts from already committed native chunks,
+                        # never rewrite them or trust an interrupted preview stream.
+                        for gx,gz,cx,cz,owned in coordinates(plan,r):
+                            if not owned:continue
+                            checkpoint()
+                            v,start=chunk_volume(arrays,cx,cz,base);validate_volume(v,start,NAMES)
+                            if j.execute("SELECT digest FROM chunks WHERE x=? AND z=? AND owner=1",(gx,gz)).fetchone()!=(digest(v,start),):
+                                raise ValueError("Recovered core chunk hash differs.")
+                            verify_chunk(db,gx,gz,v,start,decode)
+                            on_verified_chunk(gx,gz,v,start)
+                        del arrays
+                        progress({"stage":"resumed","region":r["id"],"index":index+1,"total":plan["region_count"]});continue
                     # A region is journaled only after every core write has verified.
                     # If interrupted, the same input replays deterministic keys.
                     def compose(item):

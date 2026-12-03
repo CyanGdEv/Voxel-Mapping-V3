@@ -17,8 +17,9 @@ def validate_plan(plan):
         raise ValueError("Choose a multi-region plan with at least one chunk of overlap.")
     return plan
 
-def worker(root,job_dir,plan_file,packs,name,events,cancel,pause,approval=None):
-    import threading
+def worker(root,job_dir,plan_file,packs,name,events,cancel,pause,approval=None,recovery=False):
+    import threading,json
+    from .regional_recovery import descriptor,job_lease
     from .regional_approval import approve,APPROVAL_KEYS
     from .settings import load
     from .large_world import partition
@@ -43,19 +44,40 @@ def worker(root,job_dir,plan_file,packs,name,events,cancel,pause,approval=None):
             if cancel.wait(.1):raise Cancelled()
         if cancel.is_set():raise Cancelled()
         if paused and threading.get_ident()==main_thread:emit("resumed",stage="Resuming regional assembly")
-    job_dir.mkdir(parents=True,exist_ok=False)
-    atomic_json(job_dir/"job.json",manifest)
-    preview=None;preview_error=False
+    lease=None;lease_acquired=False;preview=None;preview_error=False
     try:
-        if live:
+        if recovery:
+            private,d,plan,old=descriptor(root,job_dir)
+            lease=job_lease(private);lease.__enter__();lease_acquired=True
+            private,d,plan,old=descriptor(root,job_dir)
+            name=d["name"];packs=d["packs"];approval=d["approval"];live=approval is not None
+            request=old["request"];manifest={**old,"status":"running","regional_preview_complete":False,"recovery_count":old.get("recovery_count",0)+1}
+            manifest.pop("error",None)
+            # A new preview is reconstructed from native readback; never append
+            # duplicate or uncommitted tiles from the previous attempt.
+            for file in ("preview.json","placements.bin"):(job_dir/file).unlink(missing_ok=True)
+            atomic_json(job_dir/"job.json",manifest)
+        else:
+            job_dir.mkdir(parents=True,exist_ok=False)
+            atomic_json(job_dir/"job.json",manifest)
+        if recovery:emit("stage",stage="Recovering original regional checkpoints")
+        if recovery:pass
+        elif live:
             plan=partition(plan_file["bounds_bng"],plan_file["core_side_m"],plan_file["halo_m"])
             if plan!=plan_file:raise ValueError("Regional plan identity changed.")
         else:plan=read_plan(plan_file)
         plan=validate_plan(plan);checkpoint()
-        private=root/"private-regional"/job_dir.name;private.mkdir(parents=True,mode=0o700,exist_ok=False)
-        private.chmod(0o700)
+        if not recovery:
+            private=root/"private-regional"/job_dir.name;private.mkdir(parents=True,mode=0o700,exist_ok=False)
+            private.chmod(0o700)
+            lease=job_lease(private);lease.__enter__();lease_acquired=True
+            packs=private/"packs" if live else Path(packs).resolve()
+            atomic_json(private/"plan.json",plan)
+            atomic_json(private/"recovery.json",{"schema":1,"job":job_dir.name,"engine":request["engine"],"name":name,
+                "plan_sha256":plan["plan_sha256"],"packs":str(packs.resolve()),
+                "approval":{k:approval[k] for k in APPROVAL_KEYS} if live else None})
         disk_check(private);disk_check(job_dir)
-        snapshot=private/"plan.json";atomic_json(snapshot,plan)
+        snapshot=private/"plan.json"
         manifest["plan_sha256"]=plan["plan_sha256"];atomic_json(job_dir/"job.json",manifest)
         if live:
             approved=approve(root/"cache",plan,load(root),**{k:approval[k] for k in APPROVAL_KEYS})
@@ -67,7 +89,7 @@ def worker(root,job_dir,plan_file,packs,name,events,cancel,pause,approval=None):
                 checkpoint()
                 budget=e["budget"]
                 emit("regional_budget",stage=f"Prepared {e['prepared']+e['cache_hits']} of {e['total']} regions",budget=budget)
-            acquisition=live_prepare(snapshot,root,packs,**{k:approved[k] for k in APPROVAL_KEYS},progress=acquired,checkpoint=checkpoint)
+            acquisition=live_prepare(snapshot,root,packs,**{k:approved[k] for k in APPROVAL_KEYS},progress=acquired,checkpoint=checkpoint,binding_path=private/"live-binding.txt")
             atomic_json(private/"acquisition-summary.json",acquisition)
             emit("regional_budget",stage="Source acquisition complete; validating overlaps",budget=acquisition["budget"])
         else:emit("stage",stage="Validating prepared regional packs (offline)")
@@ -128,8 +150,13 @@ def worker(root,job_dir,plan_file,packs,name,events,cancel,pause,approval=None):
         manifest.update(status="failed",error="Approved local request or monetary budget reached. No world published; private checkpoints retained.")
         emit("error",message=manifest["error"])
     except Exception:
+        if recovery and not lease_acquired:
+            events.put({"type":"error","job":job_dir.name,"message":"Recovery unavailable or owned by another process. Original checkpoint unchanged."});return
         manifest.update(status="failed",error=("Regional acquisition or assembly stopped. Check source permissions, budget, completeness, overlap and disk space. Private staging retained." if live else "Regional assembly stopped. Check matching pack identities, overlap consistency and free disk space. Private staging retained."))
         emit("error",message=manifest["error"])
     finally:
-        if preview is not None:preview.close()
-        atomic_json(job_dir/"job.json",manifest)
+        try:
+            if preview is not None:preview.close()
+            if job_dir.is_dir() and (not recovery or lease_acquired):atomic_json(job_dir/"job.json",manifest)
+        finally:
+            if lease_acquired:lease.__exit__(None,None,None)

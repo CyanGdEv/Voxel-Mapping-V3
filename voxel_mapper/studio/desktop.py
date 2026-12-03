@@ -73,6 +73,28 @@ class Bridge(QObject):
                     # No overwrite: a plan is an immutable identity for existing packs.
                     with dest.open("x",encoding="utf-8") as stream:json.dump(plan,stream,indent=2)
                     self.respond(ident,{"saved":True,"regions":plan["region_count"]})
+            elif action == "recover_regional":
+                if self.process and self.process.is_alive():raise ValueError("A generation is already running")
+                from .regional_recovery import descriptor
+                from .regional_desktop import worker as regional_worker
+                from .bedrock_storage import require_storage
+                require_storage()
+                folder=self.job_folder(data.get("id"))
+                private,d,plan,manifest=descriptor(self.root,folder)
+                live=d["engine"]=="regional-live"
+                if live:
+                    from .regional_budget import month
+                    if not live_enabled() or d["approval"]["account_month"]!=month():
+                        raise ValueError("Original live approval expired or the pilot is disabled. No new spend authorised.")
+                    detail=f"Continue with the original approved total cap of £{d['approval']['job_cap_pence']/100:.2f}, including prior attempts. Check your current dashboard and close other clients. No budget is reset or increased; incomplete regions may need further requests."
+                else:detail="Reuse the original prepared packs and verified regional checkpoints. No paid acquisition."
+                if QMessageBox.question(None,"Recover regional generation",detail)!=QMessageBox.StandardButton.Yes:
+                    self.respond(ident,None);return
+                self.job_dir=folder
+                self.events=self.ctx.Queue(maxsize=128);self.cancel=self.ctx.Event();self.pause=self.ctx.Event();self.terminal=False
+                self.process=self.ctx.Process(target=regional_worker,args=(str(self.root),str(folder),str(private/"plan.json"),d["packs"],d["name"],self.events,self.cancel,self.pause,d["approval"],True))
+                self.process.start();self.regional_live_active=live
+                self.respond(ident,{"id":folder.name})
             elif action == "start_regional_live":
                 if not live_enabled():raise ValueError("Experimental live pilot is not enabled in this installation.")
                 if self.process and self.process.is_alive():raise ValueError("A generation is already running")
@@ -244,6 +266,8 @@ class Bridge(QObject):
                 item["construction_available"] = (path.parent/"preview.json").is_file() and (path.parent/"placements.bin").is_file()
                 if item.get("request",{}).get("engine") in ("regional-offline","regional-live"):
                     item["construction_available"] = item["construction_available"] and item.get("status")=="completed" and item.get("regional_preview_complete") is True
+                    from .regional_recovery import recoverable
+                    item["recovery_available"] = item.get("status") in ("failed","cancelled","interrupted") and recoverable(self.root,path.parent)
                 jobs.append(item)
             except (ValueError, OSError):
                 continue
