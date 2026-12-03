@@ -1,6 +1,6 @@
 """Experimental, opt-in live acquisition for one private regional plan.
 
-Runs only from an explicitly authorised local CLI, not CI or desktop UI.
+Runs only from explicitly authorised local CLI or desktop pilot, never CI.
 One active region at a time; upstream internally parallelises acquisitions.
 No assembled world is published by this entry point.
 """

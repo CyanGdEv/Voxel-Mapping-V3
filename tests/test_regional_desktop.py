@@ -10,3 +10,45 @@ class RegionalDesktopTests(unittest.TestCase):
             validate_plan(partition([400000,340000,406000,346000]))
         with self.assertRaisesRegex(ValueError,"overlap"):
             validate_plan(partition([400000,340000,400064,340064],32,0))
+
+    def test_live_worker_orchestration_and_budget_stop_without_network(self):
+        import json
+        import queue
+        import tempfile
+        import threading
+        from pathlib import Path
+        from unittest.mock import patch
+        from voxel_mapper.studio.regional_desktop import worker
+        from voxel_mapper.studio.regional_budget import month
+        from voxel_mapper.studio.acquisition import BudgetExceeded
+        from voxel_mapper.public_evidence import sha
+        plan=partition([400000,340000,402000,342000])
+        approval={"baseline_pence":0,"ceiling_pence":20,"job_cap_pence":1000,
+                  "buffer_pence":5000,"account_month":month(),"authorised":True}
+        budget={"job_attempts":10,"job_reserved_pence":200,"job_cap_pence":1000,"safe_remaining_pence":94800}
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);events=queue.Queue()
+            def acquire(plan_path,app_root,packs,**kwargs):
+                self.assertEqual(json.loads(Path(plan_path).read_text()),plan)
+                self.assertTrue(kwargs["authorised"])
+                self.assertEqual(kwargs["job_cap_pence"],1000)
+                kwargs["checkpoint"]()
+                kwargs["progress"]({"prepared":1,"cache_hits":0,"total":4,"budget":budget})
+                Path(packs).mkdir()
+                return {"budget":budget,"regions":4}
+            def assembly(plan_path,packs,staging,artifact,**kwargs):
+                self.assertTrue(Path(packs).is_dir())
+                kwargs["checkpoint"]()
+                kwargs["progress"]({"index":4,"total":4,"stage":"region_verified"})
+                Path(artifact).write_bytes(b"mocked archive bytes")
+                return {"archive_roundtrip_passed":True,"output_sha256":sha(artifact),"chunks":15625,"blocks":100}
+            with patch("voxel_mapper.studio.regional_approval.live_enabled",return_value=True),patch("voxel_mapper.studio.regional_live.live_prepare",side_effect=acquire),patch("voxel_mapper.studio.regional_desktop.assemble",side_effect=assembly):
+                worker(root,root/"success",plan,None,"Synthetic orchestration",events,threading.Event(),threading.Event(),approval)
+            self.assertEqual(json.loads((root/"success/job.json").read_text())["status"],"completed")
+            self.assertTrue((root/"success/regional.mcworld").is_file())
+            self.assertIn("regional_budget",[e["type"] for e in list(events.queue)])
+            with patch("voxel_mapper.studio.regional_approval.live_enabled",return_value=True),patch("voxel_mapper.studio.regional_live.live_prepare",side_effect=BudgetExceeded("test budget stop")),patch("voxel_mapper.studio.regional_desktop.assemble") as never:
+                worker(root,root/"failed",plan,None,"Synthetic budget stop",queue.Queue(),threading.Event(),threading.Event(),approval)
+                never.assert_not_called()
+            self.assertFalse((root/"failed/regional.mcworld").exists())
+            self.assertEqual(json.loads((root/"failed/job.json").read_text())["status"],"failed")

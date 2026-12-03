@@ -1,7 +1,7 @@
-"""Experimental local-only desktop assembly of previously prepared packs.
+"""Experimental desktop assembly and separately gated live acquisition.
 
-The initial desktop gate is the verified 4 km2 synthetic assembly envelope,
-not a claim of real-world source accuracy. No provider access.
+The prepared-pack envelope is based on synthetic 25 km2 assembly tests.
+The opt-in live pilot remains limited to 4 km2, not certified real-source parity.
 """
 import time
 from pathlib import Path
