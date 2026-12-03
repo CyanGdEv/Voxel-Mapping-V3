@@ -1,0 +1,253 @@
+"""Offline, resumable large-world assembly from prepared context-region packs.
+
+No network calls. Sequential regional scheduling bounds the working set.
+The original composer remains the authority; an overlap disagreement fails
+closed. This is an experimental assembly tool, not a live acquisition engine.
+"""
+import argparse
+import hashlib
+import io
+import json
+import os
+import shutil
+import sqlite3
+import struct
+import tempfile
+import zipfile
+from pathlib import Path
+from functools import lru_cache
+from .large_world import partition
+from voxel_mapper.public_evidence import sha
+
+def canonical(value):
+    return hashlib.sha256(json.dumps(value,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+
+def read_plan(path):
+    value=json.loads(Path(path).read_text())
+    expected=partition(value["bounds_bng"],value["core_side_m"],value["halo_m"])
+    if value!=expected:raise ValueError("Partition plan identity differs.")
+    return expected
+
+def region_meta(region,folder,names):
+    path=Path(folder)/region["id"]
+    m=json.loads((path/"park.json").read_text())
+    w,s,e,n=region["context_bounds_bng"]
+    if (m.get("bounds_bng")!=[w,s,e,n] or m.get("shape")!=[n-s,e-w] or
+        m.get("grid_transform")!=[1,0,w,0,-1,n] or m.get("crs")!="EPSG:27700" or
+        m.get("native_palette")!=names):
+        raise ValueError("Region registration or palette differs: "+region["id"])
+    if type(m.get("vertical_offset_m")) is not int or type(m.get("ground_base_y")) is not int:
+        raise ValueError("Missing integer vertical registration.")
+    payload=sha(path/"park.npz")
+    if payload!=m.get("payload_sha256"):raise ValueError("Packed region checksum differs.")
+    return path,m,{"metadata_sha256":sha(path/"park.json"),"payload_sha256":payload}
+
+def coordinates(plan,region):
+    """Global chunk indices, local context indices, core ownership."""
+    w,s,e,n=region["context_bounds_bng"]
+    cw,cs,ce,cn=region["core_bounds_bng"]
+    world_w,_,_,world_n=plan["bounds_bng"]
+    for z in range((n-s)//16):
+        for x in range((e-w)//16):
+            x0=w+x*16;y1=n-z*16
+            yield ((x0-world_w)//16,(world_n-y1)//16,x,z,
+                   cw<=x0<ce and cs<y1<=cn)
+
+def check_overlap(db,x,z,digest,owned):
+    row=db.execute("SELECT digest,owner FROM chunks WHERE x=? AND z=?",(x,z)).fetchone()
+    if row and row[0]!=digest:raise ValueError(f"Region overlap differs at global chunk ({x},{z}); no world published.")
+    if row and owned and row[1]:raise ValueError("Duplicate core ownership.")
+    if row:
+        if owned:db.execute("UPDATE chunks SET owner=1 WHERE x=? AND z=?",(x,z))
+    else:db.execute("INSERT INTO chunks VALUES (?,?,?,?)",(x,z,digest,int(owned)))
+
+def validate_volume(v,start,names):
+    import numpy as np
+    if (type(start) not in (int,np.int32,np.int64) or start%16 or start<-64 or
+        v.ndim!=3 or v.shape[0]!=16 or v.shape[2]!=16 or not v.shape[1] or
+        v.shape[1]%16 or start+v.shape[1]>320 or v.dtype.kind not in "ui" or
+        int(v.min())<0 or int(v.max())>=len(names)):
+        raise ValueError("Invalid composed chunk volume.")
+
+def records_for(x,z,v,start,states):
+    import numpy as np
+    from .phase55_native import encode_section,BIOMES
+    prefix=struct.pack("<ii",x,z)
+    records={prefix+b"\x2c":b"\x2a",prefix+b"\x36":struct.pack("<i",2)}
+    for i in range(0,v.shape[1],16):
+        section=v[:,i:i+16,:]
+        if section.any():
+            sy=(start+i)//16
+            records[prefix+b"\x2f"+struct.pack("b",sy)]=struct.pack("<BBb",9,1,sy)+encode_section(section,states)
+    top=np.max(np.where(v!=0,np.arange(v.shape[1])[None,:,None]+start,-65),axis=1)
+    records[prefix+b"\x2b"]=(top.T+65).astype("<i2").tobytes()+BIOMES
+    return records
+
+def verify_chunk(db,x,z,v,start,decode):
+    import numpy as np
+    from .phase55_native import get_optional,BIOMES
+    prefix=struct.pack("<ii",x,z);checked=0
+    if db.get(prefix+b"\x2c")!=b"\x2a" or db.get(prefix+b"\x36")!=struct.pack("<i",2):
+        raise ValueError("Native chunk metadata differs.")
+    # Check all 24 possible native sections, including air outside composed range.
+    keys=3
+    for sy in range(-4,20):
+        raw=get_optional(db,prefix+b"\x2f"+struct.pack("b",sy))
+        i=sy*16-start
+        expected=v[:,i:i+16,:] if 0<=i<v.shape[1] else np.zeros((16,16,16),np.uint16)
+        if raw is not None:
+            keys+=1
+            actual=decode(raw,sy)
+        else:actual=np.zeros((16,16,16),np.uint16)
+        if not np.array_equal(actual,expected):raise ValueError("Regional native voxel readback differs.")
+        checked+=expected.size
+    top=np.max(np.where(v!=0,np.arange(v.shape[1])[None,:,None]+start,-65),axis=1)
+    if db.get(prefix+b"\x2b")!=(top.T+65).astype("<i2").tobytes()+BIOMES:
+        raise ValueError("Regional native heightmap differs.")
+    return checked,keys
+
+def write_level(folder,name,spawn):
+    import nbtlib as nbt
+    from .bedrock_export import level_bytes
+    raw=level_bytes(name,spawn);tag=nbt.File.parse(io.BytesIO(raw[8:]),byteorder="little")
+    tag.pop("NetworkVersion",None);tag["Generator"]=nbt.Int(5);tag["Difficulty"]=nbt.Int(0)
+    layers=json.loads(str(tag["FlatWorldLayers"]));layers["preset_id"]=None;tag["FlatWorldLayers"]=nbt.String(json.dumps(layers))
+    for key in ("lastOpenedWithVersion","MinimumCompatibleClientVersion"):
+        tag[key]=nbt.List[nbt.Int]([1,21,120,0,0])
+    tag["InventoryVersion"]=nbt.String("1.21.120");stream=io.BytesIO();tag.write(stream,byteorder="little");payload=stream.getvalue()
+    (folder/"level.dat").write_bytes(struct.pack("<II",10,len(payload))+payload)
+    (folder/"levelname.txt").write_text(name,encoding="utf-8")
+
+def disk_check(path,required=256*1024**2):
+    if shutil.disk_usage(path).free<required:raise ValueError("Insufficient staging space; checkpoint retained.")
+
+def assemble(plan_path,packs,work,output,*,name="Regional world",checkpoint=lambda:None,progress=lambda event:None):
+    import numpy as np
+    from tools.generate_surveyed_park import chunk_volume,NAMES,native_block_spec
+    from voxel_mapper.incremental_chunks import digest,codec_identity
+    from .bedrock_storage import Database,require_storage
+    from .phase55_native import palette,read_section,compare_records,extract,BLOCK_VERSION,BIOMES
+    require_storage()
+    if not isinstance(name,str) or not 1<=len(name)<=100:raise ValueError("Invalid world name.")
+    plan=read_plan(plan_path);packs,work,output=map(lambda p:Path(p).resolve(),(packs,work,output))
+    if output.suffix.lower()!=".mcworld" or output.exists() or output.with_suffix(".json").exists():
+        raise ValueError("Choose a fresh .mcworld destination.")
+    if work==packs or work in packs.parents or packs in work.parents or work in output.parents:
+        raise ValueError("Keep packs, staging and final archive separate.")
+    work.mkdir(parents=True,exist_ok=True);output.parent.mkdir(parents=True,exist_ok=True)
+    disk_check(work)
+    # Bind the entire prepared input set, palette and global Y policy to the journal.
+    inputs=[];offsets=set();bases=[]
+    for r in plan["regions"]:
+        checkpoint();path,m,identity=region_meta(r,packs,NAMES)
+        inputs.append({"id":r["id"],**identity});offsets.add(m["vertical_offset_m"]);bases.append(m["ground_base_y"])
+    if len(offsets)!=1 or next(iter(offsets))!=-32:raise ValueError("Regions must share Phase 55's -32 m vertical offset.")
+    base=min(bases)
+    if not -64<=base<320:raise ValueError("Global backing depth outside Minecraft vertical range.")
+    identity=canonical({"plan":plan["plan_sha256"],"inputs":inputs,"global_base":base,"name":name,
+                        "codec":codec_identity(NAMES,native_block_spec,BLOCK_VERSION,BIOMES)})
+    states=palette()
+    @lru_cache(maxsize=128)
+    def decode(raw,sy):return read_section(raw,sy,states)
+    folder=work/"native";journal=work/"checkpoint.sqlite3"
+    lock=work/"assembly.lock"
+    # Exclusive lock; crash leaves a lock intentionally requiring manual review.
+    try:fd=os.open(lock,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
+    except FileExistsError:raise ValueError("Assembly staging is locked; verify no active process before removing a stale lock.") from None
+    os.close(fd)
+    try:
+        with sqlite3.connect(journal) as j:
+            j.execute("PRAGMA synchronous=FULL")
+            j.executescript("CREATE TABLE IF NOT EXISTS meta(id TEXT PRIMARY KEY,value TEXT); CREATE TABLE IF NOT EXISTS done(id TEXT PRIMARY KEY); CREATE TABLE IF NOT EXISTS chunks(x INTEGER,z INTEGER,digest TEXT,owner INTEGER,PRIMARY KEY(x,z));")
+            row=j.execute("SELECT value FROM meta WHERE id='identity'").fetchone()
+            if row and row[0]!=identity:raise ValueError("Checkpoint inputs or world settings changed.")
+            if not row:
+                if folder.exists():raise ValueError("Unbound native staging directory.")
+                j.execute("INSERT INTO meta VALUES ('identity',?)",(identity,));j.commit()
+            folder.mkdir(exist_ok=True)
+            if not (folder/"db").exists() and j.execute("SELECT COUNT(*) FROM done").fetchone()[0]:
+                raise ValueError("Checkpoint native database missing.")
+            with Database(folder/"db",create=not (folder/"db").exists()) as db:
+                for index,r in enumerate(plan["regions"]):
+                    checkpoint();disk_check(work)
+                    if j.execute("SELECT 1 FROM done WHERE id=?",(r["id"],)).fetchone():
+                        progress({"stage":"resumed","region":r["id"],"index":index+1,"total":plan["region_count"]});continue
+                    path,m,receipt=region_meta(r,packs,NAMES)
+                    if receipt!={k:v for k,v in inputs[index].items() if k!="id"}:raise ValueError("Region changed during assembly.")
+                    with np.load(path/"park.npz",allow_pickle=False) as data:arrays=dict(data)
+                    # A region is journaled only after every core write has verified.
+                    # If interrupted, the same input replays deterministic keys.
+                    with j:
+                        for gx,gz,cx,cz,owned in coordinates(plan,r):
+                            checkpoint();v,start=chunk_volume(arrays,cx,cz,base);validate_volume(v,start,NAMES)
+                            check_overlap(j,gx,gz,digest(v,start),owned)
+                            if owned:
+                                db.batch(records_for(gx,gz,v,start,states))
+                                verify_chunk(db,gx,gz,v,start,decode)
+                        j.execute("INSERT INTO done VALUES (?)",(r["id"],))
+                    del arrays
+                    progress({"stage":"region_verified","region":r["id"],"index":index+1,"total":plan["region_count"]})
+                if j.execute("SELECT COUNT(*) FROM chunks WHERE owner=1").fetchone()[0]!=plan["chunks"] or j.execute("SELECT COUNT(*) FROM chunks WHERE owner=0").fetchone()[0]:
+                    raise ValueError("Global chunk ownership incomplete.")
+                # Find a safe spawn on an actual composed surface, rather than
+                # blindly using an independent region's local spawn.
+                spawn=None
+                for r in plan["regions"]:
+                    path,m,_=region_meta(r,packs,NAMES)
+                    sx,sy,sz=m["spawn_xyz"];w,s,e,n=r["context_bounds_bng"];cw,cs,ce,cn=r["core_bounds_bng"]
+                    if not (cw<=w+sx<ce and cs<n-sz<=cn and -64<sy<319):continue
+                    with np.load(path/"park.npz",allow_pickle=False) as data:arrays=dict(data)
+                    v,start=chunk_volume(arrays,sx//16,sz//16,base);del arrays
+                    i=sy-start;col=v[sx%16,:,sz%16]
+                    below=col[:max(0,i)]
+                    if len(below) and below.any() and not col[max(0,i-1):i+2].any():
+                        top=int(np.flatnonzero(below)[-1])
+                        if NAMES[int(below[top]) ]!="water" and i-top<=4:
+                            spawn=[w-plan["bounds_bng"][0]+sx,sy,plan["bounds_bng"][3]-n+sz];break
+                if spawn is None:raise ValueError("No verified regional spawn; native staging retained.")
+            write_level(folder,name,spawn)
+            # Full final archive roundtrip + independent re-composition.
+            size=sum(p.stat().st_size for p in folder.rglob("*") if p.is_file())
+            disk_check(work,size+256*1024**2);disk_check(output.parent,size+256*1024**2)
+            if os.stat(work).st_dev==os.stat(output.parent).st_dev:disk_check(work,2*size+256*1024**2)
+            staged=output.with_suffix(".mcworld.partial")
+            if staged.exists():raise ValueError("Remove stale partial archive after inspecting staging.")
+            try:
+                with zipfile.ZipFile(staged,"x",zipfile.ZIP_DEFLATED,compresslevel=6,allowZip64=True) as archive:
+                    for path in sorted(folder.rglob("*")):
+                        checkpoint()
+                        if path.is_file():archive.write(path,path.relative_to(folder).as_posix())
+                with tempfile.TemporaryDirectory(dir=work) as tmp:
+                    extract(staged,tmp)
+                    for filename in ("level.dat","levelname.txt"):
+                        if (folder/filename).read_bytes()!=(Path(tmp)/filename).read_bytes():raise ValueError("Archive metadata differs.")
+                    with Database(folder/"db") as original,Database(Path(tmp)/"db") as reopened:
+                        record_count=compare_records(original.items(),reopened.items(),checkpoint)
+                        checked=blocks=keys=0
+                        for index,r in enumerate(plan["regions"]):
+                            path,m,receipt=region_meta(r,packs,NAMES)
+                            if receipt!={k:v for k,v in inputs[index].items() if k!="id"}:raise ValueError("Region changed before final readback.")
+                            with np.load(path/"park.npz",allow_pickle=False) as data:arrays=dict(data)
+                            for gx,gz,cx,cz,owned in coordinates(plan,r):
+                                if not owned:continue
+                                checkpoint();v,start=chunk_volume(arrays,cx,cz,base);validate_volume(v,start,NAMES)
+                                if j.execute("SELECT digest FROM chunks WHERE x=? AND z=?",(gx,gz)).fetchone()!=(digest(v,start),):raise ValueError("Checkpoint chunk hash differs.")
+                                n,k=verify_chunk(reopened,gx,gz,v,start,decode);checked+=n;keys+=k;blocks+=int(np.count_nonzero(v))
+                            del arrays
+                        if keys!=record_count:raise ValueError("Unexpected native database records.")
+                report={"schema":1,"experimental_offline_assembly":True,"plan_sha256":plan["plan_sha256"],"identity":identity,
+                        "chunks":plan["chunks"],"regions":plan["region_count"],"blocks":blocks,"global_base_y":base,
+                        "vertical_offset_m":-32,"spawn_xyz":spawn,"full_volume_voxels_checked":checked,
+                        "archive_roundtrip_passed":True,"overlap_hash_agreement":True,"output_sha256":sha(staged),
+                        "minecraft_client_tested":False,"physical_accuracy_verified":False}
+                staged.replace(output)
+                output.with_suffix(".json").write_text(json.dumps(report,indent=2),encoding="utf-8")
+                return report
+            finally:staged.unlink(missing_ok=True)
+    finally:lock.unlink(missing_ok=True)
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("plan",type=Path);p.add_argument("packs",type=Path);p.add_argument("work",type=Path);p.add_argument("output",type=Path);p.add_argument("--name",default="Regional world")
+    a=p.parse_args();print(json.dumps(assemble(a.plan,a.packs,a.work,a.output,name=a.name,progress=lambda e:print(json.dumps(e),flush=True)),indent=2))
+if __name__=="__main__":main()
