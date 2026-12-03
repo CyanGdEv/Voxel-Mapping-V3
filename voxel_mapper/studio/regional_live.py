@@ -72,10 +72,11 @@ def verify_cache(target,region,packs,names,identity):
     if receipt.get("ngd")!=ngd_complete(target/"source",region):raise ValueError("Cached NGD status differs.")
     return receipt
 
-def live_prepare(plan_path,root,packs,*,baseline_pence,ceiling_pence,job_cap_pence,buffer_pence,account_month,authorised=False,progress=lambda e:None):
+def live_prepare(plan_path,root,packs,*,baseline_pence,ceiling_pence,job_cap_pence,buffer_pence,account_month,authorised=False,progress=lambda e:None,checkpoint=lambda:None):
     if not authorised or os.environ.get("VOXEL_STUDIO_EXPERIMENTAL_LIVE")!="1" or os.environ.get("GITHUB_ACTIONS")=="true":
         raise ValueError("Experimental local acquisition requires explicit opt-in and authorised private use; disabled in CI.")
     if not isinstance(ceiling_pence,int) or isinstance(ceiling_pence,bool):raise ValueError("Confirm integer paid-attempt price ceiling.")
+    checkpoint()
     plan=read_plan(plan_path);root,packs=map(lambda p:Path(p).resolve(),(root,packs))
     if root==packs or packs in root.parents:raise ValueError("Separate private regional pack directory required.")
     worker_limit(1)
@@ -92,7 +93,9 @@ def live_prepare(plan_path,root,packs,*,baseline_pence,ceiling_pence,job_cap_pen
     identity=hmac.new(key.encode(),canonical({"plan":plan["plan_sha256"],"policy":policy_identity(),"packs":str(packs)}).encode(),hashlib.sha256).hexdigest()
     job="regional:"+identity
     packs.mkdir(parents=True,exist_ok=True)
-    lock=packs/"live.lock"
+    # Serialize experimental live jobs across the same application root.
+    # Other OS clients and standard app instances are outside this lock.
+    lock=root/"regional-live.lock"
     try:fd=os.open(lock,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
     except FileExistsError:raise ValueError("Private regional acquisition staging is locked.") from None
     os.close(fd)
@@ -100,19 +103,19 @@ def live_prepare(plan_path,root,packs,*,baseline_pence,ceiling_pence,job_cap_pen
         budget=RegionalBudget(root/"cache",load(root),job,baseline_pence=baseline_pence,ceiling_pence=ceiling_pence,job_cap_pence=job_cap_pence,buffer_pence=buffer_pence,account_month=account_month)
         cache=root/"backend-cache"
         counts={"prepared":0,"cache_hits":0}
-        with isolated_credentials(key),guard(budget,job,key,validate_paid=paid_endpoint) as transport:
+        with isolated_credentials(key),guard(budget,job,key,checkpoint=checkpoint,validate_paid=paid_endpoint) as transport:
             for region in plan["regions"]:
-                transport.check();budget.check();disk_check(packs)
+                checkpoint();transport.check();budget.check();disk_check(packs)
                 rid=region["id"];target=packs/rid
                 rid_identity=canonical({"job":job,"region":region})
                 if target.exists():
                     verify_cache(target,region,packs,NAMES,rid_identity);counts["cache_hits"]+=1
                     progress({"stage":"cache_hit","region":rid,**counts,"total":plan["region_count"],"budget":budget.summary()});continue
-                def checkpoint():transport.check();budget.check()
+                def region_checkpoint():checkpoint();transport.check();budget.check()
                 with tempfile.TemporaryDirectory(prefix=rid+"-",dir=packs) as tmp:
                     stage=Path(tmp);source=stage/"source";out=stage/"build"
-                    audit=run_phase55(region,source,out,live=True,cache=cache,checkpoint=checkpoint)
-                    checkpoint()
+                    audit=run_phase55(region,source,out,live=True,cache=cache,checkpoint=region_checkpoint)
+                    region_checkpoint()
                     ngd=ngd_complete(source,region)
                     inventory=source_inventory(source)
                     reject_secret(source,key);reject_secret(out/"packed",key)
@@ -126,6 +129,7 @@ def live_prepare(plan_path,root,packs,*,baseline_pence,ceiling_pence,job_cap_pen
                     checked.rename(target)
                 counts["prepared"]+=1
                 progress({"stage":"prepared","region":rid,**counts,"total":plan["region_count"],"budget":budget.summary()})
+        checkpoint()
         return {**counts,"regions":plan["region_count"],"budget":budget.summary(),"assembled":False}
     finally:lock.unlink(missing_ok=True)
 

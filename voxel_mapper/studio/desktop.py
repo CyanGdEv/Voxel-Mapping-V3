@@ -17,6 +17,7 @@ from .acquisition import Acquisition, DEFAULTS
 from .bedrock_storage import available as bedrock_available
 from .preview_stream import metadata as preview_metadata, read_page as read_preview_page
 from .jobs import worker, new_job_id, atomic_json, validate_request
+from .regional_approval import live_enabled
 
 class Bridge(QObject):
     event = Signal(str)
@@ -39,6 +40,7 @@ class Bridge(QObject):
         self.output.mkdir(parents=True, exist_ok=True)
         self.last_search = 0
         self.job_dir = None
+        self.regional_live_active=False
 
     def respond(self, call, value=None, error=None):
         self.result.emit(json.dumps({"id": call, "value": value, "error": error}))
@@ -48,8 +50,10 @@ class Bridge(QObject):
         call = json.loads(raw)
         ident, action, data = call["id"], call["action"], call.get("data", {})
         try:
+            if self.regional_live_active and self.process and self.process.is_alive() and action in ("search","test_backend_sources","os_tile","test_os","save_key","settings","choose_output"):
+                raise ValueError("Live regional generation owns the local acquisition budget. Finish or cancel it first.")
             if action == "init":
-                self.respond(ident, {"capabilities": {"bedrock_export": bedrock_available(), "full_backend": __import__("voxel_mapper.studio.phase55",fromlist=["capabilities"]).capabilities()}, "settings": self.settings, "output": str(self.output), "history": self.history(), "usage": Acquisition(self.root / "cache", self.settings).usage()})
+                self.respond(ident, {"capabilities": {"bedrock_export": bedrock_available(), "regional_live_experimental":live_enabled(), "full_backend": __import__("voxel_mapper.studio.phase55",fromlist=["capabilities"]).capabilities()}, "settings": self.settings, "output": str(self.output), "history": self.history(), "usage": Acquisition(self.root / "cache", self.settings).usage()})
             elif action == "large_world_plan":
                 def plan_large():
                     try:
@@ -69,6 +73,26 @@ class Bridge(QObject):
                     # No overwrite: a plan is an immutable identity for existing packs.
                     with dest.open("x",encoding="utf-8") as stream:json.dump(plan,stream,indent=2)
                     self.respond(ident,{"saved":True,"regions":plan["region_count"]})
+            elif action == "start_regional_live":
+                if not live_enabled():raise ValueError("Experimental live pilot is not enabled in this installation.")
+                if self.process and self.process.is_alive():raise ValueError("A generation is already running")
+                from .regional_desktop import worker as regional_worker,validate_plan
+                from .regional_approval import LIVE_MAX_AREA
+                from .regional_dialog import approval_dialog
+                from .large_world import from_wgs84
+                from .phase55 import capabilities
+                if not capabilities()["available"]:raise ValueError("Full backend dependencies unavailable.")
+                plan=validate_plan(from_wgs84(data.get("bbox"),self.root/"backend-cache"/"datum"))
+                if plan["area_m2"]>LIVE_MAX_AREA:raise ValueError("Live pilot is limited to 4 km²; offline assembly supports larger plans.")
+                name=data.get("name","Regional world")
+                if not isinstance(name,str) or not 1<=len(name)<=100:raise ValueError("Invalid world name.")
+                approval=approval_dialog(self.root/"cache",plan,self.settings,self.parent())
+                if approval is None:self.respond(ident,None);return
+                self.job_dir=self.output/new_job_id()
+                self.events=self.ctx.Queue(maxsize=128);self.cancel=self.ctx.Event();self.pause=self.ctx.Event();self.terminal=False
+                self.process=self.ctx.Process(target=regional_worker,args=(str(self.root),str(self.job_dir),plan,None,name,self.events,self.cancel,self.pause,approval))
+                self.process.start();self.regional_live_active=True
+                self.respond(ident,{"id":self.job_dir.name})
             elif action == "start_regional":
                 if self.process and self.process.is_alive():raise ValueError("A generation is already running")
                 from .regional_desktop import worker as regional_worker,validate_plan
@@ -232,6 +256,7 @@ class Bridge(QObject):
                 event = self.events.get_nowait()
                 if event["type"] in ("complete", "error", "cancelled"):
                     self.terminal = True
+                    self.regional_live_active=False
                 self.event.emit(json.dumps(event))
             except queue.Empty:
                 drained_empty = True
