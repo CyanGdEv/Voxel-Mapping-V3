@@ -16,7 +16,7 @@ import numpy as np
 import nbtlib as nbt
 from .bedrock_storage import Database,require_storage
 from .bedrock_palette import NativeState
-from .bedrock_codec import encode_storage,decode_storage,read_exact
+from .bedrock_codec import decode_storage,read_exact,serialize_state,BITS
 from .bedrock_export import level_bytes
 from voxel_mapper.public_evidence import sha
 from voxel_mapper.performance import ExpectedVolumes,ordered_bounded,worker_count
@@ -33,6 +33,19 @@ def palette():
         result.append(NativeState(native,tuple(sorted((k,'string' if isinstance(v,str) else 'byte' if k.endswith('_bit') else 'int',v) for k,v in states.items()))))
     if len(set(result))!=len(result):raise ValueError('Ambiguous upstream native palette')
     return result
+
+@lru_cache(maxsize=128)
+def _state_bytes(value):return serialize_state(value,BLOCK_VERSION)
+
+def encode_section(section,states):
+    from voxel_mapper.performance import index_palette
+    unique,inverse=index_palette(section,len(states))
+    bits=next(n for n in BITS if n>=(len(unique)-1).bit_length())
+    values=inverse.transpose(0,2,1).ravel().astype(np.uint32)
+    per_word=32//bits;words=np.zeros((4096+per_word-1)//per_word,dtype='<u4')
+    for i in range(per_word):
+        part=values[i::per_word];words[:len(part)]|=part<<(i*bits)
+    return bytes([bits<<1])+words.tobytes()+struct.pack('<I',len(unique))+b''.join(_state_bytes(states[int(n)]) for n in unique)
 
 def snapshot(path):
     with Database(Path(path)/'db',create=False) as db:return dict(db.items())
@@ -105,8 +118,7 @@ def export(packed,output,work,template_native=None,*,prior_world=None,prior_repo
                         section=v[:,i:i+16,:]
                         if section.any():
                             sy=(start+i)//16
-                            cells=[states[int(n)] for n in section.transpose(0,2,1).ravel()]
-                            records[prefix+b'\x2f'+struct.pack('b',sy)]=struct.pack('<BBb',9,1,sy)+encode_storage(cells,BLOCK_VERSION)
+                            records[prefix+b'\x2f'+struct.pack('b',sy)]=struct.pack('<BBb',9,1,sy)+encode_section(section,states)
                     top=np.max(np.where(v!=0,np.arange(v.shape[1])[None,:,None]+start,-65),axis=1)
                     records[prefix+b'\x2b']=(top.T+65).astype('<i2').tobytes()+BIOMES
                 else:reused+=1

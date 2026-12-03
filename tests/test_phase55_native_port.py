@@ -39,3 +39,12 @@ class Phase55NativePortTests(unittest.TestCase):
             self.assertTrue(result['passed']);self.assertEqual(result['chunks'],4)
             self.assertEqual(result['roof_cells'],64)
             self.assertGreater(result['full_volume_voxels_checked'],result['blocks'])
+
+    def test_vectorized_packing_roundtrips_all_used_palette_widths(self):
+        from voxel_mapper.studio.phase55_native import encode_section
+        states=palette()
+        for count in (1,2,3,5,9,17,33,65,88):
+            with self.subTest(count=count):
+                expected=np.arange(4096,dtype=np.uint16).reshape(16,16,16)%count
+                raw=struct.pack('<BBb',9,1,4)+encode_section(expected,states)
+                np.testing.assert_array_equal(read_section(raw,4,states),expected)

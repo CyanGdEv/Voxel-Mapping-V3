@@ -109,10 +109,15 @@ def worker(root,job_dir,request,events,cancel,pause,settings):
         acquisition=Acquisition(root/'cache',settings,lambda usage:emit('usage',providers=usage,cached=False))
         legend=[{'id':i+1,'kind':name,'name':name,'priority':0,'confidence':'see backend provenance'} for i,name in enumerate(NAMES)]
         writer=PlacementWriter(job_dir,legend);emit('palette',palette=legend,preview_format='voxel-mapper-placements-v1')
+        last_update=0.0
         def blocks(cx,cz,volume,start,total,chunks):
+            nonlocal last_update
             checkpoint();writer.write_native(cx,cz,volume,start)
-            emit('blocks',records=total,chunks_touched=chunks,features=None,rate=round(total/max(.001,time.monotonic()-started)))
-            emit('export',chunks_written=chunks,blocks_written=total)
+            now=time.monotonic()
+            if now-last_update>=.1:
+                emit('blocks',records=total,chunks_touched=chunks,features=None,rate=round(total/max(.001,now-started)))
+                emit('export',chunks_written=chunks,blocks_written=total)
+                last_update=now
         private_root=root/'private-backend'
         private_root.mkdir(parents=True,exist_ok=True,mode=0o700);private_root.chmod(0o700)
         private=private_root/job_dir.name;private.mkdir(mode=0o700)
@@ -122,6 +127,8 @@ def worker(root,job_dir,request,events,cancel,pause,settings):
             transport.check()
         if not result.get('archive_roundtrip_passed'):raise ValueError('Native archive validation failed')
         native=json.loads(artifact.with_suffix('.json').read_text());total=native['blocks']
+        emit('blocks',records=total,chunks_touched=result['chunks'],features=None,rate=round(total/max(.001,time.monotonic()-started)))
+        emit('export',chunks_written=result['chunks'],blocks_written=total)
         artifact=publish_world(artifact,job_dir/artifact.name,result)
         report={'voxel_records':total,'issues':[{'severity':'limitation','reason':reason} for reason in result['limitations']],'limitations':result['limitations'],'backend_report':str(private/'generation/private-export-report.json'),'source_commit':SOURCE_COMMIT}
         export_info={'path':str(artifact),'edition':'bedrock','target_version':'1.21.120','format':'bedrock-mcworld','archive_ok':True,'block_states_ok':True,'chunks_read_back':result['chunks'],'blocks_read_back':total,'valid':True}
