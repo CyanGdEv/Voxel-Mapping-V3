@@ -1,0 +1,66 @@
+name: Regional 25 square kilometre stress test
+on:
+  push:
+    branches: ['codex/professional-desktop-overhaul']
+    paths: ['.github/workflows/regional-stress-25km.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: regional-25km-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BASELINE_RUN: '47168699313'
+      BASELINE_SHA: '3c797041af184c0b396566e2df0fb7377cb98c27'
+    steps:
+      - name: Require successful 4 km2 benchmark and receipt
+        shell: bash
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 36); do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BASELINE_RUN" > baseline-run.json
+            test "$(jq -r .head_sha baseline-run.json)" = "$BASELINE_SHA"
+            if [ "$(jq -r .status baseline-run.json)" = completed ]; then break; fi
+            sleep 30
+          done
+          test "$(jq -r .conclusion baseline-run.json)" = success
+          gh run download "$BASELINE_RUN" --repo "$GITHUB_REPOSITORY" --name Regional-synthetic-metrics --dir baseline
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p=json.loads(Path("baseline/regional-2000.json").read_text())
+          assert p["passed"] is True and p["area_m2"]==4_000_000 and p["chunks"]==15_625
+          assert p["native_records_identical"] is True and p["seam_audit"]["passed"] is True
+          assert p["seam_audit"]["different_voxels"]==0 and p["paid_api_requests"]==0
+          assert len(p["worker_cases"])>=2
+          for row in p["worker_cases"]:
+              assert row["archive_roundtrip_passed"] and row["full_volume_voxels_checked"]==1_536_000_000
+          print("4 km2 prerequisite verified.")
+          PY
+  benchmark:
+    needs: gate
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - run: python -m pip install ./native/bedrock_storage
+      - run: python -m pip install -e ".[gis]" psutil
+      - name: Synthetic 5008 m square stress test
+        run: python -m voxel_mapper.studio.regional_benchmark run benchmark-25km-private --side 5008 --core 1024 --halo 64 --workers 1 0 --write-sizes 16 32 --report benchmark-results/regional-5008.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Regional-25km-synthetic-metrics
+          path: benchmark-results/*.json
+          retention-days: 14
