@@ -6,6 +6,7 @@ import math
 import os
 import time
 import threading
+import shutil
 from pathlib import Path
 from unittest.mock import patch
 from .jobs import atomic_json,Cancelled
@@ -64,6 +65,19 @@ def execute(request,source,output,cache,emit,checkpoint,on_blocks=None):
     result['desktop_backend']={'source_commit':SOURCE_COMMIT,'flags':FLAGS,'bounds_bng':bounds,'storage_port':'independent native codec; client certification pending'}
     return result,output/(profile+'-os.mcworld')
 
+def publish_world(source,destination,receipt):
+    from voxel_mapper.public_evidence import sha
+    source,destination=Path(source),Path(destination)
+    if receipt.get('archive_roundtrip_passed') is not True or receipt.get('output_sha256')!=sha(source):raise ValueError('Validated native world receipt is required before publishing')
+    if destination.exists():raise ValueError('World destination already exists')
+    temporary=destination.with_suffix(destination.suffix+'.partial')
+    try:
+        with source.open('rb') as src,temporary.open('xb') as target:shutil.copyfileobj(src,target)
+        if sha(temporary)!=receipt['output_sha256']:raise ValueError('Published world copy failed integrity verification')
+        temporary.replace(destination)
+    finally:temporary.unlink(missing_ok=True)
+    return destination
+
 def worker(root,job_dir,request,events,cancel,pause,settings):
     from .acquisition import Acquisition
     from .backend_http import guard
@@ -99,11 +113,15 @@ def worker(root,job_dir,request,events,cancel,pause,settings):
             checkpoint();writer.write_native(cx,cz,volume,start)
             emit('blocks',records=total,chunks_touched=chunks,features=None,rate=round(total/max(.001,time.monotonic()-started)))
             emit('export',chunks_written=chunks,blocks_written=total)
+        private_root=root/'private-backend'
+        private_root.mkdir(parents=True,exist_ok=True,mode=0o700);private_root.chmod(0o700)
+        private=private_root/job_dir.name;private.mkdir(mode=0o700)
         with guard(acquisition,job_dir.name,key,checkpoint):
-            result,artifact=execute(request,job_dir/'source',job_dir/'generation',root/'backend-cache',emit,checkpoint,blocks)
+            result,artifact=execute(request,private/'source',private/'generation',root/'backend-cache',emit,checkpoint,blocks)
         if not result.get('archive_roundtrip_passed'):raise ValueError('Native archive validation failed')
         native=json.loads(artifact.with_suffix('.json').read_text());total=native['blocks']
-        report={'voxel_records':total,'issues':[{'severity':'limitation','reason':reason} for reason in result['limitations']],'limitations':result['limitations'],'backend_report':str(job_dir/'generation/private-export-report.json'),'source_commit':SOURCE_COMMIT}
+        artifact=publish_world(artifact,job_dir/artifact.name,result)
+        report={'voxel_records':total,'issues':[{'severity':'limitation','reason':reason} for reason in result['limitations']],'limitations':result['limitations'],'backend_report':str(private/'generation/private-export-report.json'),'source_commit':SOURCE_COMMIT}
         export_info={'path':str(artifact),'edition':'bedrock','target_version':'1.21.120','format':'bedrock-mcworld','archive_ok':True,'block_states_ok':True,'chunks_read_back':result['chunks'],'blocks_read_back':total,'valid':True}
         manifest.update(status='completed',report=report,blocks=total,export=export_info,elapsed=round(time.monotonic()-started,2))
         atomic_json(job_dir/'quality-report.json',report);atomic_json(job_dir/'export-validation.json',export_info)

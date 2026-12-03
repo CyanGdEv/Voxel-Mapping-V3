@@ -38,3 +38,16 @@ class Phase55BridgeTests(unittest.TestCase):
         self.assertEqual(context_profile([407200,343200,407232,343232],profiles),'alton-towers')
         self.assertEqual(context_profile([530000,180000,530032,180032],profiles),'studio-area')
         self.assertEqual(context_profile([407200,343200,407232,343232],profiles,'studio-area'),'studio-area')
+
+    def test_only_validated_world_is_copied_to_selected_export_location(self):
+        from voxel_mapper.studio.phase55 import publish_world
+        import hashlib
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);private=root/'private';private.mkdir();dest=root/'exports';dest.mkdir()
+            (private/'premium-source.json').write_text('private geometry')
+            archive=private/'world.mcworld';archive.write_bytes(b'validated fixture bytes')
+            receipt={'archive_roundtrip_passed':True,'output_sha256':hashlib.sha256(archive.read_bytes()).hexdigest()}
+            output=publish_world(archive,dest/'world.mcworld',receipt)
+            self.assertEqual(list(dest.iterdir()),[output]);self.assertEqual(output.read_bytes(),archive.read_bytes())
+            with self.assertRaisesRegex(ValueError,'receipt'):publish_world(archive,dest/'invalid.mcworld',{})
+            self.assertFalse((dest/'invalid.mcworld').exists())
