@@ -16,7 +16,7 @@ def approval_dialog(root,plan,settings,parent=None):
         fields[key]=box;form.addRow(label,box)
     consent=QCheckBox("I checked the current OS dashboard and tariff, am authorised for private use and closed other OS clients/app instances.")
     layout.addWidget(consent)
-    note=QLabel("The £1,000 allowance and local price ceiling are assumptions you confirm, not account synchronisation. Other clients and billing products are outside this guard. No construction preview is available.")
+    note=QLabel("The £1,000 allowance and local price ceiling are assumptions you confirm, not account synchronisation. Other clients and billing products are outside this guard. A sampled surface overview is available during verified regional assembly; it is not full-resolution geometry.")
     note.setWordWrap(True);layout.addWidget(note)
     buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Ok|QDialogButtonBox.StandardButton.Cancel)
     buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Review and approve");layout.addWidget(buttons)

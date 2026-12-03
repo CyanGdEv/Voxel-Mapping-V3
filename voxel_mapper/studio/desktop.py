@@ -107,7 +107,7 @@ class Bridge(QObject):
                 if not packs:self.respond(ident,None);return
                 name=data.get("name","Regional world")
                 if not isinstance(name,str) or not 1<=len(name)<=100:raise ValueError("Invalid world name.")
-                if QMessageBox.question(None,"Experimental offline assembly",f"Build {plan['area_m2']/1e6:.3f} km² from {plan['region_count']} existing region packs? No paid acquisition. Confirm authorised private use of the source and derived world. Construction preview is unavailable.")!=QMessageBox.StandardButton.Yes:
+                if QMessageBox.question(None,"Experimental offline assembly",f"Build {plan['area_m2']/1e6:.3f} km² from {plan['region_count']} existing region packs? No paid acquisition. Confirm authorised private use of the source and derived world. A sampled surface overview will be attempted during verified assembly.")!=QMessageBox.StandardButton.Yes:
                     self.respond(ident,None);return
                 self.job_dir=self.output/new_job_id()
                 self.events=self.ctx.Queue(maxsize=128);self.cancel=self.ctx.Event();self.pause=self.ctx.Event();self.terminal=False

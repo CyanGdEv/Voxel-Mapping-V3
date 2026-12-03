@@ -39,6 +39,10 @@ class RegionalDesktopTests(unittest.TestCase):
             def assembly(plan_path,packs,staging,artifact,**kwargs):
                 self.assertTrue(Path(packs).is_dir())
                 kwargs["checkpoint"]()
+                import numpy as np
+                from tools.generate_surveyed_park import ID
+                v=np.full((16,1,16),ID["stone"],np.uint16)
+                kwargs["on_verified_chunk"](0,0,v,0)
                 kwargs["progress"]({"index":4,"total":4,"stage":"region_verified"})
                 Path(artifact).write_bytes(b"mocked archive bytes")
                 return {"archive_roundtrip_passed":True,"output_sha256":sha(artifact),"chunks":15625,"blocks":100}
@@ -47,6 +51,10 @@ class RegionalDesktopTests(unittest.TestCase):
             self.assertEqual(json.loads((root/"success/job.json").read_text())["status"],"completed")
             self.assertTrue((root/"success/regional.mcworld").is_file())
             self.assertIn("regional_budget",[e["type"] for e in list(events.queue)])
+            self.assertTrue(json.loads((root/"success/job.json").read_text())["regional_preview_complete"])
+            from voxel_mapper.studio.preview_stream import metadata
+            self.assertEqual(metadata(root/"success")["records"],4)
+            self.assertIn("palette",[e["type"] for e in list(events.queue)])
             with patch("voxel_mapper.studio.regional_approval.live_enabled",return_value=True),patch("voxel_mapper.studio.regional_live.live_prepare",side_effect=BudgetExceeded("test budget stop")),patch("voxel_mapper.studio.regional_desktop.assemble") as never:
                 worker(root,root/"failed",plan,None,"Synthetic budget stop",queue.Queue(),threading.Event(),threading.Event(),approval)
                 never.assert_not_called()
