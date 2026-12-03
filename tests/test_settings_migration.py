@@ -15,3 +15,8 @@ class SettingsMigrationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             values=load(tmp);self.assertGreaterEqual(values['generation'],50)
             self.assertLessEqual(values['generation'],values['daily']);self.assertLessEqual(values['daily'],values['monthly'])
+
+    def test_first_launch_limits_survive_requests_and_restart(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);first=load(root);(root/'cache').mkdir();(root/'cache/usage.sqlite').touch()
+            self.assertEqual(load(root),first)
