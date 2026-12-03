@@ -88,7 +88,7 @@ def export(packed,output,work,template_native=None,*,prior_world=None,prior_repo
     tag.pop('NetworkVersion',None);tag['Generator']=nbt.Int(5)
     for key in ('lastOpenedWithVersion','MinimumCompatibleClientVersion'):tag[key]=nbt.List[nbt.Int]([1,21,120,0,0])
     tag['InventoryVersion']=nbt.String('1.21.120');payload=io.BytesIO();tag.write(payload,byteorder='little');data=payload.getvalue()
-    (work/'level.dat').write_bytes(struct.pack('<II',10,len(data))+data);(work/'levelname.txt').write_text(meta['park'])
+    (work/'level.dat').write_bytes(struct.pack('<II',10,len(data))+data);(work/'levelname.txt').write_text(meta['park'],encoding='utf-8')
     hashes={};reused=0;written=0;blocks=0
     def compose(pair):
         checkpoint();cx,cz=pair;v,start=chunk_volume(a,cx,cz,meta['ground_base_y']);return cx,cz,v,start
@@ -121,6 +121,8 @@ def export(packed,output,work,template_native=None,*,prior_world=None,prior_repo
                     if path.is_file():z.write(path,path.relative_to(work).as_posix())
             with tempfile.TemporaryDirectory(dir=work.parent) as tmp:
                 extract(staged,tmp);records=snapshot(tmp)
+                for name in ('level.dat','levelname.txt'):
+                    if (Path(tmp)/name).read_bytes()!=(work/name).read_bytes():raise ValueError('Native world metadata archive roundtrip differs')
             if before!=records:raise ValueError('Native archive roundtrip differs')
             emit('full_voxel_readback');spool.rewind();checked=roof_count=wall_count=0
             for cz in range(h//16):

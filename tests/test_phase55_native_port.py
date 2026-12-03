@@ -22,7 +22,7 @@ class Phase55NativePortTests(unittest.TestCase):
             # Exercise the entire native source palette without any Java conversion.
             a['ground_material'].flat[:len(NAMES)-1]=np.arange(1,len(NAMES),dtype=np.uint16)
             np.savez_compressed(packed/'park.npz',**a)
-            meta={'park':'Port parity fixture','shape':[16,16],'ground_base_y':58,'spawn_xyz':[8,73,8],'native_palette':NAMES,'payload_sha256':sha(packed/'park.npz')}
+            meta={'park':'Port parity fixture · 世界','shape':[16,16],'ground_base_y':58,'spawn_xyz':[8,73,8],'native_palette':NAMES,'payload_sha256':sha(packed/'park.npz')}
             (packed/'park.json').write_text(json.dumps(meta))
             expected,start=chunk_volume(a,0,0,58)
             result=export(packed,p/'first.mcworld',p/'native',chunk_workers=1)
