@@ -10,6 +10,8 @@ if not (assets / 'index.html').is_file():
 datas = collect_data_files('voxel_mapper.studio', includes=['web/**/*', 'web/*'])
 datas += collect_data_files('voxel_mapper_bedrock_storage', includes=['*.txt'])
 datas += copy_metadata('keyring')
+for package in ('overturemaps','duckdb','rasterio','laspy','lazrs','scikit-learn'):
+    datas += copy_metadata(package)
 datas += [(str(root/'configs'),'configs'), (str(root/'packaging/phase55-source.json'),'backend-provenance')]
 datas += collect_data_files('rasterio')
 if (root / 'build/release-licenses').is_dir():
@@ -17,7 +19,7 @@ if (root / 'build/release-licenses').is_dir():
 binaries = collect_dynamic_libs('voxel_mapper_bedrock_storage')
 hiddenimports = [
     *collect_submodules('tools'), *collect_submodules('voxel_mapper'),
-    'rasterio.sample','rasterio.vrt','rasterio._warp','scipy.spatial._ckdtree','laspy','lazrs','sklearn','cv2','duckdb',
+    'rasterio.sample','rasterio.vrt','rasterio._warp','scipy.spatial._ckdtree','laspy','lazrs','sklearn','cv2','duckdb','overturemaps',
     'voxel_mapper.studio.jobs', 'voxel_mapper.studio.frozen_check',
     'keyring.backends.Windows', 'keyring.backends.fail',
     'win32ctypes.pywin32.win32cred', 'win32ctypes.pywin32.win32api',
