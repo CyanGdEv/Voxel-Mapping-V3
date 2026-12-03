@@ -15,7 +15,7 @@ class TransportState:
 from .acquisition import BudgetExceeded
 
 @contextmanager
-def guard(acquisition,job,key,checkpoint=lambda:None):
+def guard(acquisition,job,key,checkpoint=lambda:None,*,validate_paid=None):
     prepare=requests.Session.prepare_request;send=requests.adapters.HTTPAdapter.send;state=TransportState()
     def prepared(session,request):
         parts=urlsplit(request.url);query=parse_qsl(parts.query,keep_blank_values=True)
@@ -38,8 +38,10 @@ def guard(acquisition,job,key,checkpoint=lambda:None):
         if key and key in request.url:raise ValueError('Credential URL was blocked before transmission')
         if host!='api.os.uk' and request.headers.get('key'):raise ValueError('Credential redirect was blocked')
         provider='os-features-ngd' if host=='api.os.uk' else 'ea' if host.endswith('.data.gov.uk') else 'proj' if host=='cdn.proj.org' else host
-        try:acquisition.reserve(provider,job)
-        except BudgetExceeded as error:state.block(error);raise
+        try:
+            if validate_paid is not None and host=='api.os.uk':validate_paid(request)
+            acquisition.reserve(provider,job)
+        except (BudgetExceeded,ValueError) as error:state.block(error);raise
         response=send(adapter,request,*args,**kwargs)
         if host=='api.os.uk' and response.status_code in (401,403,429):
             error=ValueError('OS dataset authentication, permissions or provider quota blocked acquisition. No reduced-data output will be published.')

@@ -88,7 +88,7 @@ def offline_guard():
     with patch.object(requests.adapters.HTTPAdapter,"send",denied),patch.object(urllib.request,"urlopen",denied),patch.object(socket.socket,"connect",denied),patch.object(socket.socket,"connect_ex",denied),patch.object(subprocess,"Popen",denied):
         yield
 
-def run_phase55(region,source,output):
+def run_phase55(region,source,output,*,live=False,cache=None,checkpoint=lambda:None):
     from tools import build_os_park as engine
     from .phase55 import context_profile,FLAGS
     bounds=region["context_bounds_bng"]
@@ -104,9 +104,16 @@ def run_phase55(region,source,output):
         captured["passed_upstream_inspection"]=True
         raise Prepared()
     original_audit=engine.path_audit
-    with offline_guard(),patch.dict(engine.PARKS,{profile:config}),patch.object(engine,"path_audit",audit),patch.object(engine,"make_reference",stop):
+    from contextlib import nullcontext
+    from .python_worker import frozen_scripts
+    kwargs={}
+    if live:
+        if cache is None:raise ValueError('Private live cache root required.')
+        cache=Path(cache);cache.mkdir(parents=True,exist_ok=True)
+        kwargs={'public_elevation_cache':cache/'ea'/canonical(bounds),'public_lidar_cache':cache/'lidar','progress':lambda stage:checkpoint()}
+    with (nullcontext() if live else offline_guard()),frozen_scripts(),patch.dict(engine.PARKS,{profile:config}),patch.object(engine,"path_audit",audit),patch.object(engine,"make_reference",stop):
         try:
-            engine.run(profile,source,output,fetch_os=False,reuse_sources=True,**FLAGS)
+            engine.run(profile,source,output,fetch_os=live,reuse_sources=not live,**kwargs,**FLAGS)
         except Prepared:pass
         else:raise ValueError("Preparation hook was not reached.")
     if not captured.get("passed_upstream_inspection") or not (output/"packed"/"park.npz").is_file():
