@@ -188,7 +188,8 @@ class TrackReturnExtractionTests(unittest.TestCase):
             before=(r/'original.las').read_bytes()
             with self.assertRaisesRegex(ValueError,'Fresh distinct'):extract_returns(r/'original.las',np.array([[0,12,0]]),np.array([[1,13,1]]),np.array([.85]),{'shape':[16,16],'grid_transform':[1,0,100,0,-1,200],'vertical_offset_m':98,'crs':'EPSG:27700'},r/'original.las')
             self.assertEqual((r/'original.las').read_bytes(),before)
-            sidecar=np.load(r/'track.annotations.npz');self.assertEqual(list(sidecar['original_source_index']),[0,1]);self.assertEqual(list(sidecar['track_review_state']),[1,2]);self.assertTrue(np.isnan(sidecar['track_model_score'][0]));self.assertAlmostEqual(float(sidecar['track_model_score'][1]),.85,places=6)
+            with np.load(r/'track.annotations.npz') as archive:sidecar=dict(archive)
+            self.assertEqual(list(sidecar['original_source_index']),[0,1]);self.assertEqual(list(sidecar['track_review_state']),[1,2]);self.assertTrue(np.isnan(sidecar['track_model_score'][0]));self.assertAlmostEqual(float(sidecar['track_model_score'][1]),.85,places=6)
 
 
 @unittest.skipUnless(importlib.util.find_spec('amulet'),'isolated native Bedrock runtime')

@@ -29,6 +29,27 @@ def check(root,real_ea=False):
     packed=root/'packed';meta=prepare(source,packed)
     assert meta['grid_transform']==[1,0,407200,0,-1,343232] and meta['shape']==[32,32]
     if not real_ea:assert meta['counts']['roof_cells']>0,'DSM roof path was not exercised'
+    # Exercise the native LAZ decompressor and the exact Phase 55 surface features.
+    import laspy,zipfile,subprocess,sys
+    from pyproj import CRS
+    from voxel_mapper.lidar_material import rasterise_archive
+    header=laspy.LasHeader(point_format=3,version='1.2');header.add_crs(CRS.from_epsg(27700))
+    points=laspy.LasData(header);px,py=np.meshgrid([.1,.3,.6,.9],[.1,.3,.6,.9]);px=px.ravel();py=py.ravel()
+    points.x=407200+px;points.y=343231+py;points.z=100+2*px-3*py
+    points.classification=np.full(16,2,np.uint8);points.intensity=np.arange(16,dtype=np.uint16)+100
+    laz=root/'SK0714_P_1_20260101_20260101.laz';points.write(laz)
+    archive=root/'laz.zip'
+    with zipfile.ZipFile(archive,'w') as z:z.write(laz,laz.name)
+    intensity,details,density,roughness=rasterise_archive(archive,'SK0714','2026',bounds,surface_features=True)
+    assert details['points_scanned']==16 and density[0,0]==16 and roughness[0,0]<.01
+    from sklearn.ensemble import RandomForestClassifier
+    model=RandomForestClassifier(n_estimators=2,random_state=1,n_jobs=1).fit([[0],[1],[2],[3]],[0,0,1,1])
+    assert model.predict([[0]]).shape==(1,)
+    from .python_worker import frozen_scripts
+    helper=root/'helper.txt'
+    script="import sys,duckdb;from pathlib import Path;Path(sys.argv[1]).write_text(str(duckdb.connect().execute('SELECT 42').fetchone()[0]))"
+    with frozen_scripts():subprocess.run([sys.executable,'-c',script,str(helper)],check=True,timeout=30)
+    assert helper.read_text()=='42'
     report=export(packed,root/'backend.mcworld',root/'native',chunk_workers=2)
     assert report['archive_roundtrip_passed'] and report['full_volume_voxels_checked']>0
-    return {'passed':True,'fixture':'Real EA 1m DTM/DSM with synthetic test geometry; not a real-world geometry accuracy claim' if real_ea else 'Synthetic 1m DTM/DSM and geometry; not real-world accuracy evidence','ea_receipts':receipts,'source_commit':'2c1762e70d0caeb4236ba0eeb7b3f004b21f4ed7','chunks':report['chunks'],'blocks':report['blocks'],'roof_cells':meta['counts']['roof_cells'],'full_volume_voxels_checked':report['full_volume_voxels_checked']}
+    return {'passed':True,'fixture':'Real EA 1m DTM/DSM with synthetic test geometry; not a real-world geometry accuracy claim' if real_ea else 'Synthetic 1m DTM/DSM and geometry; not real-world accuracy evidence','ea_receipts':receipts,'source_commit':'2c1762e70d0caeb4236ba0eeb7b3f004b21f4ed7','laz_ground_points':details['points_scanned'],'surface_features_verified':True,'classifier_runtime_verified':True,'python_helper_verified':True,'chunks':report['chunks'],'blocks':report['blocks'],'roof_cells':meta['counts']['roof_cells'],'full_volume_voxels_checked':report['full_volume_voxels_checked']}

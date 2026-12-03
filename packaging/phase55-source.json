@@ -337,5 +337,19 @@
     "tests/test_wicker_gap_projection.py": "8cb1bbb36818b684268eb3cba8f6803512a0a7f4cbf44cd82fec01fd311f5eac",
     "tests/test_world_registration.py": "aed7d9ee1fca0c47cb364f70cff2f55c743c6125b0ba1ef15317cbe63ed379d3",
     "docs/wicker_man_track_extraction_2026-11-29.json": "3041bde1caf9f92b64ec029e6463db1ae461c1a949f231833fe3eff75e5ffc97"
+  },
+  "portable_test_patches": {
+    "tests/test_ground_preview.py": {
+      "sha256": "583fa570d187c7aa138c58a2b1c15e203d3d6d9b14c3a36b682d455d68452735",
+      "reason": "Close NPZ readers before Windows cleanup; apply POSIX permission assertion only on POSIX"
+    },
+    "tests/test_os_survey.py": {
+      "sha256": "faac34473e91fc5ff69c748c2f7a0e2378edcd491fb5e5efa470a6890011af79",
+      "reason": "Close NPZ readers before Windows cleanup; apply POSIX permission assertion only on POSIX"
+    },
+    "tests/test_track_reconstruction.py": {
+      "sha256": "c37518f45bfe13ea203158f2b9ce2c7b24ac5bdc5fa5ddc696f650d5e9ee82f0",
+      "reason": "Close NPZ readers before Windows cleanup; apply POSIX permission assertion only on POSIX"
+    }
   }
 }

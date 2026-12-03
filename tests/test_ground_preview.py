@@ -63,7 +63,9 @@ class GroundSourceTests(unittest.TestCase):
                     'geometry':[dict(zip(['lon','lat'],ll(x,z)))for x,z in points]})
             (r/'raw-osm.json').write_text(json.dumps({'elements':[{'type':'relation','id':99,
                 'tags':{'type':'multipolygon','natural':'water'},'members':members}]}))
-            prepare(raw,r/'dtm.tif',r/'osm.json',r/'os.json',r/'lc.tif',r/'out',osm_raw=r/'raw-osm.json');a=np.load(r/'out/sources.npz');m=json.loads((r/'out/sources.json').read_text())
+            prepare(raw,r/'dtm.tif',r/'osm.json',r/'os.json',r/'lc.tif',r/'out',osm_raw=r/'raw-osm.json')
+            with np.load(r/'out/sources.npz') as archive:a=dict(archive)
+            m=json.loads((r/'out/sources.json').read_text())
             self.assertEqual(int(a['ground'][8,3]),INDEX['gray_concrete']);self.assertEqual(int(a['ground'][8,8]),INDEX['brick_block']);self.assertEqual(int(a['ground'][2,2]),INDEX['coarse_dirt']);self.assertEqual(int(a['ground'][13,13]),INDEX['water'])
             self.assertEqual(m['historical_water_features_withheld'],2);self.assertEqual(m['water_features_rendered'],2)
             self.assertEqual(int(a['ground'][2,11]),INDEX['coarse_dirt']);self.assertEqual(int(a['ground'][1,1]),INDEX['water']);self.assertEqual(int(a['ground'][3,3]),INDEX['coarse_dirt'])

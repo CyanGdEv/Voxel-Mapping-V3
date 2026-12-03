@@ -4,7 +4,7 @@ The earlier EXEs were built from the foundation on `main`; they were not equival
 
 ## Authoritative source
 
-The reconstruction baseline is `codex/phase55-lidar-surface-features` at `2c1762e70d0caeb4236ba0eeb7b3f004b21f4ed7`. `packaging/phase55-source.json` records SHA256 values for 335 unchanged source, configuration, test and reference files. Tests enforce those identities. The original small CLI is retained for explicit legacy compatibility, and is not the full desktop engine.
+The reconstruction baseline is `codex/phase55-lidar-surface-features` at `2c1762e70d0caeb4236ba0eeb7b3f004b21f4ed7`. `packaging/phase55-source.json` records original SHA256 values for 335 source, configuration, test and reference files. Reconstruction and configuration remain unchanged. Three tests have separately hashed Windows resource-lifetime/permission adaptations; their original hashes remain recorded. Tests enforce those identities. The original small CLI is retained for explicit legacy compatibility, and is not the full desktop engine.
 
 The desktop adapter invokes `tools.build_os_park.run`. It retains the production switches for LiDAR intensity, expanded surveys, material completion, extra sources, connected materials, held-out calibration and explicit area corrections. EA native 1m DTM and DSM, OSTN15 coordinate accuracy, MasterMap geometry, NGD overlays, source/path audits and provenance remain in the original processing code. The original production preset's tree-free and building-guide settings remain unchanged; enabling a different reconstruction policy must be explicit, not a packaging side effect. No missing trained checkpoint is invented or silently substituted; the pinned production source explicitly excludes previous models.
 

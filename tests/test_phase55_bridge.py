@@ -27,5 +27,7 @@ class Phase55BridgeTests(unittest.TestCase):
         import hashlib
         root=Path(__file__).resolve().parents[1];manifest=json.loads((root/'packaging/phase55-source.json').read_text())
         self.assertEqual(manifest['commit'],SOURCE_COMMIT)
-        for name,digest in manifest['files'].items():self.assertEqual(hashlib.sha256((root/name).read_bytes()).hexdigest(),digest,name)
+        for name,digest in manifest['files'].items():
+            expected=manifest.get('portable_test_patches',{}).get(name,{}).get('sha256',digest)
+            self.assertEqual(hashlib.sha256((root/name).read_bytes()).hexdigest(),expected,name)
         self.assertTrue(all(FLAGS.values()))
