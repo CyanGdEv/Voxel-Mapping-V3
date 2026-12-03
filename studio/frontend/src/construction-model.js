@@ -20,7 +20,7 @@ const faces=[
  {n:[0,0,-1],corners:[[1,0,0],[0,0,0],[0,1,0],[1,1,0]],tile:1},
 ];
 export class VoxelWorld {
-  constructor(palette){this.palette=new Map(palette.map(p=>[p.id,p]));this.sections=new Map();this.dirty=new Set();this.blocks=0;this.played=0;this.bounds=null;}
+  constructor(palette){this.palette=new Map(palette.map(p=>[p.id,p]));this.atlasSize=Math.max(8,2**Math.ceil(Math.log2(Math.sqrt(Math.max(...palette.map(p=>p.id))*3))));this.sections=new Map();this.dirty=new Set();this.blocks=0;this.played=0;this.bounds=null;}
   get(x,y,z){return this.sections.get(key(Math.floor(x/16),Math.floor(y/16),Math.floor(z/16)))?.get(slot(x,y,z))||0;}
   water(id){return this.palette.get(id)?.name==='water';}
   place(x,y,z,id,born=0){
@@ -46,10 +46,10 @@ export class VoxelWorld {
       for(const face of faces){
         const [dx,dy,dz]=face.n,neighbor=this.get(wx+dx,wy+dy,wz+dz);
         if(neighbor&&(!this.water(neighbor)||water))continue;
-        const first=layer.position.length/3,tile=(id-1)*3+face.tile,col=tile%8,row=Math.floor(tile/8);
+        const first=layer.position.length/3,tile=(id-1)*3+face.tile,col=tile%this.atlasSize,row=Math.floor(tile/this.atlasSize);
         for(let i=0;i<4;i++){
           const c=face.corners[i];layer.position.push(x+c[0],y+c[1]*height,z+c[2]);layer.normal.push(dx,dy,dz);
-          const u=[0,1,1,0][i],v=[0,0,1,1][i];layer.uv.push((col+.25+u*.5)/8,1-(row+.25+v*.5)/8);
+          const u=[0,1,1,0][i],v=[0,0,1,1][i];layer.uv.push((col+.25+u*.5)/this.atlasSize,1-(row+.25+v*.5)/this.atlasSize);
           layer.center.push(x+.5,y+height/2,z+.5);layer.born.push(birth);
         }
         layer.index.push(first,first+1,first+2,first,first+2,first+3);layer.faces++;

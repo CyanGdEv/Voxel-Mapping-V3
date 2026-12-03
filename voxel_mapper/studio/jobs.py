@@ -22,6 +22,9 @@ def atomic_json(path, value):
     os.replace(temp, path)
 
 def validate_request(request):
+    if request.get("engine")=="phase55":
+        from .phase55 import validate
+        return validate(request)
     bounds = request.get("bbox", [])
     if len(bounds) != 4 or not all(isinstance(v, (float, int)) and math.isfinite(v) for v in bounds):
         raise ValueError("Select a valid bounding box")
@@ -53,6 +56,9 @@ def validate_request(request):
     return area
 
 def worker(root, job_dir, request, events, cancel, pause, settings, fixture=None):
+    if request.get("engine")=="phase55":
+        from .phase55 import worker as full_worker
+        return full_worker(root,job_dir,request,events,cancel,pause,settings)
     started = time.monotonic()
     job_dir, root = Path(job_dir), Path(root)
     manifest = {"id": job_dir.name, "name": request.get("name", "Untitled world")[:100], "request": request, "status": "running", "created": time.time()}

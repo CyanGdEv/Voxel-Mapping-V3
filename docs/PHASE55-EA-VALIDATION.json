@@ -1,0 +1,52 @@
+{
+  "passed": true,
+  "fixture": "Real EA 1m DTM/DSM with synthetic test geometry; not a real-world geometry accuracy claim",
+  "ea_receipts": {
+    "dtm": {
+      "url": "https://environment.data.gov.uk/spatialdata/lidar-composite-digital-terrain-model-dtm-1m/wcs",
+      "params": {
+        "service": "WCS",
+        "version": "1.0.0",
+        "request": "GetCoverage",
+        "coverage": "13787b9a-26a4-4775-8523-806d13af58fc:Lidar_Composite_Elevation_DTM_1m",
+        "crs": "EPSG:27700",
+        "bbox": "407200,343200,407232,343232",
+        "format": "GeoTIFF",
+        "resx": 1,
+        "resy": 1
+      },
+      "sha256": "4f011a302e9058c32afd702e8584ee7233d090b0f0557210b052b473d9530a01",
+      "finite_fraction": 1.0,
+      "datum": "ODN",
+      "date": "Composite survey epochs vary by location"
+    },
+    "dsm": {
+      "url": "https://environment.data.gov.uk/spatialdata/lidar-composite-digital-surface-model-last-return-dsm-1m/wcs",
+      "params": {
+        "service": "WCS",
+        "version": "1.0.0",
+        "request": "GetCoverage",
+        "coverage": "9ba4d5ac-d596-445a-9056-dae3ddec0178:Lidar_Composite_Elevation_LZ_DSM_1m",
+        "crs": "EPSG:27700",
+        "bbox": "407200,343200,407232,343232",
+        "format": "GeoTIFF",
+        "resx": 1,
+        "resy": 1
+      },
+      "sha256": "27aa300d692f6dfded20669ab2280ca2616e0abf5c110fe3aacfb39c0e4c1512",
+      "finite_fraction": 1.0,
+      "datum": "ODN",
+      "date": "Composite survey epochs vary by location"
+    }
+  },
+  "source_commit": "2c1762e70d0caeb4236ba0eeb7b3f004b21f4ed7",
+  "chunks": 4,
+  "blocks": 16514,
+  "roof_cells": 64,
+  "full_volume_voxels_checked": 40960,
+  "parity_certified": false,
+  "limits": [
+    "Synthetic geometry with real EA elevation; no licensed OS data acquisition in this test",
+    "No Minecraft client import certification"
+  ]
+}

@@ -17,18 +17,27 @@ PALETTE=[{'id':i+1,'kind':kind,'name':name,'priority':priority,'confidence':'inf
 IDS={entry['kind']:entry['id'] for entry in PALETTE}
 
 class PlacementWriter:
-    def __init__(self,folder):
+    def __init__(self,folder,palette=None):
         self.folder=Path(folder);self.count=0
-        (self.folder/'preview.json').write_text(json.dumps({'format':FORMAT,'stride':RECORD.size,'palette':PALETTE,
+        palette=palette or PALETTE
+        self.ids={entry["kind"]:entry["id"] for entry in palette}
+        (self.folder/'preview.json').write_text(json.dumps({'format':FORMAT,'stride':RECORD.size,'palette':palette,
             'coordinates':'Source x=east,y=up,z=north. Native display z=-z-1.','materials':'Inferred export palette; original preview textures are not official game assets.'}),encoding='utf-8')
         self.stream=(self.folder/'placements.bin').open('wb')
 
     def write(self,records):
         data=bytearray()
         for record in records:
-            data.extend(RECORD.pack(record['x'],record['y'],record['z'],IDS[record['kind']]))
+            data.extend(RECORD.pack(record['x'],record['y'],record['z'],self.ids[record['kind']]))
         self.stream.write(data);self.stream.flush()
         self.count+=len(records)
+
+    def write_native(self,cx,cz,volume,start):
+        import numpy as np
+        x,y,z=np.nonzero(volume)
+        cells=np.empty((len(x),4),dtype='<i4')
+        cells[:,0]=cx*16+x;cells[:,1]=start+y;cells[:,2]=-(cz*16+z)-1;cells[:,3]=volume[x,y,z]+1
+        self.stream.write(cells.tobytes());self.stream.flush();self.count+=len(x)
 
     def close(self):self.stream.close()
 

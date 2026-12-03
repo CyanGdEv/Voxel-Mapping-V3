@@ -29,3 +29,11 @@ test('meshed geometry includes placement times and exact cell centers',()=>{
  assert(layer.born.every(v=>v===12.5));assert.deepEqual([...layer.center.slice(0,3)],[2.5,3.5,4.5]);
  assert.equal(layer.index.length,36);
 });
+
+test('full backend palette fits the atlas without clipping high material IDs',()=>{
+  const world=new VoxelWorld([{id:1,name:'stone',priority:0},{id:88,name:'cobblestone_slab',priority:0}]);
+  world.place(0,0,0,88);
+  assert.equal(world.atlasSize,32);
+  const mesh=world.mesh('0,0,0');
+  assert.ok([...mesh.layers[0].uv].every(n=>n>=0&&n<=1));
+});

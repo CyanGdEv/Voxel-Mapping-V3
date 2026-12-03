@@ -1,0 +1,61 @@
+name: Phase 55 desktop port
+on:
+  workflow_dispatch:
+  push:
+    branches: ['port/phase55-backend']
+permissions:
+  contents: read
+concurrency:
+  group: phase55-desktop-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  freeze-and-check:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - run: python -m pip install ./native/bedrock_storage
+      - run: python -m pip install -e ".[studio,full-backend]" -r packaging/requirements-windows.txt
+      - name: Verify source identity and all reconstruction tests
+        run: python -m unittest discover -s tests
+      - name: Build frontend and freeze full GIS runtime
+        run: |
+          npm ci --prefix studio/frontend
+          npm test --prefix studio/frontend
+          npm run build --prefix studio/frontend
+          python scripts/bundle_frontend.py
+          python packaging/collect_licenses.py
+          python -m PyInstaller --noconfirm --clean packaging/VoxelMapperStudio.spec
+      - name: Verify frozen reconstruction, DSM and native export
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+          QTWEBENGINE_CHROMIUM_FLAGS: --disable-gpu --no-sandbox
+        run: |
+          $report = Join-Path $env:RUNNER_TEMP 'phase55-frozen-check.json'
+          $app = Start-Process -FilePath '.\dist\VoxelMapperStudio.exe' -ArgumentList @('--self-test', ('"' + $report + '"')) -PassThru
+          if (-not $app.WaitForExit(240000)) { $app.Kill(); throw 'Full backend self-test timed out' }
+          $app.Refresh()
+          if ($app.ExitCode -ne 0) { if (Test-Path $report) { Get-Content $report }; throw 'Frozen full backend failed' }
+          $result = Get-Content $report -Raw | ConvertFrom-Json
+          if (-not $result.passed -or -not $result.frozen -or -not $result.full_backend.passed) { throw 'Full reconstruction path was not verified' }
+          Copy-Item $report dist/phase55-frozen-check.json
+          Get-FileHash dist/VoxelMapperStudio.exe -Algorithm SHA256 | Format-List | Out-File dist/SHA256.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Phase55-Windows-port-candidate
+          path: |
+            dist/VoxelMapperStudio.exe
+            dist/phase55-frozen-check.json
+            dist/SHA256.txt
+          retention-days: 14
