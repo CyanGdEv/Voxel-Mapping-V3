@@ -47,3 +47,14 @@ class TerrainTests(unittest.TestCase):
                 self.assertEqual(result['status'],'completed',result)
                 self.assertTrue(result['export']['block_states_ok'])
                 self.assertGreater(result['export']['blocks_read_back'],0)
+    def test_sloping_terrain_columns_have_no_hollow_gaps(self):
+        class Slope:
+            def height_at(self,lon,lat):return 40 if lon<0 else 50
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)
+            build({'bbox':[-.00002,-.00001,.00002,.00001],'sources':[]},{'features':[]},path,terrain=Slope())
+            columns={}
+            for line in (path/'voxels.jsonl').read_text().splitlines():
+                r=json.loads(line);columns.setdefault((r['x'],r['z']),[]).append(r['y'])
+            self.assertTrue(columns)
+            for heights in columns.values():self.assertEqual(heights,list(range(37,max(heights)+1)))

@@ -128,7 +128,7 @@ def worker(root, job_dir, request, events, cancel, pause, settings, fixture=None
             emit("blocks", records=count, chunks_touched=len(chunks), features=len(features), rate=round(count/max(.001,time.monotonic()-started)))
         report = build({"bbox": request["bbox"], "sources": sources, "voxel_size_m": 1, "max_area_m2": 250000, "max_voxels": 2000000}, collection, job_dir, batch, checkpoint, terrain)
         if terrain:
-            report["limitations"].extend([f"Elevation sampled from a {terrain.cell:g} m BNG grid using nearest cells; 1 m blocks do not imply 1 m source accuracy", "Terrain is a four-block surface shell; no measured geology or underground structures"])
+            report["limitations"].extend([f"Elevation sampled from a {terrain.cell:g} m BNG grid using nearest cells; 1 m blocks do not imply 1 m source accuracy", "Terrain columns are filled to three blocks below the lowest selected surface; subsurface material is inferred, with no measured geology or underground structures"])
         report["skipped_osm"] = skipped
         atomic_json(job_dir / "quality-report.json", report)
         checkpoint()

@@ -1,6 +1,9 @@
 """OS raster requests use vault credentials in headers, never in URLs."""
 import base64
 import requests
+import uuid
+
+_MAP_SESSION="map:"+uuid.uuid4().hex
 
 def tile(acquisition, z, x, y):
     if any(isinstance(v,bool) or not isinstance(v,int) for v in (z,x,y)) or not 0 <= z <= 20 or not (0 <= x < 2**z and 0 <= y < 2**z):
@@ -21,4 +24,4 @@ def tile(acquisition, z, x, y):
         if response.status_code != 200 or not response.content.startswith(b'\x89PNG\r\n\x1a\n'):
             raise ValueError('OS map tile unavailable for this area or zoom.')
         return 'data:image/png;base64,'+base64.b64encode(response.content).decode('ascii')
-    return acquisition.cached(f'os-map:Outdoor_3857:{z}:{x}:{y}',load,'os-maps','map-session')[0]
+    return acquisition.cached(f'os-map:Outdoor_3857:{z}:{x}:{y}',load,'os-maps',_MAP_SESSION)[0]

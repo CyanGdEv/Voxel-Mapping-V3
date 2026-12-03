@@ -4,11 +4,13 @@ The development build removes the 100,000-record preview cap. The generation wor
 
 ## Terrain
 
-Use **Create World → Import elevation grid (.asc)** to import an ESRI ASCII elevation grid in British National Grid (EPSG:27700), such as an extracted OS Terrain 50 grid. Select Terrain and an area entirely covered by the imported file. Missing/outside cells fail generation instead of generating flat replacement heights. The source grid is copied to the private job folder and its hash and resolution recorded in provenance.
+Terrain is enabled by default. Choose an area in Great Britain and start generation: the worker discovers the current OS Terrain 50 ASCII package, downloads it over HTTPS, verifies its published checksum and opens only the selected British National Grid tiles. First use downloads approximately 160 MB; subsequent generations reuse the verified package. Cache expiry refreshes the catalogue, and an unchanged package hash avoids another download. Disabling cache forces reacquisition. Every catalogue/download/redirect attempt reserves the user’s request budget. Download byte counts come from actual received data.
 
-The generator emits a four-block surface shell. Features without explicit base elevations follow each ground column. Sampling uses the nearest grid cell, so Terrain 50 retains 50 m source resolution even though Minecraft blocks are 1 m. This does not reconstruct geology, measured roofs or underground structures. Check the original elevation dataset licence before distributing a world.
+The generator fills solid terrain columns to three blocks below the lowest selected surface. Features without explicit base elevations follow each ground column. Sampling uses nearest source cells: Terrain 50 retains 50 m resolution even though output blocks are 1 m. It does not measure geology, roofs or underground structures. Outside coverage, missing cells and checksum failures stop generation rather than substituting flat terrain. Source tile hashes and the source resolution stay in provenance. OS OpenData attribution and licence information remain attached.
 
-Automatic Terrain 50 download is not implemented. The official catalogue was reachable during development, but this workspace blocked the redirected dataset download; no genuine elevation acquisition is claimed from that test.
+Manual BNG ASCII import remains an optional advanced setting. It is no longer required for the normal workflow. Automatic elevation currently covers Great Britain; other countries require another elevation provider.
+
+A genuine Mam Tor test downloaded the official package, generated a Java world from source heights of 470–496 m, and validated chunk/block readback. A second generation acquired no data. The live network check runs separately from offline tests and does not require GitHub Actions for user generation: desktop reconstruction runs the same Python acquisition code locally.
 
 ## OS maps
 
@@ -23,4 +25,4 @@ Official references:
 
 ## Validation
 
-Python tests cover terrain cell heights, out-of-coverage rejection, grounded features, native Java and Bedrock terrain exports, OS header-only authentication and permission failures. Construction tests cover hidden faces, overlap priorities, water, placement attributes and retention beyond 100,000 records. A Qt desktop run replayed all 22,116 genuine Elizabeth Tower OSM reconstruction records; the final 21,464 blocks matched the validated Bedrock world, with no JavaScript console errors.
+Python tests cover automatic acquisition, verified cache reuse, budget enforcement, safe download locations, solid terrain columns, terrain cell heights, out-of-coverage rejection, grounded features, native Java and Bedrock terrain exports, OS header-only authentication and permission failures. Construction tests cover hidden faces, overlap priorities, water, placement attributes and retention beyond 100,000 records. A Qt desktop run replayed all 22,116 genuine Elizabeth Tower OSM reconstruction records; the final 21,464 blocks matched the validated Bedrock world, with no JavaScript console errors.

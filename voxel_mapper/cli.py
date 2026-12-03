@@ -78,20 +78,26 @@ def build(config, collection, output, on_batch=None, checkpoint=None, terrain=No
         with voxel_path.open("w") as stream:
             if terrain:
                 minx,minz,maxx,maxz=area.bounds
+                columns=[]
                 for x in range(math.floor(minx/resolution),math.ceil(maxx/resolution)):
+                    if checkpoint:checkpoint()
                     for z in range(math.floor(minz/resolution),math.ceil(maxz/resolution)):
                         if not area.covers(Point((x+.5)*resolution,(z+.5)*resolution)):continue
                         top=math.floor(terrain.height_at(*inverse.transform((x+.5)*resolution,(z+.5)*resolution))/resolution)
-                        for y in range(top-3,top+1):
-                            count+=1
-                            if count>budget:raise ValueError("Voxel budget exceeded; reduce selected area")
-                            record={"x":x,"y":y,"z":z,"kind":"terrain" if y==top else "ground","feature":"terrain-grid","source":"terrain"}
-                            stream.write(json.dumps(record)+"\n")
-                            if on_batch:
-                                batch.append(record)
-                                if len(batch)>=1024:
-                                    if checkpoint:checkpoint()
-                                    on_batch(batch,count);batch=[]
+                        columns.append((x,z,top))
+                bottom=min((top for _,_,top in columns),default=0)-3
+                if sum(top-bottom+1 for _,_,top in columns)>budget:
+                    raise ValueError("Terrain exceeds the voxel budget; select a smaller area")
+                for x,z,top in columns:
+                    for y in range(bottom,top+1):
+                        count+=1
+                        record={"x":x,"y":y,"z":z,"kind":"terrain" if y==top else "ground","feature":"terrain-grid","source":"terrain"}
+                        stream.write(json.dumps(record)+"\n")
+                        if on_batch:
+                            batch.append(record)
+                            if len(batch)>=1024:
+                                if checkpoint:checkpoint()
+                                on_batch(batch,count);batch=[]
             for feature in collection["features"]:
                 fid = feature.get("id", len(accepted))
                 properties = feature.get("properties", {})

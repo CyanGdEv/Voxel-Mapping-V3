@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: ['build/windows-exe']
-    paths: ['.github/workflows/automatic-terrain.yml', 'voxel_mapper/studio/terrain_acquisition.py']
+    paths: ['.github/workflows/automatic-terrain.yml', 'voxel_mapper/studio/terrain_acquisition.py', 'voxel_mapper/cli.py']
 permissions:
   contents: read
 jobs:
