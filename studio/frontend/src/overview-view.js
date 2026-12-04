@@ -19,6 +19,7 @@ export class OverviewView{
     this.mesh=new THREE.InstancedMesh(this.geometry,this.material,this.spec.capacity);this.mesh.count=0;
     this.mesh.frustumCulled=false;this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);scene.add(this.mesh);
     this.matrix=new THREE.Matrix4();this.color=new THREE.Color();this.credit=0;
+    this.tileMeta=new THREE.InstancedBufferAttribute(new Float32Array(this.spec.capacity*3),3);this.geometry.setAttribute('tileMeta',this.tileMeta);this.tileMeta.setUsage(THREE.DynamicDrawUsage);
   }
   append(buffer){
     const cells=new Int32Array(buffer);
@@ -28,11 +29,24 @@ export class OverviewView{
       if(!this.palette.has(id)||this.palette.get(id)==='air')throw Error('Unknown overview block');
       const k=x+(-z-1)*this.spec.nx;if(this.seen.has(k))throw Error('Duplicate overview tile');this.seen.add(k);
       this.matrix.makeScale(t.width??t.step,1,t.depth??t.step);this.matrix.setPosition(t.x,t.y,t.z);
-      this.mesh.setMatrixAt(this.received,this.matrix);this.mesh.setColorAt(this.received,this.color.setHex(materialColor(this.palette.get(id))));
+      this.mesh.setMatrixAt(this.received,this.matrix);this.tileMeta.setXYZ(this.received,id,t.width??t.step,t.depth??t.step);if(!this.texture)this.mesh.setColorAt(this.received,this.color.setHex(materialColor(this.palette.get(id))));
       this.received++;
       this.bounds=[0,Math.min(this.bounds?.[1]??y,y),0,this.spec.w,Math.max(this.bounds?.[4]??y+1,y+1),this.spec.h];
     }
-    this.mesh.instanceMatrix.needsUpdate=true;if(this.mesh.instanceColor)this.mesh.instanceColor.needsUpdate=true;
+    this.mesh.instanceMatrix.needsUpdate=true;this.tileMeta.needsUpdate=true;if(this.mesh.instanceColor)this.mesh.instanceColor.needsUpdate=true;
+  }
+  setTexture(texture){
+    const atlasSize=Math.max(8,2**Math.ceil(Math.log2(Math.sqrt(Math.max(...this.palette.keys())*3))));
+    this.texture?.dispose();this.texture=texture;
+    this.mesh.instanceColor=null;this.material.map=texture;
+    this.material.onBeforeCompile=shader=>{
+      shader.uniforms.overviewAtlasSize={value:atlasSize};
+      shader.vertexShader='attribute vec3 tileMeta; varying vec2 overviewUV; varying vec3 overviewMeta; varying float overviewFace;\n'+shader.vertexShader;
+      shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n overviewMeta=tileMeta; overviewFace=normal.y>0.5?0.0:(normal.y< -0.5?2.0:1.0); overviewUV=uv*vec2(abs(normal.x)>0.5?tileMeta.z:tileMeta.y,abs(normal.y)>0.5?tileMeta.z:1.0);');
+      shader.fragmentShader='uniform float overviewAtlasSize; varying vec2 overviewUV; varying vec3 overviewMeta; varying float overviewFace;\n'+shader.fragmentShader;
+      shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>', 'float atlasTile=(overviewMeta.x-1.0)*3.0+overviewFace; vec2 atlasCell=vec2(mod(atlasTile,overviewAtlasSize),floor(atlasTile/overviewAtlasSize)); vec2 repeatUV=vec2(overviewUV.x,-overviewUV.y); vec2 texUV=(vec2(atlasCell.x,overviewAtlasSize-1.0-atlasCell.y)+0.25+fract(repeatUV)*0.5)/overviewAtlasSize; vec4 sampled=textureGrad(map,texUV,dFdx(repeatUV)*0.5/overviewAtlasSize,dFdy(repeatUV)*0.5/overviewAtlasSize); diffuseColor*=vec4(sampled.rgb,1.0);');
+    };
+    this.material.customProgramCacheKey=()=> 'regional-texture-atlas-v1';this.material.needsUpdate=true;
   }
   tick(dt,speed){
     this.credit+=dt*speed;
@@ -40,5 +54,5 @@ export class OverviewView{
     this.credit=this.received===this.played+n?0:this.credit-n;
     if(n<=0)return false;this.played+=n;this.mesh.count=this.played;return true;
   }
-  dispose(){this.scene.remove(this.mesh);this.geometry.dispose();this.material.dispose();this.mesh.dispose();}
+  dispose(){this.scene.remove(this.mesh);this.geometry.dispose();this.material.dispose();this.texture?.dispose();this.mesh.dispose();}
 }

@@ -189,7 +189,7 @@ class Bridge(QObject):
                 else:self.respond(ident,None)
             elif action == "texture_pack":
                 from .texture_packs import load_pack
-                path,_=QFileDialog.getOpenFileName(None,"Choose your Java resource pack","","Resource pack (*.zip)")
+                path,_=QFileDialog.getOpenFileName(None,"Choose your local Java resource pack or game JAR","","Java assets (*.zip *.jar)")
                 self.respond(ident, load_pack(path) if path else None)
             elif action == "choose_output":
                 directory = QFileDialog.getExistingDirectory(None, "Choose reconstruction folder", str(self.output))

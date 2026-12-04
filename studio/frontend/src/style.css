@@ -18,3 +18,5 @@ body{background:radial-gradient(ellipse at 75% 0,#24302355,transparent 48%),#111
 
 /* Native desktop owns navigation; browser-only development keeps its fallback rail. */
 .native-shell .sidebar{display:none!important}.native-shell main{margin-left:0!important}.native-shell{--mint:#b4e879}.native-shell .topbar{height:48px;padding:0 24px}.native-shell .page{padding:20px 24px 32px}.native-shell .page-heading h1{font-size:30px;line-height:1.3}.native-shell .draw-button.active{background:#b4e879;color:#182a1b}.native-shell .steps{margin-bottom:18px;padding:12px 0 16px}
+
+#fly-view[aria-pressed=true]{background:#344c2d;border-color:#9bd45a;color:#d5f5b1}#viewport canvas:focus-visible{outline:2px solid #a5dc67;outline-offset:-2px}#fly-hint{line-height:1.5;max-width:300px}
