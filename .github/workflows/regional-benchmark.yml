@@ -1,0 +1,40 @@
+name: Regional assembly benchmark
+on:
+  workflow_dispatch:
+  push:
+    branches: ['codex/professional-desktop-overhaul']
+    paths:
+      - 'voxel_mapper/studio/regional_benchmark.py'
+      - 'voxel_mapper/studio/regional_world.py'
+      - 'voxel_mapper/studio/regional_variant.py'
+      - 'voxel_mapper/studio/seam_audit.py'
+      - '.github/workflows/regional-benchmark.yml'
+permissions:
+  contents: read
+concurrency:
+  group: regional-benchmark-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  benchmark:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - run: python -m pip install ./native/bedrock_storage
+      - run: python -m pip install -e ".[gis]" psutil
+      - name: Synthetic 512 m square native assembly
+        run: python -m voxel_mapper.studio.regional_benchmark run benchmark-private --side 512 --core 256 --halo 32 --workers 1 2 4 0 --write-sizes 1 16 --report benchmark-results/regional-512.json
+      - name: Synthetic 4 square kilometre stress test
+        run: python -m voxel_mapper.studio.regional_benchmark run benchmark-4km-private --side 2000 --core 1024 --halo 64 --workers 1 0 --write-sizes 16 32 --report benchmark-results/regional-2000.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Regional-synthetic-metrics
+          path: benchmark-results/*.json
+          retention-days: 14

@@ -2,7 +2,7 @@
 export function areaFeedback(width,height,engine='phase55') {
   if(!Number.isFinite(width)||!Number.isFinite(height)||width<1||height<1)return {valid:false,tone:'warning',message:'Drag a larger area — at least 1 metre on each side.'};
   const area=width*height,limit=engine==='phase55'?3950000:250000;
-  if(area>limit)return {valid:false,tone:'error',message:`Area too large. Keep this build below ${engine==='phase55'?'3.95':'0.25'} km² to allow for chunk alignment.`};
+  if(area>limit)return {valid:false,tone:'error',message:engine==='phase55'?'Above the single-region generation limit (3.95 km²). Plan a tiled large world or assemble existing prepared regions.':'Area too large. Keep this legacy build below 0.25 km² to allow for chunk alignment.'};
   return {valid:true,tone:area>=100000?'warning':'ready',message:area>=100000?'Large build — allow more time, storage and API requests.':'Area ready. Name your world, then choose Build world.'};
 }
 export function buildFeedback(event) {
