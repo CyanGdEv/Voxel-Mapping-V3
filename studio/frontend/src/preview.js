@@ -5,6 +5,7 @@ import {makeBlockAtlas} from './block-textures';
 import {decodePage} from './preview-codec.js';
 import {OverviewView} from './overview-view.js';
 import {FlyCamera} from './fly-camera.js';
+import {DetailView} from './detail-view.js';
 export class Preview {
   constructor(host,{read,onStats=()=>{},onError=()=>{},onFly=()=>{}}={}){
     Object.assign(this,{host,read,onStats,onError,job:null,available:0,received:0,played:0,paused:false,speed:6000,meshes:new Map(),palette:[],custom:{},busy:false,fetching:false,generation:0,manualCamera:false,visible:true,dirtyFrame:true,meshing:0,settleUntil:0});
@@ -33,14 +34,17 @@ export class Preview {
       if(this.visible&&this.job&&!this.overview&&!this.busy&&!this.paused&&(this.played<this.received||this.meshing>0)){this.busy=true;this.worker.postMessage({type:'tick',job:this.token,now:this.uniform.value,dt,speed:this.speed,paused:this.paused});}
       if(!this.visible)return;
       if(this.fly.enabled){if(this.fly.tick(dt))this.dirtyFrame=true;}else{this.controls.autoRotate=Boolean(this.cinematic);this.controls.autoRotateSpeed=.6;this.controls.update();}
+      if(this.detail)this.detail.update(this.camera,now);
       if(this.dirtyFrame||(!this.fly.enabled&&this.cinematic)||now<this.settleUntil){this.dirtyFrame=false;this.renderer.render(this.scene,this.camera);}
     };animate();
   }
   setPaused(value){this.paused=Boolean(value);this.dirtyFrame=true;if(!this.paused)this.pull();}
   setFly(value){this.fly?.setEnabled(value);}
   setVisible(value){this.visible=Boolean(value);if(!this.visible)this.setFly(false);if(this.visible){this.dirtyFrame=true;this.pull();}}
+  stopDetail(){if(this.detail){this.detail.dispose();this.detail=null;this.dirtyFrame=true;}}
+  startDetail(info,read,onChange){if(!this.overview?.texture)throw Error('Textured overview must be ready first');this.stopDetail();this.detail=new DetailView(this.scene,this.overview,this.palette,info,read,n=>{this.dirtyFrame=true;onChange(n);},this.onError);}
   async begin(job,palette,info={}){
-    this.setFly(false);
+    this.stopDetail();this.setFly(false);
     if(this.overview){this.overview.dispose();this.overview=null;}
     this.sample=['bounded_surface_sample','whole_area_overview'].includes(info.preview_kind);this.sampleInfo=info;
     this.generation++;this.job=job;this.token=`${job}:${this.generation}`;this.palette=palette;this.available=this.received=this.played=0;this.busy=false;this.fetching=false;this.manualCamera=false;this.bounds=null;this.meshing=0;this.dirtyFrame=true;
@@ -57,7 +61,7 @@ export class Preview {
     this.custom=custom;if(!this.palette.length||!this.renderer)return;
     const generation=this.generation,request=this.textureRequest=(this.textureRequest||0)+1,texture=await makeBlockAtlas(this.palette,custom,this.renderer.capabilities.maxTextureSize);
     if(generation!==this.generation||request!==this.textureRequest){texture.dispose();return;}
-    if(this.overview){this.overview.setTexture(texture);this.dirtyFrame=true;return;}
+    if(this.overview){this.overview.setTexture(texture);this.detail?.setTexture(texture);this.dirtyFrame=true;return;}
     if(this.materials){this.materials.forEach(m=>m.dispose());this.texture.dispose();}
     this.texture=texture;
     this.materials=[false,true].map(water=>{
@@ -111,5 +115,5 @@ export class Preview {
     this.controls.target.copy(center);this.camera.position.copy(center).add(new THREE.Vector3(.8,1,.9).normalize().multiplyScalar(distance));this.dirtyFrame=true;
     this.grid.position.y=y-.03;this.grid.scale.setScalar(Math.max(1,Math.max(x2-x,z2-z)/800));
   }
-  reset(){this.setFly(false);if(this.overview){this.overview.dispose();this.overview=null;}this.sample=false;this.sampleInfo=null;this.job=null;this.token=null;this.generation++;this.available=this.received=this.played=0;this.busy=false;this.fetching=false;for(const meshes of this.meshes.values())for(const mesh of meshes)if(mesh){this.scene.remove(mesh);mesh.geometry.dispose();}this.meshes.clear();this.meshing=0;this.dirtyFrame=true;this.onStats({played:0,available:0,blocks:0,caughtUp:false,meshing:0,paused:this.paused});}
+  reset(){this.stopDetail();this.setFly(false);if(this.overview){this.overview.dispose();this.overview=null;}this.sample=false;this.sampleInfo=null;this.job=null;this.token=null;this.generation++;this.available=this.received=this.played=0;this.busy=false;this.fetching=false;for(const meshes of this.meshes.values())for(const mesh of meshes)if(mesh){this.scene.remove(mesh);mesh.geometry.dispose();}this.meshes.clear();this.meshing=0;this.dirtyFrame=true;this.onStats({played:0,available:0,blocks:0,caughtUp:false,meshing:0,paused:this.paused});}
 }

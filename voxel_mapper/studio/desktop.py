@@ -31,6 +31,8 @@ class Bridge(QObject):
         from .settings import load as load_settings
         self.settings = load_settings(self.root)
         self.pool = ThreadPoolExecutor(max_workers=1)
+        self.detail_pool=ThreadPoolExecutor(max_workers=1)
+        self.detail_session=None;self.detail_pending=False
         self.process = None
         self.ctx = mp.get_context("spawn")
         self.timer = QTimer(self)
@@ -197,6 +199,22 @@ class Bridge(QObject):
                     self.output = Path(directory)
                     atomic_json(self.root / "preferences.json", {"output": directory})
                 self.respond(ident, str(self.output))
+            elif action in ("detail_open","detail_chunk","detail_close"):
+                if self.detail_pending:raise ValueError("Detail reader busy.")
+                if action!="detail_close" and self.process and self.process.is_alive():raise ValueError("Detail streaming is available after generation.")
+                folder=self.job_folder(data.get("id")) if action=="detail_open" else None
+                self.detail_pending=True
+                def detail():
+                    try:
+                        from .detail_stream import DetailSession
+                        if self.detail_session is None:self.detail_session=DetailSession()
+                        if action=="detail_open":value=self.detail_session.open(self.root,folder)
+                        elif action=="detail_chunk":value=self.detail_session.read(data.get("id"),data.get("x"),data.get("z"))
+                        else:self.detail_session.close();value=True
+                        self.respond(ident,value)
+                    except Exception:self.respond(ident,error="Verified world detail is unavailable. Check local archive, receipt and storage.")
+                    finally:self.detail_pending=False
+                self.detail_pool.submit(detail)
             elif action in ("preview_manifest", "preview_records"):
                 folder = self.job_folder(data.get("id"))
                 if action == "preview_manifest":
@@ -283,6 +301,7 @@ class Bridge(QObject):
                 item["construction_available"] = (path.parent/"preview.json").is_file() and (path.parent/"placements.bin").is_file()
                 if item.get("request",{}).get("engine") in ("regional-offline","regional-live"):
                     item["construction_available"] = item["construction_available"] and item.get("status")=="completed" and item.get("regional_preview_complete") is True
+                    item["detail_available"] = item["construction_available"] and (path.parent/"regional.mcworld").is_file() and (path.parent/"export-validation.json").is_file()
                     from .regional_recovery import recoverable
                     item["recovery_available"] = item.get("status") in ("failed","cancelled","interrupted") and recoverable(self.root,path.parent)
                 jobs.append(item)
@@ -320,6 +339,9 @@ class Bridge(QObject):
                 self.process.terminate()
                 self.process.join(2)
         self.pool.shutdown(wait=False, cancel_futures=True)
+        # Queue close behind any current read; no DB handle shared with UI thread.
+        self.detail_pool.submit(lambda:self.detail_session.close() if self.detail_session else None)
+        self.detail_pool.shutdown(wait=False)
 
 class LocalPage(QWebEnginePage):
     def acceptNavigationRequest(self, url, kind, main):
