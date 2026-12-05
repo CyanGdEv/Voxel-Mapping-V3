@@ -211,9 +211,10 @@ class Bridge(QObject):
                         if action=="detail_open":value=self.detail_session.open(self.root,folder)
                         elif action=="detail_chunk":value=self.detail_session.read(data.get("id"),data.get("x"),data.get("z"))
                         else:self.detail_session.close();value=True
-                        self.respond(ident,value)
-                    except Exception:self.respond(ident,error="Verified world detail is unavailable. Check local archive, receipt and storage.")
+                        error=None
+                    except Exception:value=None;error="Verified world detail is unavailable. Check local archive, receipt and storage."
                     finally:self.detail_pending=False
+                    self.respond(ident,value,error=error)
                 self.detail_pool.submit(detail)
             elif action in ("preview_manifest", "preview_records"):
                 folder = self.job_folder(data.get("id"))

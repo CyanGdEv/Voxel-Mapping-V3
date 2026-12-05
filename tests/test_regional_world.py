@@ -150,6 +150,29 @@ class RegionTests(unittest.TestCase):
             self.assertEqual(parallel["full_volume_voxels_checked"],report["full_volume_voxels_checked"])
             self.assertEqual(parallel["performance"]["active_region_packs"],1)
 
+            # The detail reader must use the actual validated archive, not an
+            # approximation reconstructed from its preview surface tiles.
+            import shutil,base64
+            from voxel_mapper.studio.detail_stream import DetailSession
+            folder=root/"worlds"/"abcdef123456";folder.mkdir(parents=True)
+            private=root/"private-regional"/folder.name;private.mkdir(parents=True)
+            shutil.copyfile(plan,private/"plan.json")
+            shutil.copyfile(root/"parallel.mcworld",folder/"regional.mcworld")
+            (folder/"job.json").write_text(json.dumps({"status":"completed","request":{"engine":"regional-offline"},"plan_sha256":p["plan_sha256"]}))
+            (folder/"export-validation.json").write_text(json.dumps(parallel))
+            session=DetailSession()
+            try:
+                info=session.open(root,folder);self.assertEqual((info["width_chunks"],info["height_chunks"]),(4,2))
+                payload=session.read(folder.name,0,0)
+                volume=np.frombuffer(base64.b64decode(payload["data"]),dtype="<u2").reshape(18,384,18)
+                self.assertEqual(int(volume[1,32+64,1]),ID["stone"])
+                self.assertEqual(int(volume[1,33+64,1]),0)
+                self.assertEqual(int(volume[17,32+64,1]),ID["stone"])
+                self.assertFalse(volume[0].any())
+                with self.assertRaises(ValueError):session.read(folder.name,4,0)
+            finally:session.close()
+            self.assertEqual(sha(folder/"regional.mcworld"),parallel["output_sha256"])
+
             self.assertEqual(parallel["performance"]["write_statistics"]["write_batches"],2)
             self.assertEqual(parallel["performance"]["write_statistics"]["written_chunks"],8)
             # Fail after a durable native batch, before region journal commit.
