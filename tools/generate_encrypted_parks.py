@@ -1,5 +1,5 @@
 """Headless full-backend generation; publish authenticated ciphertext only."""
-import argparse,io,json,os,sys,tempfile,threading,time,zipfile,traceback
+import argparse,io,json,os,sys,tempfile,threading,time,zipfile,traceback,hashlib,shutil
 from urllib.parse import urlsplit
 from pathlib import Path
 from unittest.mock import patch
@@ -19,11 +19,24 @@ def run(park,source,output,**kwargs):
         raise ValueError('Accurate OSTN15 datum grid required')
     # Establish complete public elevation before consuming premium OS quota.
     progress=kwargs.get('progress',lambda stage:None)
+    staged=os.environ.get('EA_TERRAIN_INPUTS')
+    provenance=json.loads((Path(staged)/'provenance.json').read_text()) if staged else None
     for surface in (False,True):
-        name='ea_dsm' if surface else 'ea_dtm'
-        progress(name+'_start')
-        engine.elevation(engine.PARKS[park]['bounds_bng'],source,surface)
-        progress(name+'_end')
+        stage='ea_dsm' if surface else 'ea_dtm'
+        progress(stage+'_start')
+        if staged:
+            from voxel_mapper.public_elevation_cache import validate_grid
+            name=park+('-dsm.tif' if surface else '-dtm.tif')
+            row=next(row for row in provenance['files'] if row['file']==name)
+            bounds=engine.PARKS[park]['bounds_bng']
+            raster=Path(staged)/name
+            if row['bounds_bng']!=bounds or row['surface'] is not surface or hashlib.sha256(raster.read_bytes()).hexdigest()!=row['sha256']:
+                raise ValueError('Staged terrain identity or checksum differs')
+            validate_grid(raster,bounds,surface)
+            shutil.copyfile(raster,source/('ea-dsm.tif' if surface else 'ea-dtm.tif'))
+        else:
+            engine.elevation(engine.PARKS[park]['bounds_bng'],source,surface)
+        progress(stage+'_end')
     original_prepare=engine.prepare
     original_volume=composer.chunk_volume
     def prepare(src,packed):
@@ -36,7 +49,11 @@ def run(park,source,output,**kwargs):
         require_storage()
         return path
     with patch.object(engine,'prepare',prepare),patch.object(engine,'export',export),patch.object(engine,'make_reference',reference),patch.object(composer,'chunk_volume',volume):
-        return engine.run(park,source,output,fetch_os=True,trees_enabled=True,**FLAGS,**kwargs)
+        result=engine.run(park,source,output,fetch_os=True,trees_enabled=True,**FLAGS,**kwargs)
+    if provenance:
+        result['staged_public_terrain']=provenance
+        (output/'private-export-report.json').write_text(json.dumps(result,indent=2))
+    return result
 
 def quiet_build(park,source,output,**kwargs):
     # Suppress native/library output at FD level as well as Python messages.
