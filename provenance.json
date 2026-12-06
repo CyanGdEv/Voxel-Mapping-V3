@@ -1,0 +1,107 @@
+{
+  "source": "Environment Agency composite 1 m DTM / last-return DSM",
+  "licence": "Open Government Licence v3.0",
+  "attribution": "Contains Environment Agency data \u00a9 Environment Agency copyright and/or database right",
+  "files": [
+    {
+      "file": "chessington-dtm.tif",
+      "bounds_bng": [
+        516480,
+        161664,
+        518144,
+        163200
+      ],
+      "surface": false,
+      "sha256": "55c99efaf1df817882458656d1667f4ff13e3a880fbad91241da58ff909728d8",
+      "bytes": 12583427,
+      "source_url": "https://environment.data.gov.uk/spatialdata/lidar-composite-digital-terrain-model-dtm-1m/wcs",
+      "request": {
+        "service": "WCS",
+        "version": "1.0.0",
+        "request": "GetCoverage",
+        "coverage": "13787b9a-26a4-4775-8523-806d13af58fc:Lidar_Composite_Elevation_DTM_1m",
+        "crs": "EPSG:27700",
+        "bbox": "516480,161664,518144,163200",
+        "format": "GeoTIFF",
+        "resx": 1,
+        "resy": 1
+      },
+      "acquired_utc": "2026-12-06T06:15:32.650544+00:00"
+    },
+    {
+      "file": "chessington-dsm.tif",
+      "bounds_bng": [
+        516480,
+        161664,
+        518144,
+        163200
+      ],
+      "surface": true,
+      "sha256": "ecc30358499e664cfa239b036fb55726ae56ee1ef2679fd0799aaf85e85f2685",
+      "bytes": 12583427,
+      "source_url": "https://environment.data.gov.uk/spatialdata/lidar-composite-digital-surface-model-last-return-dsm-1m/wcs",
+      "request": {
+        "service": "WCS",
+        "version": "1.0.0",
+        "request": "GetCoverage",
+        "coverage": "9ba4d5ac-d596-445a-9056-dae3ddec0178:Lidar_Composite_Elevation_LZ_DSM_1m",
+        "crs": "EPSG:27700",
+        "bbox": "516480,161664,518144,163200",
+        "format": "GeoTIFF",
+        "resx": 1,
+        "resy": 1
+      },
+      "acquired_utc": "2026-12-06T06:15:36.398499+00:00"
+    },
+    {
+      "file": "alton-towers-dtm.tif",
+      "bounds_bng": [
+        406912,
+        342896,
+        408992,
+        344016
+      ],
+      "surface": false,
+      "sha256": "58df72c911ac5499707347d57a52af9c69ca6dc438afcd7e350ffa131077df91",
+      "bytes": 15729179,
+      "source_url": "https://environment.data.gov.uk/spatialdata/lidar-composite-digital-terrain-model-dtm-1m/wcs",
+      "request": {
+        "service": "WCS",
+        "version": "1.0.0",
+        "request": "GetCoverage",
+        "coverage": "13787b9a-26a4-4775-8523-806d13af58fc:Lidar_Composite_Elevation_DTM_1m",
+        "crs": "EPSG:27700",
+        "bbox": "406912,342896,408992,344016",
+        "format": "GeoTIFF",
+        "resx": 1,
+        "resy": 1
+      },
+      "acquired_utc": "2026-12-06T06:15:40.834973+00:00"
+    },
+    {
+      "file": "alton-towers-dsm.tif",
+      "bounds_bng": [
+        406912,
+        342896,
+        408992,
+        344016
+      ],
+      "surface": true,
+      "sha256": "811c31afd993e7cc09094034df673c5004dcef1513896ed2ee0658d9f1abd5a7",
+      "bytes": 15729179,
+      "source_url": "https://environment.data.gov.uk/spatialdata/lidar-composite-digital-surface-model-last-return-dsm-1m/wcs",
+      "request": {
+        "service": "WCS",
+        "version": "1.0.0",
+        "request": "GetCoverage",
+        "coverage": "9ba4d5ac-d596-445a-9056-dae3ddec0178:Lidar_Composite_Elevation_LZ_DSM_1m",
+        "crs": "EPSG:27700",
+        "bbox": "406912,342896,408992,344016",
+        "format": "GeoTIFF",
+        "resx": 1,
+        "resy": 1
+      },
+      "acquired_utc": "2026-12-06T06:15:44.919620+00:00"
+    }
+  ]
+}
