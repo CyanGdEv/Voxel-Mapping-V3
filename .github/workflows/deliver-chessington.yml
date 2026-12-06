@@ -1,0 +1,62 @@
+name: Private Chessington delivery
+on:
+  push:
+    branches: ['generate/encrypted-two-parks']
+    paths: ['.github/workflows/deliver-chessington.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  deliver:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'cryptography>=44,<48'
+      - uses: actions/download-artifact@v4
+        with:
+          name: encrypted-full-backend-chessington
+          run-id: 47639748270
+          github-token: ${{ github.token }}
+          path: encrypted-input
+      - name: Authenticate original export and encrypt to delivery recipient
+        env:
+          OS_DATA_HUB_API_KEY: ${{ secrets.OS_DATA_HUB_API_KEY }}
+          OS_WORLD_EXPORT_PASSPHRASE: ${{ secrets.OS_WORLD_EXPORT_PASSPHRASE }}
+        run: |
+          python - <<'PY'
+          import os,io,json,hashlib,zipfile
+          from pathlib import Path
+          from tools.os_export_crypto import decrypt
+          from cryptography.hazmat.primitives import serialization,hashes
+          from cryptography.hazmat.primitives.asymmetric import padding
+          from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+          try:
+              password=os.environ.get('OS_WORLD_EXPORT_PASSPHRASE') or os.environ['OS_DATA_HUB_API_KEY']
+              clear=decrypt(Path('encrypted-input/chessington.zip.enc').read_bytes(),password)
+              with zipfile.ZipFile(io.BytesIO(clear)) as bundle:
+                  world=bundle.read('chessington-os.mcworld')
+                  report=json.loads(bundle.read('private-export-report.json'))
+              if report.get('archive_roundtrip_passed') is not True or hashlib.sha256(world).hexdigest()!=report['output_sha256']:
+                  raise ValueError('Export checksum validation failed')
+              public=serialization.load_pem_public_key(Path('.github/delivery/chessington-public.pem').read_bytes())
+              key=AESGCM.generate_key(bit_length=256);nonce=os.urandom(12)
+              wrapped=public.encrypt(key,padding.OAEP(mgf=padding.MGF1(hashes.SHA256()),algorithm=hashes.SHA256(),label=None))
+              header=b'VXDEL1'+len(wrapped).to_bytes(2,'big')+wrapped+nonce
+              Path('delivery').mkdir()
+              Path('delivery/chessington.delivery').write_bytes(header+AESGCM(key).encrypt(nonce,clear,header))
+              print('Original export authenticated; private recipient delivery encrypted.')
+          except Exception:
+              raise SystemExit('Private delivery failed. No plaintext or credentials uploaded.') from None
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chessington-private-delivery
+          path: delivery/chessington.delivery
+          retention-days: 1
+          if-no-files-found: error
