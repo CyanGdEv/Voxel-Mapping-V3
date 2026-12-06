@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -97,4 +98,29 @@ def collect(bounds, settings, output):
         result = {"status":"unavailable","source":SOURCE,"year":year,"error":str(exc)[:500]}
     output.mkdir(parents=True,exist_ok=True)
     (output/"landcover-report.json").write_text(json.dumps(result,indent=2),encoding="utf-8")
+    return result
+
+def collect_cached(bounds, settings, output, cache_dir):
+    """Acquire one immutable year/AOI tile and reuse the exact same request."""
+    output,cache_dir=Path(output),Path(cache_dir)
+    output.mkdir(parents=True,exist_ok=True);cache_dir.mkdir(parents=True,exist_ok=True)
+    year=settings.get("year",2025)
+    identity=json.dumps({"bounds":[round(float(v),7) for v in bounds],"year":year,"source":SOURCE["id"]},sort_keys=True)
+    key=hashlib.sha256(identity.encode()).hexdigest()
+    cached=cache_dir/(key+".tif");receipt=cache_dir/(key+".json")
+    target=output/f"sentinel2-landcover-{year}.tif"
+    if cached.is_file() and receipt.is_file():
+        row=json.loads(receipt.read_text(encoding="utf-8"))
+        if hashlib.sha256(cached.read_bytes()).hexdigest()==row.get("sha256"):
+            shutil.copyfile(cached,target);row.update(path=target.name,cached=True,status="available")
+            (output/"landcover-report.json").write_text(json.dumps(row,indent=2),encoding="utf-8")
+            return row
+    result=collect(bounds,settings,output)
+    if result.get("status")=="available":
+        source_path=output/result["path"]
+        temporary=cached.with_suffix(".partial");shutil.copyfile(source_path,temporary);temporary.replace(cached)
+        stable={**result,"path":cached.name,"cached":False}
+        receipt.write_text(json.dumps(stable,indent=2),encoding="utf-8")
+        result["cached"]=False
+        (output/"landcover-report.json").write_text(json.dumps(result,indent=2),encoding="utf-8")
     return result

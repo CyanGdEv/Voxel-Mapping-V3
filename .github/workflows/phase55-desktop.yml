@@ -2,7 +2,7 @@ name: Phase 55 desktop port
 on:
   workflow_dispatch:
   push:
-    branches: ['port/phase55-backend']
+    branches: ['port/phase55-backend', 'codex/professional-desktop-overhaul']
 permissions:
   contents: read
 concurrency:

@@ -27,20 +27,41 @@ def verify_os(root,bounds):
     if min(counts.values())<=0:raise ValueError("Empty OS layer")
     return counts
 
-def acquire_os(root,bounds,*,workers=1):
+def acquire_os(root,bounds,*,workers=1,cache_root=None):
     from concurrent.futures import ThreadPoolExecutor
+    import hashlib,shutil,tempfile
     if not 1<=workers<=4:raise ValueError('OS workers must be 1..4')
     if not os.environ.get("OS_DATA_HUB_API_KEY"):raise ValueError("OS_DATA_HUB_API_KEY missing; no public substitution")
-    x0,y0,x1,y1=bounds;mx=(x0+x1)//2;my=(y0+y1)//2
     root.mkdir(parents=True,exist_ok=False);root.chmod(0o700)
-    tiles=[(x0,y0,mx,my),(mx,y0,x1,my),(x0,my,mx,y1),(mx,my,x1,y1)]
+    # Stable 2 km BNG cells let identical and overlapping jobs reuse the same
+    # complete native geometry. Each cell is acquired once and merged by TOID.
+    x0,y0,x1,y1=bounds;step=250
+    tiles=[(x,y,x+step,y+step) for x in range((x0//step)*step,x1,step) for y in range((y0//step)*step,y1,step)]
+    cache_root=Path(cache_root) if cache_root else None
+    if cache_root:
+        cache_root.mkdir(parents=True,exist_ok=True);cache_root.chmod(0o700)
     def acquire_tile(pair):
         i,tile=pair
         import requests
+        dest=root/("tile-"+str(i))
+        cache=cache_root/(f"{tile[0]}_{tile[1]}_{tile[2]}_{tile[3]}") if cache_root else None
+        if cache and cache.is_dir() and not cache.is_symlink():
+            try:
+                report=json.loads((cache/'acquisition-report.json').read_text())
+                if report.get('bbox_bng')==list(tile) and len(report.get('layers',[]))==3 and all(r.get('complete') is True for r in report['layers']):
+                    shutil.copytree(cache,dest);hit=dict(report);hit['requests_made']=0;hit['cache']='hit';return hit
+            except (OSError,ValueError,TypeError):pass
         with requests.Session() as session:
-            r=acquire_gardens(root/("tile-"+str(i)),bounds=tile,max_pages=30,request_get=session.get)
+            r=acquire_gardens(dest,bounds=tile,max_pages=30,request_get=session.get)
         if len(r["layers"])!=3 or not all(v["complete"] for v in r["layers"]):
             raise ValueError("OS tile incomplete; preserve cache for review, no partial export")
+        if cache:
+            stage=cache.with_name(cache.name+'.partial')
+            if stage.exists():shutil.rmtree(stage)
+            shutil.copytree(dest,stage)
+            if cache.exists():shutil.rmtree(cache)
+            stage.replace(cache)
+        r['cache']='miss'
         return r
     with ThreadPoolExecutor(max_workers=workers) as pool:
         reports=list(pool.map(acquire_tile,enumerate(tiles)))
@@ -158,7 +179,7 @@ def path_audit(packed,source):
             "wall_columns":meta["counts"]["wall_columns"],"roof_cells":meta["counts"]["roof_cells"],"forest_generation":meta.get("forest_generation"),
             "material_accuracy_verified":False,"geometry_accuracy_verified":False}
 
-def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_report=None,prior_world=None,prior_report=None,progress=None,public_elevation_cache=None,lidar_materials=False,public_lidar_cache=None,reviewed_materials=None,registered_rgb=None,registered_rgb_receipt=None,material_completion=False,extra_material_sources=False,expanded_lidar=False,connected_materials=False,lidar_calibration=False,explicit_material_areas=False):
+def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_report=None,prior_world=None,prior_report=None,progress=None,terrain_preview=None,public_elevation_cache=None,public_os_cache=None,public_landcover_cache=None,lidar_materials=False,public_lidar_cache=None,reviewed_materials=None,registered_rgb=None,registered_rgb_receipt=None,material_completion=False,extra_material_sources=False,expanded_lidar=False,connected_materials=False,lidar_calibration=False,explicit_material_areas=False):
     from concurrent.futures import ThreadPoolExecutor
     started=time.perf_counter();timings={};public_cache_results={}
     emit=progress or (lambda stage:None)
@@ -181,7 +202,7 @@ def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_rep
             timings[name+'_s']=time.perf_counter()-t
             emit(name+'_end')
     def base_os():
-        if fetch_os:acquire_os(source/"os",bounds,workers=acquisition_workers)
+        if fetch_os:acquire_os(source/"os",bounds,workers=acquisition_workers,cache_root=public_os_cache)
         return verify_os(source/"os",bounds)
     def base_elevation(surface):
         path=source/("ea-dsm.tif" if surface else "ea-dtm.tif")
@@ -191,14 +212,18 @@ def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_rep
                 elevation(bounds,source,surface)
             else:
                 from voxel_mapper.public_elevation_cache import acquire_cached
-                public_cache_results[path.name]=acquire_cached(public_elevation_cache,source,bounds,surface,elevation)
+                public_cache_results[path.name]=acquire_cached(public_elevation_cache,source,bounds,surface,elevation,max_age_days=3650)
     emit('base_acquisition')
     # One OS task (bounded internal tile workers) and two independent EA tasks.
     with ThreadPoolExecutor(max_workers=3) as pool:
         main=pool.submit(timed_task,'os_mastermap',base_os)
         elev=[pool.submit(timed_task,'ea_dsm' if surface else 'ea_dtm',base_elevation,surface) for surface in (False,True)]
+        # Reveal usable terrain as soon as DTM is ready. Do not wait for the
+        # slower geometry provider before presenting the user's first preview.
+        elev[0].result()
+        if terrain_preview is not None:terrain_preview(source/"ea-dtm.tif",bounds)
+        elev[1].result()
         inventory=main.result()
-        for f in elev:f.result()
     timings["base_acquisition_s"]=time.perf_counter()-started
     emit('base_acquisition_complete')
     import rasterio
@@ -235,10 +260,26 @@ def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_rep
                 from tools.acquire_tiger_water import acquire
                 acquire(source)
             acquire_ride_guides(source,bounds)
+        def landcover_context():
+            from pyproj.transformer import TransformerGroup
+            from voxel_mapper.landcover import collect_cached
+            group=TransformerGroup(27700,4326,always_xy=True,allow_ballpark=False)
+            if not group.best_available or not group.transformers:raise ValueError('Accurate BNG-to-land-cover bounds conversion is unavailable')
+            bbox=list(group.transformers[0].transform_bounds(*bounds,densify_pts=21))
+            return collect_cached(bbox,{'year':2025},source/'landcover',public_landcover_cache or source/'landcover-cache')
+        def habitat_context():
+            from voxel_mapper.habitat_context import acquire
+            return acquire(bounds,source,source/'habitat-cache')
+        def ea_vegetation_context():
+            from voxel_mapper.habitat_context import acquire_vegetation
+            return acquire_vegetation(bounds,source,public_lidar_cache)
         with ThreadPoolExecutor(max_workers=4) as pool:
             jobs=[pool.submit(timed_task,'os_ngd',acquire_ngd,source,bounds,workers=acquisition_workers,progress=emit),
                   pool.submit(timed_task,'material_evidence',collect_materials,source,park),
-                  pool.submit(timed_task,'bathymetry',wet_catalogue),pool.submit(timed_task,'osm_guides',osm_sources)]
+                  pool.submit(timed_task,'bathymetry',wet_catalogue),pool.submit(timed_task,'osm_guides',osm_sources),
+                  pool.submit(timed_task,'landcover_context',landcover_context),
+                  pool.submit(timed_task,'natural_england_habitats',habitat_context),
+                  pool.submit(timed_task,'ea_vegetation_context',ea_vegetation_context)]
             if lidar_materials:
                 from voxel_mapper.lidar_material import acquire as acquire_intensity
                 jobs.append(pool.submit(timed_task,'lidar_intensity',acquire_intensity,source,bounds,public_lidar_cache))
@@ -255,6 +296,9 @@ def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_rep
     (source/"config.json").write_text(json.dumps(config,indent=2))
     output.mkdir(parents=True);output.chmod(0o700)
     stage=time.perf_counter();emit("reconstruction");packed=output/"packed";metadata=prepare(source,packed)
+    from voxel_mapper.habitat_context import crop_vegetation
+    metadata['ea_vegetation_context']=crop_vegetation(source,packed)
+    (packed/'park.json').write_text(json.dumps(metadata,indent=2))
     timings["reconstruction_s"]=time.perf_counter()-stage
     stage=time.perf_counter();emit("source_audit");audit=path_audit(packed,source)
     timings["source_audit_s"]=time.perf_counter()-stage
@@ -298,6 +342,10 @@ def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_rep
     report["tiger_water_source"]=metadata.get("tiger_water_source",{})
     report["raw_vegetation_guide"]=metadata.get("raw_vegetation_guide",{})
     report["canopy_context"]=metadata.get("canopy_context",{})
+    report["procedural_material_mapping"]=metadata.get("procedural_material_mapping",{})
+    report["hedgerow_geometry"]=metadata.get("hedgerow_geometry",{})
+    from voxel_mapper.uk_data_sources import inventory as uk_source_inventory
+    report["uk_source_inventory"]=uk_source_inventory()
     emit("verified")
     report["performance"]["total_s"]=round(time.perf_counter()-started,3)
     (output/"private-export-report.json").write_text(json.dumps(report,indent=2))

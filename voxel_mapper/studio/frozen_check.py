@@ -67,8 +67,16 @@ def _qt_check(root):
         window.page.runJavaScript("document.querySelector('#connection')?.textContent",observed)
     def observed(value):
         if value=='Desktop engine connected':
-            result.update(passed=True,bridge=value);result.pop('error',None)
-            timer.stop();window.close();app.quit()
+            timer.stop()
+            window.shell.navigate('library')
+            QTimer.singleShot(350,check_native_navigation)
+    def check_native_navigation():
+        window.page.runJavaScript("document.documentElement.classList.contains('native-shell') && !document.querySelector('#page-library').classList.contains('hidden')",native_observed)
+    def native_observed(value):
+        if value is True and window.shell.buttons['library'].isChecked():
+            result.update(passed=True,bridge='Desktop engine connected',native_navigation=True);result.pop('error',None)
+        else:result['error']='Native workspace navigation did not reach embedded workspace'
+        window.close();app.quit()
     timer=QTimer();timer.timeout.connect(poll);timer.start(300)
     QTimer.singleShot(30000,app.quit)
     app.exec();timer.stop();window.close()
