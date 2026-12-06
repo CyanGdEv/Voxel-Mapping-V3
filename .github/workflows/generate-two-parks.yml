@@ -45,7 +45,7 @@ jobs:
           python -m unittest discover -s tests -p test_os_export_crypto.py -v
           python -m unittest discover -s tests -p test_hybrid_measured.py -v
           python -m unittest discover -s tests -p test_branch_leaf_noise.py -v
-      - name: Generate and validate encrypted world
+      - name: Generate and validate encrypted world (bounded EA rate-limit backoff)
         env:
           OS_DATA_HUB_API_KEY: ${{ secrets.OS_DATA_HUB_API_KEY }}
           OS_WORLD_EXPORT_PASSPHRASE: ${{ secrets.OS_WORLD_EXPORT_PASSPHRASE }}

@@ -15,7 +15,7 @@ PARKS={
  "chessington":{"park":"Chessington World of Adventures","bounds_bng":[516480,161664,518144,163200]}
 }
 def bounded_get(url,params,limit,timeout=180):
-    retry=Retry(total=3,connect=3,read=0,status=3,backoff_factor=1,status_forcelist=(429,500,502,503,504),allowed_methods=("GET",),raise_on_status=False)
+    retry=Retry(total=5,connect=3,read=0,status=5,backoff_factor=30,backoff_max=120,status_forcelist=(429,500,502,503,504),allowed_methods=("GET",),raise_on_status=False)
     session=requests.Session()
     session.mount("https://",HTTPAdapter(max_retries=retry))
     with session, session.get(url,params=params,headers={"User-Agent":USER_AGENT},stream=True,timeout=(15,timeout)) as r:
