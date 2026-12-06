@@ -24,4 +24,7 @@ def tile(acquisition, z, x, y):
         if response.status_code != 200 or not response.content.startswith(b'\x89PNG\r\n\x1a\n'):
             raise ValueError('OS map tile unavailable for this area or zoom.')
         return 'data:image/png;base64,'+base64.b64encode(response.content).decode('ascii')
-    return acquisition.cached(f'os-map:Outdoor_3857:{z}:{x}:{y}',load,'os-maps',_MAP_SESSION)[0]
+    # OS lists premium master-map viewing at £0.0331 per 15-tile view;
+    # reserve a conservative per-tile estimate for premium zoom levels.
+    return acquisition.cached(f'os-map:Outdoor_3857:{z}:{x}:{y}',load,'os-maps',_MAP_SESSION,
+                             cost_millipence=221 if z>=17 else 0,persistent=True)[0]

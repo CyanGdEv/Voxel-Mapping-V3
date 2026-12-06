@@ -67,7 +67,7 @@ class RegionalBudget(Acquisition):
                 "account_month_utc":self.account_month,"blocked":bool(blocked),"estimated_not_actual_billing":True}
     def check(self):
         if self.account_month!=month() or self.summary()["blocked"]:raise BudgetExceeded("Regional budget is blocked or its month expired.")
-    def reserve(self,provider,job):
+    def reserve(self,provider,job,*,cost_millipence=0):
         if job!=self.job:raise BudgetExceeded("Regional job identity mismatch.")
         now=datetime.now(timezone.utc).isoformat();failure=None
         with self.connection() as db:

@@ -10,30 +10,30 @@ from PySide6.QtWidgets import (QWidget,QHBoxLayout,QVBoxLayout,QLabel,QToolButto
     QButtonGroup,QFrame,QDockWidget,QFormLayout,QProgressBar,QStyle,QSizePolicy)
 
 PAGES=(("dashboard","Home","SP_DirHomeIcon"),("create","New world","SP_FileDialogNewFolder"),
-       ("studio","Build view","SP_ComputerIcon"),("library","My worlds","SP_DirIcon"),
+       ("library","My worlds","SP_DirIcon"),
        ("sources","World data","SP_DriveHDIcon"),("settings","Settings","SP_FileDialogDetailedView"))
 
 STYLE="""
-QMainWindow { background:#11171e; color:#e4eaf0; }
-QMenuBar,QMenu { background:#1a222b; color:#e4eaf0; }
-QMenuBar::item:selected,QMenu::item:selected { background:#344751; color:white; }
-QMenu::item:disabled { color:#707d87; }
-QFrame#workspaceRail { background:#17212a; border-right:1px solid #303d46; }
-QLabel#brandTitle { font-size:17px; font-weight:700; color:#f2f5f7; }
-QLabel#brandSub,QLabel#sectionLabel { color:#9caeb9; font-size:11px; }
-QToolButton#workspacePage { color:#becbd4; background:transparent; border:1px solid transparent; text-align:left; padding:9px; border-radius:4px; font-size:13px; }
-QToolButton#workspacePage:hover { background:#253541; }
-QToolButton#workspacePage:checked { color:#c9fa8d; background:#293e31; border:1px solid #527c48; }
-QToolButton:focus { border:1px solid #9cdb5b; }
-QToolButton#jobControl { color:#e0eaf0; background:#273642; border:1px solid #40515c; border-radius:4px; padding:7px; }
-QToolButton#jobControl:disabled { color:#77838c; background:#1c262e; border-color:#303b43; }
-QStatusBar { background:#19232c; color:#b5c8d4; }
-QDockWidget { color:#d9e6ee; background:#1b2630; }
-QDockWidget::title { background:#283945; padding:8px; }
-QWidget#monitorBody { background:#1b2630; color:#d9e6ee; }
-QLabel#monitorStage { color:#c9fa8d; font-weight:600; }
-QProgressBar { background:#263542; color:#edf4f7; border:1px solid #465561; text-align:center; }
-QProgressBar::chunk { background:#86bd46; }
+QMainWindow { background:#171613; color:#f0ede5; }
+QMenuBar,QMenu { background:#201c18; color:#f0ede5; }
+QMenuBar::item:selected,QMenu::item:selected { background:#382f20; color:#f4cd52; }
+QMenu::item:disabled { color:#8b806c; }
+QFrame#workspaceRail { background:#201c18; border-right:1px solid #53432a; }
+QLabel#brandTitle { font-size:17px; font-weight:700; color:#f4cd52; }
+QLabel#brandSub,QLabel#sectionLabel { color:#b3a78f; font-size:11px; }
+QToolButton#workspacePage { color:#c9c0ae; background:transparent; border:1px solid transparent; text-align:left; padding:9px; border-radius:0; font-size:13px; }
+QToolButton#workspacePage:hover { background:#30291e; }
+QToolButton#workspacePage:checked { color:#f4cd52; background:#382f20; border:1px solid #806329; }
+QToolButton:focus { border:1px solid #f4cd52; }
+QToolButton#jobControl { color:#f0ede5; background:#30291e; border:1px solid #655638; border-radius:0; padding:7px; }
+QToolButton#jobControl:disabled { color:#8b806c; background:#211d18; border-color:#443a2c; }
+QStatusBar { background:#201c18; color:#d5c8ad; }
+QDockWidget { color:#f0ede5; background:#28241f; }
+QDockWidget::title { background:#382f20; padding:8px; }
+QWidget#monitorBody { background:#28241f; color:#f0ede5; }
+QLabel#monitorStage { color:#f4cd52; font-weight:600; }
+QProgressBar { background:#191714; color:#f0ede5; border:1px solid #655638; text-align:center; }
+QProgressBar::chunk { background:#f4cd52; }
 """
 
 def brand_icon():

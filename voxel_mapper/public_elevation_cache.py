@@ -29,7 +29,7 @@ def validate_grid(path,bounds,surface):
 def now():return dt.datetime.now(dt.timezone.utc)
 
 def acquire_cached(cache_root,source,bounds,surface,fetch,*,max_age_days=7):
-    if not 0<max_age_days<=7:raise ValueError("Public cache age must be 1–7 days")
+    if not 0<max_age_days<=3650:raise ValueError("Public cache age must be 1–3650 days")
     cache_root=Path(cache_root);source=Path(source)
     c=cache_root.resolve();s=source.resolve()
     if c==s or c in s.parents or s in c.parents:raise ValueError("Public cache must be isolated from mixed source directory")

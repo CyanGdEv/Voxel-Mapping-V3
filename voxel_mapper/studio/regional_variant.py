@@ -88,7 +88,7 @@ def prepare(source,output):
             geom=shape(f['geometry'])
             if geom.is_valid and not geom.is_empty:
                 bz,bx=cells(geom,True);ngd_bridge_mask[bz,bx]=True
-    ngd_path,ngd_water=surface_masks(ngd_layers,cells,paths,buildings,water,ngd_bridge_mask)
+    ngd_path,ngd_water,ngd_water_widths=surface_masks(ngd_layers,cells,paths,buildings,water,ngd_bridge_mask,return_report=True)
     paths|=ngd_path;classes[ngd_path]=4;water|=ngd_water
     mapped_approaches=paths.copy()
     # Polygon precedence is independent of feature order. Natural woodland
@@ -234,7 +234,7 @@ def prepare(source,output):
         metadata['ride_guide_source']=json.loads((source/'ride-guide-receipt.json').read_text()) if (source/'ride-guide-receipt.json').exists() else {'status':'not_acquired'}
         metadata['limitations']=[v for v in metadata['limitations'] if 'Roof/wall skins' not in v]
         metadata['limitations']+=guide_report['limitations']
-    metadata['ngd']={'acquisition':ngd_report,'structural_candidates':ngd_counts,'added_path_cells':int(ngd_path.sum()),'added_water_cells':int(ngd_water.sum()),'land_and_network_policy':'Context only; no precise material or channel width inferred.'}
+    metadata['ngd']={'acquisition':ngd_report,'structural_candidates':ngd_counts,'added_path_cells':int(ngd_path.sum()),'added_water_cells':int(ngd_water.sum()),'water_network_widths':ngd_water_widths,'land_and_network_policy':'Provider-published OS NGD Water Link widths only; missing widths remain unknown.'}
     metadata['structures']=structural_report
     metadata['material_evidence']=material_report
     metadata['transport_detail']=transport_report

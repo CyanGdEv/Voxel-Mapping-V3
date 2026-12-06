@@ -9,10 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from PySide6.QtCore import QObject, QTimer, QUrl, Signal, Slot, QStandardPaths
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow, QMessageBox
-from PySide6.QtWebChannel import QWebChannel
-from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineSettings
-from PySide6.QtWebEngineWidgets import QWebEngineView
+from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 from .acquisition import Acquisition, DEFAULTS
 from .bedrock_storage import available as bedrock_available
 from .preview_stream import metadata as preview_metadata, read_page as read_preview_page
@@ -31,6 +28,12 @@ class Bridge(QObject):
         from .settings import load as load_settings
         self.settings = load_settings(self.root)
         self.pool = ThreadPoolExecutor(max_workers=1)
+        # Visible raster tiles are independent, cacheable requests. Keep them
+        # out of the single-job control queue so a viewport can fill promptly.
+        self.tile_pool = ThreadPoolExecutor(max_workers=6, thread_name_prefix="VoxelMapperOSTile")
+        self.init_pool = ThreadPoolExecutor(max_workers=1)
+        self.key_pool = ThreadPoolExecutor(max_workers=1)
+        self.texture_pool = ThreadPoolExecutor(max_workers=1)
         self.detail_pool=ThreadPoolExecutor(max_workers=1)
         self.detail_session=None;self.detail_pending=False
         self.process = None
@@ -61,7 +64,14 @@ class Bridge(QObject):
                 if page not in ("dashboard","create","studio","library","sources","settings"):raise ValueError("Unknown workspace page")
                 self.page_changed.emit(page);self.respond(ident,True)
             elif action == "init":
-                self.respond(ident, {"capabilities": {"bedrock_export": bedrock_available(), "regional_live_experimental":live_enabled(), "full_backend": __import__("voxel_mapper.studio.phase55",fromlist=["capabilities"]).capabilities()}, "settings": self.settings, "output": str(self.output), "history": self.history(), "usage": Acquisition(self.root / "cache", self.settings).usage()})
+                # Capability discovery imports optional GIS/native modules and
+                # scans local job history. Keep that work off Qt's UI thread.
+                def initialize():
+                    try:
+                        value={"capabilities": {"bedrock_export": bedrock_available(), "regional_live_experimental":live_enabled(), "full_backend": __import__("voxel_mapper.studio.phase55",fromlist=["capabilities"]).capabilities()}, "settings": self.settings, "output": str(self.output), "history": self.history(), "usage": Acquisition(self.root / "cache", self.settings).usage()}
+                        self.respond(ident,value)
+                    except Exception as exc:self.respond(ident,error="Workspace is still loading. Try again in a moment.")
+                self.init_pool.submit(initialize)
             elif action == "large_world_plan":
                 def plan_large():
                     try:
@@ -179,7 +189,7 @@ class Bridge(QObject):
                         self.respond(ident,tile(Acquisition(self.root/"cache",self.settings),*( (14,8186,5448) if action=="test_os" else (data["z"],data["x"],data["y"]) )))
                     except Exception as exc:
                         self.respond(ident,error=str(exc) if isinstance(exc,ValueError) else "OS connection failed; credentials were not logged.")
-                self.pool.submit(load_tile)
+                self.tile_pool.submit(load_tile)
             elif action == "import_terrain":
                 from .terrain import Terrain
                 path,_=QFileDialog.getOpenFileName(None,"Choose British National Grid elevation","","ASCII elevation (*.asc)")
@@ -193,6 +203,13 @@ class Bridge(QObject):
                 from .texture_packs import load_pack
                 path,_=QFileDialog.getOpenFileName(None,"Choose your local Java resource pack or game JAR","","Java assets (*.zip *.jar)")
                 self.respond(ident, load_pack(path) if path else None)
+            elif action == "default_textures":
+                def preload_textures():
+                    try:
+                        from .texture_packs import load_default_pack
+                        self.respond(ident,load_default_pack())
+                    except Exception:self.respond(ident,{})
+                self.texture_pool.submit(preload_textures)
             elif action == "choose_output":
                 directory = QFileDialog.getExistingDirectory(None, "Choose reconstruction folder", str(self.output))
                 if directory:
@@ -253,7 +270,7 @@ class Bridge(QObject):
                 self.respond(ident, True)
             elif action == "settings":
                 updated = {**self.settings, **{key:value for key,value in data.items() if key in DEFAULTS}}
-                for key, maximum in {"generation":10000,"daily":100000,"monthly":1000000,"retries":3,"cache_days":365}.items():
+                for key, maximum in {"generation":10000,"daily":100000,"monthly":1000000,"retries":3,"cache_days":365,"spend_per_generation_pence":1000000,"spend_daily_pence":10000000}.items():
                     value = updated[key]
                     if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= maximum:
                         raise ValueError(f"Invalid {key} limit")
@@ -269,15 +286,18 @@ class Bridge(QObject):
                 QDesktopServices.openUrl(QUrl(portals[data["provider"]]))
                 self.respond(ident, True)
             elif action == "save_key":
-                import keyring
-                backend = keyring.get_keyring()
-                if backend.priority < 1 or not any(name in type(backend).__module__ for name in ("Windows", "macOS", "SecretService", "kwallet")):
-                    raise ValueError("Native credential vault unavailable. No key was saved.")
-                key = data["key"].strip()
-                if not 8 <= len(key) <= 500:
-                    raise ValueError("Enter a valid key")
-                keyring.set_password("VoxelMapperStudio", "os-data-hub", key)
-                self.respond(ident, "Saved securely. Use Test connection to check OS Maps API permissions.")
+                key=data.get("key","").strip()
+                if not 8<=len(key)<=500:raise ValueError("Enter a valid key")
+                def save():
+                    try:
+                        import keyring
+                        backend=keyring.get_keyring()
+                        if backend.priority<1 or not any(name in type(backend).__module__ for name in ("Windows","macOS","SecretService","kwallet")):
+                            raise ValueError("Native credential vault unavailable. No key was saved.")
+                        keyring.set_password("VoxelMapperStudio","os-data-hub",key)
+                        self.respond(ident,"Key saved securely. Choose a product check when ready.")
+                    except Exception as exc:self.respond(ident,error=str(exc) if isinstance(exc,ValueError) else "Credential vault is busy or unavailable; the key was not logged.")
+                self.key_pool.submit(save)
             else:
                 raise ValueError("Unknown desktop action")
         except Exception as exc:
@@ -340,36 +360,22 @@ class Bridge(QObject):
                 self.process.terminate()
                 self.process.join(2)
         self.pool.shutdown(wait=False, cancel_futures=True)
+        self.tile_pool.shutdown(wait=False, cancel_futures=True)
         # Queue close behind any current read; no DB handle shared with UI thread.
         self.detail_pool.submit(lambda:self.detail_session.close() if self.detail_session else None)
         self.detail_pool.shutdown(wait=False)
 
-class LocalPage(QWebEnginePage):
-    def acceptNavigationRequest(self, url, kind, main):
-        return url.scheme() in ("file", "qrc", "about")
-
-class Window(QMainWindow):
+class Window(QObject):
     def __init__(self, root, assets):
         super().__init__()
-        self.setWindowTitle("Voxel Mapper Studio")
-        self.resize(1440, 960)
-        self.view = QWebEngineView()
-        self.page = LocalPage(self.view)
-        self.view.setPage(self.page)
-        self.view.settings().setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls, True)
-        self.view.settings().setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessFileUrls, True)
-        self.view.settings().setAttribute(QWebEngineSettings.WebAttribute.JavascriptEnabled, True)
-        self.channel = QWebChannel(self.page)
         self.bridge = Bridge(root, self)
-        self.channel.registerObject("desktop", self.bridge)
-        self.page.setWebChannel(self.channel)
-        from .native_shell import NativeShell
-        self.shell=NativeShell(self,self.view,self.bridge)
-        self.view.load(QUrl.fromLocalFile(str(assets / "index.html")))
+        from .browser_host import BrowserHost
+        self.host = BrowserHost(assets, self.bridge, self)
+        QApplication.instance().aboutToQuit.connect(self.close)
 
-    def closeEvent(self, event):
+    def close(self):
+        self.host.close()
         self.bridge.close()
-        event.accept()
 
 def main():
     mp.freeze_support()
@@ -382,7 +388,6 @@ def main():
         raise SystemExit("Build frontend first: cd studio/frontend && npm ci && npm run build")
     root = Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppLocalDataLocation))
     window = Window(root, assets)
-    window.show()
     sys.exit(app.exec())
 
 if __name__ == "__main__":

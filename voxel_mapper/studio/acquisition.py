@@ -11,7 +11,7 @@ import requests
 from voxel_mapper.cli import fetch_osm, parse_osm
 import xml.etree.ElementTree as ET
 
-DEFAULTS = {"generation": 20, "daily": 100, "monthly": 1000, "concurrency": 1,
+DEFAULTS = {"generation": 10000, "daily": 50000, "monthly": 100000, "spend_per_generation_pence": 14000, "spend_daily_pence": 42000, "concurrency": 1,
             "retries": 1, "cache_days": 7, "cache": True, "stop_at_budget": True}
 
 class BudgetExceeded(ValueError):
@@ -26,6 +26,7 @@ class Acquisition:
         self.db = self.root / "usage.sqlite"
         with self.connection() as db:
             db.execute("CREATE TABLE IF NOT EXISTS requests(provider TEXT, job TEXT, stamp TEXT)")
+            db.execute("CREATE TABLE IF NOT EXISTS spend_reservations(job TEXT, stamp TEXT, provider TEXT, amount_millipence INTEGER)")
 
     @contextmanager
     def connection(self):
@@ -35,17 +36,33 @@ class Acquisition:
             with db:
                 yield db
 
-    def reserve(self, provider, job):
+    def reserve(self, provider, job, *, cost_millipence=0):
         now = datetime.now(timezone.utc).isoformat()
         with self.connection() as db:
             db.execute("BEGIN IMMEDIATE")
-            for column, value, limit in (("job", job, self.settings["generation"]),
-                                          ("substr(stamp,1,10)", now[:10], self.settings["daily"]),
-                                          ("substr(stamp,1,7)", now[:7], self.settings["monthly"])):
+            for scope, column, value, limit, setting in (
+                ("per-generation", "job", job, self.settings["generation"], "Per generation"),
+                ("daily", "substr(stamp,1,10)", now[:10], self.settings["daily"], "Daily attempts"),
+                ("monthly", "substr(stamp,1,7)", now[:7], self.settings["monthly"], "Monthly attempts"),
+            ):
                 count = db.execute(f"SELECT count(*) FROM requests WHERE {column}=?", (value,)).fetchone()[0]
                 if count >= limit:
-                    raise BudgetExceeded("Local request budget reached. Change the budget explicitly to continue.")
+                    raise BudgetExceeded(
+                        f"Local {scope} request budget reached ({count}/{limit}). "
+                        f"Adjust Settings → Request budgets → {setting} to continue. "
+                        "No new provider request was sent."
+                    )
+            if cost_millipence:
+                job_cost=db.execute("SELECT coalesce(sum(amount_millipence),0) FROM spend_reservations WHERE job=?",(job,)).fetchone()[0]
+                day_cost=db.execute("SELECT coalesce(sum(amount_millipence),0) FROM spend_reservations WHERE substr(stamp,1,10)=?",(now[:10],)).fetchone()[0]
+                job_cap=self.settings["spend_per_generation_pence"]*1000
+                day_cap=self.settings["spend_daily_pence"]*1000
+                if job_cost+cost_millipence>job_cap:
+                    raise BudgetExceeded(f"Estimated OS data cost would exceed the £{job_cap/100000:.2f} per-park limit. Cached data is reused; no new request was sent.")
+                if day_cost+cost_millipence>day_cap:
+                    raise BudgetExceeded(f"Estimated OS data cost would exceed the £{day_cap/100000:.2f} daily limit. Cached data is reused; no new request was sent.")
             db.execute("INSERT INTO requests VALUES (?,?,?)", (provider, job, now))
+            if cost_millipence: db.execute("INSERT INTO spend_reservations VALUES (?,?,?,?)",(job,now,provider,cost_millipence))
         if self.on_attempt:
             self.on_attempt(self.usage(job))
 
@@ -58,13 +75,13 @@ class Acquisition:
                 params = (job,)
             return dict(db.execute(query + " GROUP BY provider", params))
 
-    def cached(self, key, loader, provider, job):
+    def cached(self, key, loader, provider, job, *, cost_millipence=0, persistent=False):
         name = hashlib.sha256(key.encode()).hexdigest()
         path = self.root / (name + ".json")
-        if self.settings["cache"] and path.exists() and time.time() - path.stat().st_mtime < self.settings["cache_days"] * 86400:
+        if self.settings["cache"] and path.exists() and (persistent or time.time() - path.stat().st_mtime < self.settings["cache_days"] * 86400):
             return json.loads(path.read_text()), True
         for attempt in range(self.settings["retries"] + 1):
-            self.reserve(provider, job)
+            self.reserve(provider, job, cost_millipence=cost_millipence)
             try:
                 result = loader()
                 temp = path.with_suffix(".tmp")

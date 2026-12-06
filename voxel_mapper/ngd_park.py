@@ -16,6 +16,11 @@ ROLES=("structure","structureline","structurepoint","compoundstructure","fieldbo
 PAGE_LIMIT=20
 STRUCTURE_LINE_PAGE_LIMIT=100
 BNG="http://www.opengis.net/def/crs/EPSG/0/27700"
+BNG_ODN="http://www.opengis.net/def/crs/EPSG/0/7405"
+# OS NGD Water Links carry ODN-referenced vertex heights. Road Links also
+# publish heighted geometry where available; asking for 7405 preserves Z
+# instead of silently flattening it into a horizontal-only BNG response.
+HEIGHTED_ROLES={"waterlink","waterpoint","roadlink"}
 
 def select_collections(entries):
     choices={}
@@ -69,7 +74,8 @@ def acquire(source,bounds,*,key=None,get=None,max_pages=PAGE_LIMIT,workers=1,pro
     def collect_pages(role,request_get):
         ident=choices.get(role);row={"collection":ident,"status":"not_listed","features":0}
         if not ident:return role,row
-        endpoint=BASE+"/"+ident+"/items";params={"bbox":",".join(map(str,bounds)),"bbox-crs":BNG,"crs":BNG,"limit":100}
+        requested_crs=BNG_ODN if role in HEIGHTED_ROLES else BNG
+        endpoint=BASE+"/"+ident+"/items";params={"bbox":",".join(map(str,bounds)),"bbox-crs":BNG,"crs":requested_crs,"limit":100}
         seen=set();pages=set();features=[];matched=None;rejected=0
         try:
             complete=False
@@ -103,11 +109,13 @@ def acquire(source,bounds,*,key=None,get=None,max_pages=PAGE_LIMIT,workers=1,pro
                 nxt=safe_ngd_next_params(endpoint,next_link)
                 # Keep the bounded query and explicit CRS even if the server
                 # returns only an offset in its pagination link.
-                fixed={"bbox":",".join(map(str,bounds)),"bbox-crs":BNG,"crs":BNG,"limit":"100"}
+                fixed={"bbox":",".join(map(str,bounds)),"bbox-crs":BNG,"crs":requested_crs,"limit":"100"}
                 if any(k in nxt and str(nxt[k])!=v for k,v in fixed.items()):
                     raise ValueError("pagination_query_changed")
                 params={**nxt,**fixed}
-            row.update(returned=len(seen),rejected=rejected,number_matched=matched)
+            row.update(returned=len(seen),rejected=rejected,number_matched=matched,requested_crs=requested_crs,
+                       height_datum="ODN" if requested_crs==BNG_ODN else None,
+                       z_vertex_count=sum(_z_vertices(f.get("geometry")) for f in features))
             if not complete or (matched is not None and len(seen)!=matched):
                 row["status"]="incomplete";return role,row
             path=root/(role+".geojson")
@@ -133,6 +141,16 @@ def load(source):
         if sha(path)!=r["sha256"]:raise ValueError("NGD source hash mismatch")
         layers[role]=json.loads(path.read_text())["features"]
     return layers,report
+
+def _z_vertices(geometry):
+    """Count heighted coordinates without treating XY-only coordinates as Z=0."""
+    if not geometry:return 0
+    def walk(value):
+        if isinstance(value,(list,tuple)):
+            if value and all(isinstance(v,(int,float)) for v in value):return int(len(value)>=3)
+            return sum(walk(v) for v in value)
+        return 0
+    return walk(geometry.get("coordinates",[]))
 
 def structural_features(layers,areas,lines):
     from voxel_mapper.park_structures import kind
@@ -179,13 +197,38 @@ def structural_features(layers,areas,lines):
             out[layer].append({"type":"Feature","geometry":mapping(g),"properties":prop});counts[term]+=1
     return out,dict(counts)
 
-def surface_masks(layers,cells,paths,buildings,water,bridge):
-    """Add only explicit surface polygons on unclaimed terrain, never width buffers."""
+def surface_masks(layers,cells,paths,buildings,water,bridge,*,return_report=False):
+    """Use OS water polygons and explicitly attributed watercourse widths.
+
+    Water Link widths and ODN vertex heights are retained as source evidence.
+    They do not create shoreline or bed voxels: a buffered network centreline
+    would invent lateral geometry. OS water polygons remain the shoreline
+    evidence, while surveyed bed rasters are handled by bathymetry.load_beds.
+    """
     ngd_path=np.zeros_like(paths);ngd_water=np.zeros_like(paths)
     for f in layers.get("water",[]):
         g=shape(f["geometry"])
         if g.geom_type not in ("Polygon","MultiPolygon"):continue
         z,x=cells(g,False);ngd_water[z,x]=True
+    width_counts={"reported_with_valid_geometry":0,"missing_or_invalid":0,"width_m_range":None,"derivation_methods":{}}
+    widths=[]
+    for f in layers.get("waterlink",[]):
+        p=f.get("properties",{});raw=p.get("width_average",p.get("width"))
+        try:width=float(raw)
+        except (TypeError,ValueError):
+            width_counts["missing_or_invalid"]+=1;continue
+        if not np.isfinite(width) or not 0<width<=500:
+            width_counts["missing_or_invalid"]+=1;continue
+        g=shape(f["geometry"])
+        if g.geom_type not in ("LineString","MultiLineString") or g.is_empty:
+            width_counts["missing_or_invalid"]+=1;continue
+        widths.append(width)
+        method=str(p.get("width_derivationmethod") or p.get("widthderivationmethod") or "unspecified")
+        width_counts["derivation_methods"][method]=width_counts["derivation_methods"].get(method,0)+1
+    width_counts["reported_with_valid_geometry"]=len(widths)
+    if widths:width_counts["width_m_range"]=[min(widths),max(widths)]
+    width_counts["used_to_create_shoreline"]=False
+    width_counts["reason"]="Water Link is a network centreline; width-based buffering would infer shoreline geometry."
     ngd_water&=~(paths|buildings|water)
     for f in layers.get("roadtrackorpath",[]):
         p=f["properties"];d=str(p.get("description","")).lower()
@@ -198,4 +241,4 @@ def surface_masks(layers,cells,paths,buildings,water,bridge):
         if g.geom_type not in ("Polygon","MultiPolygon"):continue
         z,x=cells(g,False);ngd_path[z,x]=True
     ngd_path&=~(paths|buildings|water|ngd_water|bridge)
-    return ngd_path,ngd_water
+    return (ngd_path,ngd_water,width_counts) if return_report else (ngd_path,ngd_water)

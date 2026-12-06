@@ -4,9 +4,11 @@ Only allowlisted palette names and known aliases; never extract archives or
 redistribute assets. PNG size, decoded pixel and aggregate IPC budgets apply.
 """
 import base64
+import os
 import re
 import struct
 import zipfile
+from pathlib import Path
 MAX_TOTAL=12*1024*1024
 MAX_IMAGE=1024*1024
 TEXTURES={name:name+'.png' for name in ('stone_bricks','gray_concrete','black_concrete','orange_concrete','stone')}
@@ -53,3 +55,14 @@ def load_pack(path,palette=None):
             result[key]=loaded[name]
     if not result:raise ValueError("No supported Java block textures found in the resource pack")
     return result
+
+def load_default_pack():
+    """Preload user-owned vanilla textures from the newest local Java install."""
+    appdata=Path(os.environ.get('APPDATA',''))
+    root=appdata/'.minecraft'/'versions'
+    if not root.is_dir():return {}
+    jars=[p for p in root.glob('*/*.jar') if p.is_file() and not p.is_symlink()]
+    for jar in sorted(jars,key=lambda p:p.stat().st_mtime,reverse=True)[:8]:
+        try:return load_pack(jar)
+        except (OSError,ValueError,zipfile.BadZipFile):continue
+    return {}

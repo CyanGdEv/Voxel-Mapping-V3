@@ -1,8 +1,11 @@
 # Windows executable
 
-`VoxelMapperStudio.exe` is a standalone, unsigned Windows x64 development build.
-It bundles Python, Qt WebEngine, the frontend, and native Bedrock LevelDB storage.
-Python, Node.js and a compiler are not needed to **run** the executable.
+`VoxelMapperStudio.exe` is a portable, unsigned Windows x64 development build.
+It bundles Python, Qt, the frontend, and native Bedrock LevelDB storage. It opens
+the interface in a dedicated Microsoft Edge app window, with no browser tabs or
+address bar; generation and local data services run in the executable. Microsoft
+Edge must be installed. Python, Node.js and a compiler are not needed to **run**
+the executable.
 
 Download `VoxelMapperStudio.exe` from the GitHub release and run it directly on Windows x64. This is a portable application, not an installer. If downloading a workflow artifact ZIP instead, extract it first.
 The executable extracts bundled components to the user's temporary directory on

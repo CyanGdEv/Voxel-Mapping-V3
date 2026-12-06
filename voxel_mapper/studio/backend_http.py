@@ -37,10 +37,15 @@ def guard(acquisition,job,key,checkpoint=lambda:None,*,validate_paid=None):
         host=(urlsplit(request.url).hostname or '').lower()
         if key and key in request.url:raise ValueError('Credential URL was blocked before transmission')
         if host!='api.os.uk' and request.headers.get('key'):raise ValueError('Credential redirect was blocked')
-        provider='os-features-ngd' if host=='api.os.uk' else 'ea' if host.endswith('.data.gov.uk') else 'proj' if host=='cdn.proj.org' else host
+        provider='os-features-ngd' if host=='api.os.uk' else 'ea' if host.endswith('.data.gov.uk') else 'natural-england' if host.endswith(('.arcgis.com','.arcgisonline.com')) or 'environment.data.gov.uk' in host else 'proj' if host=='cdn.proj.org' else host
+        path=urlsplit(request.url).path.lower()
+        query=dict(parse_qsl(urlsplit(request.url).query,keep_blank_values=True))
+        # Conservative local estimate at the published OS Premium transaction
+        # rate. Metadata/capability requests are not feature transactions.
+        paid_os=(host=='api.os.uk' and ('/items' in path or (path.endswith('/wfs') and query.get('request','').lower()=='getfeature')))
         try:
             if validate_paid is not None and host=='api.os.uk':validate_paid(request)
-            acquisition.reserve(provider,job)
+            acquisition.reserve(provider,job,cost_millipence=19000 if paid_os else 0)
         except (BudgetExceeded,ValueError) as error:state.block(error);raise
         response=send(adapter,request,*args,**kwargs)
         if host=='api.os.uk' and response.status_code in (401,403,429):

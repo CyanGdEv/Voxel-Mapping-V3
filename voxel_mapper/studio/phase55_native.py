@@ -123,10 +123,21 @@ def export(packed,output,work,template_native=None,*,prior_world=None,prior_repo
     hashes={};reused=0;written=0;blocks=0
     def compose(pair):
         checkpoint();cx,cz=pair;v,start=chunk_volume(a,cx,cz,meta['ground_base_y']);return cx,cz,v,start
+    def region_order():
+        # Emit complete 4 x 2 native-chunk regions in a serpentine sweep so
+        # the live viewport follows the same bounded work the user sees.
+        nx,nz=w//16,h//16
+        for rz in range(0,nz,2):
+            starts=list(range(0,nx,4))
+            if (rz//2)%2:starts.reverse()
+            for x0 in starts:
+                for cz in range(rz,min(nz,rz+2)):
+                    for cx in range(x0,min(nx,x0+4)):
+                        yield cx,cz
     emit('native_compose_encode');stage_started=time.perf_counter()
     with ExpectedVolumes(work.parent) as spool:
         with Database(work/'db',create=True) as db:
-            for cx,cz,v,start in ordered_bounded(compose,((x,z) for z in range(h//16) for x in range(w//16)),worker_count(chunk_workers)):
+            for cx,cz,v,start in ordered_bounded(compose,region_order(),worker_count(chunk_workers)):
                 checkpoint();prefix=struct.pack('<ii',cx,cz);current=digest(v,start);hashes[f'{cx},{cz}']=current;spool.put(v,start)
                 if start < -64 or start+v.shape[1]>320:raise ValueError('Native vertical range exceeded')
                 records=reusable(prior,prefix,v,start,previous.get(f'{cx},{cz}'),current)

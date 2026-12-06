@@ -1,5 +1,5 @@
 // Pure validation and transforms for the area-adaptive visual tile grid.
-export const MAX_TILES=65536;
+export const MAX_TILES=262144;
 export function overviewSpec(info){
   const step=info.tile_size_m,[w,h]=info.sample_extent_m||[],regional=info.regional_preview===true;
   const limit=regional?25080064:4000000;
