@@ -1,5 +1,6 @@
 """Headless full-backend generation; publish authenticated ciphertext only."""
-import argparse,io,json,os,sys,tempfile,threading,time,zipfile
+import argparse,io,json,os,sys,tempfile,threading,time,zipfile,traceback
+from urllib.parse import urlsplit
 from pathlib import Path
 from unittest.mock import patch
 from tools import build_os_park as engine
@@ -16,6 +17,13 @@ def run(park,source,output,**kwargs):
     datum=source/'datum';datum.mkdir()
     if ensure_ea_grid(datum)['status']!='downloaded':
         raise ValueError('Accurate OSTN15 datum grid required')
+    # Establish complete public elevation before consuming premium OS quota.
+    progress=kwargs.get('progress',lambda stage:None)
+    for surface in (False,True):
+        name='ea_dsm' if surface else 'ea_dtm'
+        progress(name+'_start')
+        engine.elevation(engine.PARKS[park]['bounds_bng'],source,surface)
+        progress(name+'_end')
     original_prepare=engine.prepare
     original_volume=composer.chunk_volume
     def prepare(src,packed):
@@ -98,7 +106,15 @@ def main():
             a.encrypted.parent.mkdir(parents=True,exist_ok=True)
             with a.encrypted.open('xb') as out:out.write(ciphertext)
         except Exception as exc:
-            print('Generation failed ('+type(exc).__name__+'); no plaintext or premium diagnostics uploaded.',flush=True)
+            response=getattr(exc,'response',None)
+            status=getattr(response,'status_code',None)
+            host=urlsplit(getattr(response,'url','')).hostname
+            provider=host if host in {'environment.data.gov.uk','api.os.uk','cdn.proj.org'} else 'withheld'
+            print('Generation failed ('+type(exc).__name__+'); HTTP status='+str(status)+'; provider='+str(provider),flush=True)
+            # Static code locations only: never log exception text, URLs, locals or source data.
+            for frame in traceback.extract_tb(exc.__traceback__):
+                if '/tools/' in frame.filename or '/voxel_mapper/' in frame.filename:
+                    print('Code location: '+Path(frame.filename).name+':'+str(frame.lineno),flush=True)
             sys.exit(1)
     print('Native readback, paving coverage, tree enablement and encryption verified. Temporary plaintext removed.',flush=True)
 

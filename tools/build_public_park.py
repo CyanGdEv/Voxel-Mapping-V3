@@ -1,5 +1,7 @@
 """Standalone two-park public-source inspection builds; no private template required."""
 import argparse,json,time,xml.etree.ElementTree as ET
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 from pathlib import Path
 import numpy as np
 import requests
@@ -13,7 +15,10 @@ PARKS={
  "chessington":{"park":"Chessington World of Adventures","bounds_bng":[516480,161664,518144,163200]}
 }
 def bounded_get(url,params,limit,timeout=180):
-    with requests.get(url,params=params,headers={"User-Agent":USER_AGENT},stream=True,timeout=(15,timeout)) as r:
+    retry=Retry(total=3,connect=3,read=0,status=3,backoff_factor=1,status_forcelist=(429,500,502,503,504),allowed_methods=("GET",),raise_on_status=False)
+    session=requests.Session()
+    session.mount("https://",HTTPAdapter(max_retries=retry))
+    with session, session.get(url,params=params,headers={"User-Agent":USER_AGENT},stream=True,timeout=(15,timeout)) as r:
         r.raise_for_status();out=bytearray()
         for chunk in r.iter_content(1000000):
             out.extend(chunk)

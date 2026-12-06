@@ -2,7 +2,7 @@ name: Encrypted full-backend park worlds
 on:
   push:
     branches: ['generate/encrypted-two-parks']
-    paths: ['.github/workflows/generate-two-parks.yml']
+    paths: ['.github/workflows/generate-two-parks.yml', 'tools/generate_encrypted_parks.py', 'tools/build_public_park.py']
   workflow_dispatch:
 permissions:
   contents: read
