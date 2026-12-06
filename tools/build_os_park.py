@@ -179,14 +179,14 @@ def path_audit(packed,source):
             "wall_columns":meta["counts"]["wall_columns"],"roof_cells":meta["counts"]["roof_cells"],"forest_generation":meta.get("forest_generation"),
             "material_accuracy_verified":False,"geometry_accuracy_verified":False}
 
-def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_report=None,prior_world=None,prior_report=None,progress=None,terrain_preview=None,public_elevation_cache=None,public_os_cache=None,public_landcover_cache=None,lidar_materials=False,public_lidar_cache=None,reviewed_materials=None,registered_rgb=None,registered_rgb_receipt=None,material_completion=False,extra_material_sources=False,expanded_lidar=False,connected_materials=False,lidar_calibration=False,explicit_material_areas=False):
+def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_report=None,prior_world=None,prior_report=None,progress=None,terrain_preview=None,public_elevation_cache=None,public_os_cache=None,public_landcover_cache=None,lidar_materials=False,public_lidar_cache=None,reviewed_materials=None,registered_rgb=None,registered_rgb_receipt=None,material_completion=False,extra_material_sources=False,expanded_lidar=False,connected_materials=False,lidar_calibration=False,explicit_material_areas=False,trees_enabled=False):
     from concurrent.futures import ThreadPoolExecutor
     started=time.perf_counter();timings={};public_cache_results={}
     emit=progress or (lambda stage:None)
     acquisition_workers=int(os.environ.get('VOXEL_OS_WORKERS','2'))
     if not 1<=acquisition_workers<=4:raise ValueError('OS workers must be 1..4')
     if output.exists():raise ValueError("Fresh output required")
-    config={**PARKS[park],"geometry_source":"OS","building_material_styles":False,"building_mode":"markings_2d","transport_detail":"advanced","forest_generation":{"enabled":False,"seed":7310,"renderer":"hybrid"}}
+    config={**PARKS[park],"geometry_source":"OS","building_material_styles":False,"building_mode":"markings_2d","transport_detail":"advanced","forest_generation":{"enabled":bool(trees_enabled),"seed":7310,"renderer":"hybrid"}}
     config['material_completion']=bool(material_completion)
     config['extra_material_sources']=bool(extra_material_sources)
     config['connected_materials']=bool(connected_materials)
@@ -302,8 +302,10 @@ def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_rep
     timings["reconstruction_s"]=time.perf_counter()-stage
     stage=time.perf_counter();emit("source_audit");audit=path_audit(packed,source)
     timings["source_audit_s"]=time.perf_counter()-stage
-    if metadata.get("trees_enabled") is not False or metadata["counts"]["canopy_columns"] or metadata["counts"]["procedural_trunks"]:
+    if not trees_enabled and (metadata.get("trees_enabled") is not False or metadata["counts"]["canopy_columns"] or metadata["counts"]["procedural_trunks"]):
         raise ValueError("Tree-free inspection required")
+    if trees_enabled and (metadata.get("trees_enabled") is not True or not metadata.get("forest_generation")):
+        raise ValueError("Required hybrid forest generation failed")
     if not metadata.get("structures",{}).get("layer_columns"):
         raise ValueError("Separate structure audit required")
     stage=time.perf_counter();emit("native_reference");ref=make_reference(output/"native-reference")
