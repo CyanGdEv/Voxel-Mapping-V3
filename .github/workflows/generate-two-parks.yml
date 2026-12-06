@@ -49,6 +49,9 @@ jobs:
       - name: Verify encryption and tree reconstruction
         run: |
           python -m unittest discover -s tests -p test_os_export_crypto.py -v
+          python -m unittest discover -s tests -p test_construction_guides.py -v
+          python -m unittest discover -s tests -p test_phase55_native_port.py -k multiregion -v
+          python -m unittest discover -s tests -p test_performance.py -v
           python -m unittest discover -s tests -p test_hybrid_measured.py -v
           python -m unittest discover -s tests -p test_branch_leaf_noise.py -v
       - name: Generate and validate encrypted world (bounded EA rate-limit backoff)

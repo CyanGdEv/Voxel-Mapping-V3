@@ -261,6 +261,7 @@ def prepare(source,output):
     output.mkdir(parents=True,exist_ok=True);np.savez_compressed(output/'park.npz',**arrays)
     metadata={'park':config['park'],'shape':[h,w],'crs':str(crs),'grid_transform':list(tf)[:6],'bounds_bng':config['bounds_bng'],'vertical_offset_m':offset,'native_palette':NAMES,'ground_base_y':int(ground.min())-12,'spawn_xyz':spawn,'payload_sha256':sha(output/'park.npz'),'source_hashes':{str(p):sha(p) for p in [source/'ea-dtm.tif',source/'ea-dsm.tif',*paths_by_role.values()]},'building_features':building_rows,'area_features':rows,'counts':{'terrain_cells':h*w,'path_and_paving_cells':int(paths.sum()),'water_cells':int(water.sum()),'roof_cells':int((roof!=-32768).sum()),'wall_columns':int((wall!=-32768).sum()),'boundary_columns':int((boundary!=-32768).sum()),'canopy_columns':int((arrays['canopy_y']!=-32768).sum()),'procedural_trunks':int((arrays['trunk_top']!=-32768).sum()),'step_slab_cells':int(step_slabs.sum())},'model_inference':False,'geometry_inference':True,'limitations':['Reuses deterministic surveyed reconstruction rules and user palettes, not a newly trained model.','Roof/wall skins and OS class materials are inferred; OS polygons remain authoritative.','EA composite DSM/DTM have differing historical observation dates; recent attractions may be absent.','DSM vegetation shells and procedural trunks are not measured individual-tree reconstructions or raw point-cloud meshes.','OS generic obstructing boundaries are pattern height proxies, not verified fences.','Ponds retain DTM surface and no new depth; no engineered bridge decks or ride geometry fabricated.','Solid support beneath terrain is artificial backing, not measured geology.','Step slabs improve one-metre path rises; steeper jumps are not certified walkable.'],'minecraft_client_tested':False}
     if guide_report is not None:
+        guide_report['occupied_ride_marker_policy']='Withhold marker where occupied; preserve composed terrain, structures and vegetation.'
         metadata['construction_guides']=guide_report
         metadata['building_mode']='markings_2d'
         metadata['ride_guide_source']=json.loads((source/'ride-guide-receipt.json').read_text()) if (source/'ride-guide-receipt.json').exists() else {'status':'not_acquired'}
@@ -400,8 +401,11 @@ def chunk_volume(a,cx,cz,base):
         ride_y=a['guide_ride_y'][sl].T
         for lx,lz in zip(*np.where(ride_y!=-32768)):
             yy=int(ride_y[lx,lz])-start
-            if not 0<=yy<v.shape[1] or v[lx,yy,lz]!=0:
-                raise ValueError("Raised ride marker conflicts with composed world")
+            if not 0<=yy<v.shape[1]:
+                raise ValueError("Raised ride marker outside composed world")
+            # Diagnostic guides must never overwrite terrain, structures or trees.
+            if v[lx,yy,lz]!=0:
+                continue
             v[lx,yy,lz]=ID['yellow_wool']
     return v,start
 

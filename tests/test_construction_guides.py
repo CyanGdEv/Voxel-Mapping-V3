@@ -33,6 +33,26 @@ class ConstructionGuideTests(unittest.TestCase):
         self.assertEqual(v[11,66-start,12],ID["water"])
         self.assertEqual(v[11,76-start,12],ID["yellow_wool"])
         self.assertTrue(np.all(v[10,64-start:76-start,12]==0))
+    def test_ride_marker_preserves_occupied_tree_and_structure_voxels(self):
+        shape=(16,16)
+        a={k:np.full(shape,-32768,np.int16) for k in ('roof_y','wall_top','seam_low','boundary_top','canopy_y','trunk_top','guide_ride_y')}
+        a.update(ground_y=np.full(shape,63,np.int16),ground_material=np.full(shape,ID['grass_block'],np.uint16),roof_half=np.zeros(shape,bool),step_slabs=np.zeros(shape,bool),lowcover=np.zeros(shape,np.uint16))
+        a['guide_ride_y'][5,5:8]=73
+        a['boundary_top'][5,6]=73
+        a['forest_chunk_offsets']=np.array([0,1])
+        a['forest_xyz']=np.array([[5,73,5]])
+        a['forest_block']=np.array([ID['oak_leaves']])
+        baseline=dict(a);baseline.pop('guide_ride_y')
+        before,start=chunk_volume(baseline,0,0,48)
+        result,actual_start=chunk_volume(a,0,0,48)
+        self.assertEqual(actual_start,start)
+        self.assertEqual(result[5,73-start,5],ID['oak_leaves'])
+        self.assertEqual(result[6,73-start,5],before[6,73-start,5])
+        self.assertEqual(result[7,73-start,5],ID['yellow_wool'])
+        # The only changed voxel is the marker in previously empty air.
+        changed=np.argwhere(result!=before)
+        np.testing.assert_array_equal(changed,[[7,73-start,5]])
+
     def test_raised_marker_collision(self):
         g=np.full((16,16),63,np.int16);mask=np.zeros_like(g,bool);boundary=np.full_like(g,-32768);bridge=boundary.copy()
         boundary[5,5]=73;bridge[5,6]=72

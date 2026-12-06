@@ -170,16 +170,15 @@ def export(packed,output,work,template_native=None,*,prior_world=None,prior_repo
                     timings['archive_roundtrip']=time.perf_counter()-stage_started
                     stage_started=time.perf_counter()
                     emit('full_voxel_readback');spool.rewind();checked=roof_count=wall_count=0
-                    for cz in range(h//16):
-                        for cx in range(w//16):
-                            checkpoint();v,start=spool.read(hashes[f'{cx},{cz}']);prefix=struct.pack('<ii',cx,cz)
-                            for i in range(0,v.shape[1],16):
-                                expected=v[:,i:i+16,:];sy=(start+i)//16;raw=get_optional(reopened,prefix+b'\x2f'+struct.pack('b',sy))
-                                actual=decoded(raw,sy) if raw is not None else np.zeros_like(expected)
-                                if not np.array_equal(actual,expected):raise ValueError('Full native voxel readback differs')
-                                checked+=expected.size;roof_count+=int(np.isin(expected,[ID['white_wool'],ID['white_wool_slab']]).sum());wall_count+=int((expected==ID['gray_wool']).sum())
-                            top=np.max(np.where(v!=0,np.arange(v.shape[1])[None,:,None]+start,-65),axis=1)
-                            if reopened.get(prefix+b'\x2b')!=(top.T+65).astype('<i2').tobytes()+BIOMES:raise ValueError('Native heightmap differs')
+                    for cx,cz in region_order():
+                        checkpoint();v,start=spool.read(hashes[f'{cx},{cz}']);prefix=struct.pack('<ii',cx,cz)
+                        for i in range(0,v.shape[1],16):
+                            expected=v[:,i:i+16,:];sy=(start+i)//16;raw=get_optional(reopened,prefix+b'\x2f'+struct.pack('b',sy))
+                            actual=decoded(raw,sy) if raw is not None else np.zeros_like(expected)
+                            if not np.array_equal(actual,expected):raise ValueError('Full native voxel readback differs')
+                            checked+=expected.size;roof_count+=int(np.isin(expected,[ID['white_wool'],ID['white_wool_slab']]).sum());wall_count+=int((expected==ID['gray_wool']).sum())
+                        top=np.max(np.where(v!=0,np.arange(v.shape[1])[None,:,None]+start,-65),axis=1)
+                        if reopened.get(prefix+b'\x2b')!=(top.T+65).astype('<i2').tobytes()+BIOMES:raise ValueError('Native heightmap differs')
                     timings['full_voxel_readback']=time.perf_counter()-stage_started
             staged.replace(output)
         finally:staged.unlink(missing_ok=True)

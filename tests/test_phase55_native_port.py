@@ -36,6 +36,26 @@ class Phase55NativePortTests(unittest.TestCase):
             warm=export(packed,p/'second.mcworld',p/'native2',prior_world=p/'first.mcworld',prior_report=p/'first.json',chunk_workers=2)
             self.assertEqual(warm['incremental_chunks']['reused_chunks'],1)
             self.assertEqual(warm['full_volume_voxels_checked'],expected.size)
+    def test_multiregion_serpentine_export_reads_every_chunk_in_write_order(self):
+        # Wider than one four-chunk region and taller than two rows exercises
+        # interleaving, partial regions and the reversed second region sweep.
+        shape=(64,96)
+        a={k:np.full(shape,-32768,np.int16) for k in ('roof_y','wall_top','seam_low','boundary_top','canopy_y','trunk_top')}
+        zz,xx=np.indices(shape)
+        a.update(ground_y=(64+xx//16+zz//16).astype(np.int16),ground_material=np.where((xx//16+zz//16)%2,ID['grass_block'],ID['stone']).astype(np.uint16),roof_half=np.zeros(shape,bool),step_slabs=np.zeros(shape,bool),lowcover=np.zeros(shape,np.uint16))
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp);packed=p/'packed';packed.mkdir()
+            np.savez_compressed(packed/'park.npz',**a)
+            meta={'park':'Serpentine regression','shape':list(shape),'ground_base_y':48,'spawn_xyz':[8,75,8],'native_palette':NAMES,'payload_sha256':sha(packed/'park.npz')}
+            (packed/'park.json').write_text(json.dumps(meta))
+            expected=sum(chunk_volume(a,cx,cz,48)[0].size for cz in range(4) for cx in range(6))
+            for workers in (1,2):
+                with self.subTest(workers=workers):
+                    result=export(packed,p/f'{workers}.mcworld',p/f'native-{workers}',chunk_workers=workers)
+                    self.assertTrue(result['archive_roundtrip_passed'])
+                    self.assertEqual(result['chunks'],24)
+                    self.assertEqual(result['full_volume_voxels_checked'],expected)
+
     def test_synthetic_one_metre_dtm_dsm_uses_original_reconstruction(self):
         from voxel_mapper.studio.phase55_check import check
         with tempfile.TemporaryDirectory() as tmp:
