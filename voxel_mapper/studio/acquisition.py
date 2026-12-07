@@ -128,4 +128,5 @@ def parse_osm_map(content):
     for relation in root.findall("relation"):
         elements.append({"type":"relation", "id":int(relation.attrib["id"]), "tags":{tag.attrib["k"]:tag.attrib["v"] for tag in relation.findall("tag")}})
     raw = {"elements": elements, "original_xml": content.decode("utf-8")}
-    return parse_osm(raw)
+    collection, skipped = parse_osm(raw)
+    return collection, raw, skipped

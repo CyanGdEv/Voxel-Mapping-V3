@@ -4,11 +4,15 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "voxel-mapper"
-version = "3.3.0.dev2"
+version = "3.1.0"
 requires-python = ">=3.11"
-dependencies = ["pyproj>=3.6,<4", "shapely>=2,<3", "requests>=2.32,<3", "nbtlib>=2.0.4,<3"]
+# Arrow 19 is verified with the NumPy 1.x runtime required by Amulet.
+# Newer Arrow wheels can require NumPy 2 even when pip resolves successfully.
+dependencies = ["pyproj>=3.6,<4", "shapely>=2,<3", "requests>=2.32,<3", "nbtlib>=2.0.4,<3", "rasterio>=1.4,<1.5", "numpy>=1.26,<2", "amulet-core==1.9.49", "beautifulsoup4>=4.12,<5", "pypdf>=6,<7", "fonttools>=4.50,<5", "pyarrow>=15.0.2,<20", "laspy>=2.7,<3", "lazrs>=0.8,<1", "Pillow>=10,<13"]
 
 [project.scripts]
+voxel-mapper-desktop = "voxel_mapper.desktop_app:main"
+voxel-building-data = "voxel_mapper.building_pipeline:main"
 voxel-mapper = "voxel_mapper.cli:main"
 voxel-mapper-export = "voxel_mapper.studio.export_cli:main"
 voxel-mapper-studio = "voxel_mapper.studio.desktop:main"
@@ -19,18 +23,57 @@ voxel-recover-chip-georef = "voxel_mapper.recover_chip_georef:main"
 voxel-recover-paving-georef = "voxel_mapper.recover_paving_georef:main"
 voxel-benchmark-multisource = "voxel_mapper.benchmark_multisource:main"
 voxel-predict-surfaces = "voxel_mapper.predict_ground_model:main"
+voxel-heritage = "voxel_mapper.reconstruction.heritage:main"
+voxel-reconstruct = "voxel_mapper.reconstruction.cli:main"
+voxel-planning-bulk = "voxel_mapper.planning_bulk:main"
+voxel-park-batch = "voxel_mapper.reconstruction.batch:main"
+voxel-park = "voxel_mapper.park_pipeline:main"
+voxel-world-pilot = "voxel_mapper.world_pilot:main"
+voxel-park-cycles = "voxel_mapper.generation_cycles:main"
+voxel-park-draft-cycles = "voxel_mapper.draft_park_cycles:main"
+voxel-resort-areas = "voxel_mapper.area_reconstruction:main"
+voxel-resort-cycles = "voxel_mapper.area_cycles:main"
+voxel-drawing-faces = "voxel_mapper.drawing_faces:main"
+voxel-drawing-callouts = "voxel_mapper.drawing_callouts:main"
+voxel-drawing-annotations = "voxel_mapper.drawing_annotations:main"
+voxel-drawing-bridge = "voxel_mapper.drawing_registration_bridge:main"
+voxel-drawing-batch = "voxel_mapper.drawing_batch:main"
+voxel-drawing-footprints = "voxel_mapper.drawing_footprints:main"
+voxel-drawing-geometry = "voxel_mapper.drawing_geometry:main"
+voxel-drawing-components = "voxel_mapper.drawing_components:main"
+voxel-linework-boundaries = "voxel_mapper.linework_boundaries:main"
+voxel-outline-batch = "voxel_mapper.outline_batch:main"
+voxel-footprint-matching = "voxel_mapper.footprint_matching:main"
+voxel-boundary-registration = "voxel_mapper.boundary_registration:main"
+voxel-sheet-alignment = "voxel_mapper.sheet_alignment:main"
+voxel-mapped-placement = "voxel_mapper.mapped_sheet_placement:main"
+voxel-planning-archive = "voxel_mapper.planning_archive:main"
+voxel-planning-bundle = "voxel_mapper.planning_bundle:main"
+voxel-anchor-audit = "voxel_mapper.anchor_audit:main"
+voxel-alton-world = "voxel_mapper.alton_aligned_world:main"
+voxel-ride-aerial-supervision = "voxel_mapper.ride_aerial_supervision:main"
+voxel-aerial-feature-supervision = "voxel_mapper.aerial_feature_supervision:main"
+voxel-tight-trace-learning = "voxel_mapper.tight_trace_learning:main"
+
+[project.optional-dependencies]
+alignedworld = ["scipy>=1.11,<2", "PyMuPDF>=1.26,<2"]
+segmentation = ["torch>=2.5,<3", "scipy>=1.11,<2"]
+aerialsegmentation = ["torch>=2.6,<3", "scipy>=1.11,<2", "safetensors>=0.4,<1", "transformers==4.46.3"]
+mappingreview = ["scipy>=1.11,<2", "opencv-python-headless==4.10.0.84"]
+desktop = ["PyMuPDF>=1.26,<2", "scipy>=1.11,<2", "psutil>=6,<8", "pyinstaller>=6.10,<7", "onnxruntime==1.20.1"]
+planning = ["PyMuPDF>=1.26,<2", "scipy>=1.11,<2", "numpy>=1.26,<2"]
+overture = ["overturemaps==1.0.2"]
+bedrock = ["amulet-core==1.9.49", "amulet-leveldb==1.0.7", "amulet-nbt==2.1.8", "numpy>=1.26,<2"]
+gis = ["numpy>=1.26,<2", "rasterio>=1.3,<2", "scipy>=1.11,<2", "laspy>=2.7,<3", "lazrs>=0.8,<1"]
+structure-train = ["scikit-learn>=1.5,<2", "rasterio>=1.3,<2", "numpy>=1.26,<2", "scipy>=1.11,<2"]
+matching = ["opencv-python-headless==4.11.0.86", "Pillow>=10,<13", "rasterio>=1.3,<2", "numpy>=1.26,<2"]
+full-backend = ["voxel-mapper[gis,structure-train,matching]", "cryptography>=44,<48", "duckdb>=1.4,<2", "overturemaps==2.1.1"]
+train = ["torch>=2.4,<3", "numpy>=1.26,<2", "Pillow>=10,<13"]
+studio = ["PySide6>=6.8,<7", "keyring>=25,<26"]
 
 [tool.setuptools.packages.find]
 include = ["voxel_mapper*", "tools*"]
 
-[project.optional-dependencies]
-gis = ["numpy>=1.26,<2", "rasterio>=1.3,<2", "scipy>=1.11,<2", "laspy>=2.7,<3", "lazrs>=0.8,<1"]
-structure-train = ["scikit-learn>=1.5,<2"]
-matching = ["opencv-python-headless==4.11.0.86", "Pillow>=10,<13"]
-full-backend = ["voxel-mapper[gis,structure-train,matching]", "cryptography>=44,<48", "duckdb>=1.4,<2", "overturemaps==2.1.1"]
-train = ["torch>=2.4,<3", "numpy>=1.26,<2", "Pillow>=10,<13"]
-planning = ["PyMuPDF>=1.24.10,<2"]
-studio = ["PySide6>=6.8,<7", "keyring>=25,<26"]
-
 [tool.setuptools.package-data]
+voxel_mapper = ["data/*.json", "data/*.geojson", "paving_label_review.html", "mapping_layers.html", "boundary_alignment_review.html"]
 "voxel_mapper.studio" = ["web/*", "web/assets/*"]

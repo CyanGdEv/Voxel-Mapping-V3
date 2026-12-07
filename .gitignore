@@ -9,3 +9,8 @@ voxel_mapper/studio/web/
 build/
 dist/
 native/**/_skbuild/
+examples/park-build/
+alton-test/
+retained-source-input/
+retained-source-replay/
+retained-corpus/

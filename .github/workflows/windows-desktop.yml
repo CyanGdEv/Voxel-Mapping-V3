@@ -1,0 +1,607 @@
+name: Windows desktop executable
+
+on:
+  workflow_dispatch:
+    inputs:
+      include_ocr_tools:
+        description: Bundle optional Tesseract and Poppler helpers
+        type: boolean
+        default: true
+  pull_request:
+    paths:
+      - 'voxel_mapper/desktop_*.py'
+      - 'examples/desktop/**'
+      - 'examples/alton-world-pilot*.json'
+      - 'examples/wicker-component-review*.json'
+      - 'examples/wicker-area-navigation-config.json'
+      - 'examples/wicker-planning-paving-joins-*-job.json'
+      - 'examples/wicker-evidence-acquisition-catalogue.json'
+      - 'docs/evidence/world-pilot/**'
+      - 'docs/evidence/smiler-review/**'
+      - 'docs/evidence/pilot-review/**'
+      - 'docs/evidence/site-context/**'
+      - 'docs/evidence/planning-surfaces/**'
+      - 'evidence/wicker-shop-*.json'
+      - 'voxel_mapper/neural_learning.py'
+      - 'voxel_mapper/study_component_learning.py'
+      - 'voxel_mapper/study_vision_network.py'
+      - 'voxel_mapper/study_vision_learning.py'
+      - 'voxel_mapper/study_context_network.py'
+      - 'voxel_mapper/study_context_learning.py'
+      - 'voxel_mapper/study_pretrained_encoder.py'
+      - 'voxel_mapper/study_transfer_learning.py'
+      - 'voxel_mapper/data/study-pretrained-encoder.json'
+      - 'scripts/prepare_study_encoder.py'
+      - 'voxel_mapper/study_training_coverage.py'
+      - 'voxel_mapper/study_intake.py'
+      - 'voxel_mapper/study_raster_dataset.py'
+      - 'voxel_mapper/study_site_transfer.py'
+      - 'voxel_mapper/ride_training.py'
+      - 'voxel_mapper/ride_geometry_evidence.py'
+      - 'voxel_mapper/study_source_acquisition.py'
+      - 'voxel_mapper/study_site_evaluation.py'
+      - 'voxel_mapper/study_dataset.py'
+      - 'voxel_mapper/retained_study_examples.py'
+      - 'voxel_mapper/research_sources.py'
+      - 'voxel_mapper/aerial_material_research.py'
+      - 'voxel_mapper/mapping_layer_sources.py'
+      - 'voxel_mapper/mapping_layers.py'
+      - 'voxel_mapper/mapping_layers.html'
+      - 'tests/test_mapping_layers.py'
+      - 'voxel_mapper/boundary_alignment_review.py'
+      - 'voxel_mapper/boundary_alignment_review.html'
+      - 'tests/test_boundary_alignment_review.py'
+      - 'voxel_mapper/aerial_semantic_learning.py'
+      - 'voxel_mapper/aerial_semantic_network.py'
+      - 'voxel_mapper/aerial_semantic_comparison.py'
+      - 'voxel_mapper/paving_masks.py'
+      - 'voxel_mapper/paving_label_review.py'
+      - 'voxel_mapper/paving_label_review.html'
+      - 'voxel_mapper/paving_correction_benchmark.py'
+      - 'voxel_mapper/user_path_supervision.py'
+      - 'voxel_mapper/connected_surfaces.py'
+      - 'voxel_mapper/surface_segmentation.py'
+      - 'voxel_mapper/data/connected-surface-recipe.json'
+      - 'tests/test_connected_surfaces.py'
+      - 'voxel_mapper/data/user-boundary-*.json'
+      - 'voxel_mapper/data/user-towers-mutiny-markers.json'
+      - 'voxel_mapper/data/user-gardens-*.json'
+      - 'voxel_mapper/data/user-chessington-*.json'
+      - 'voxel_mapper/layered_surface_*.py'
+      - 'voxel_mapper/aerial_surface_encoder.py'
+      - 'voxel_mapper/lidar_surface_features.py'
+      - 'voxel_mapper/tight_path_review.py'
+      - 'voxel_mapper/data/tight-garden-*.json'
+      - 'tests/test_lidar_surface_features.py'
+      - 'voxel_mapper/data/layered-surface-*.json'
+      - 'scripts/train_layered_surfaces.py'
+      - 'tests/test_layered_surface_learning.py'
+      - 'tests/test_user_path_supervision.py'
+      - 'voxel_mapper/data/towers-paving-correction.json'
+      - 'tests/test_paving_correction_benchmark.py'
+      - 'tests/test_paving_label_review.py'
+      - 'voxel_mapper/paving_binary_learning.py'
+      - 'voxel_mapper/paving_spatial_transfer.py'
+      - 'voxel_mapper/imagery_capture_quality.py'
+      - 'tests/test_paving_spatial_transfer.py'
+      - 'tests/test_paving_binary_learning.py'
+      - 'voxel_mapper/data/paving-mask-annotations.json'
+      - 'voxel_mapper/data/paving-mask-roof-review.json'
+      - 'tests/test_paving_masks.py'
+      - 'voxel_mapper/data/aerial-semantic-visual-annotations.json'
+      - 'tests/test_aerial_semantic_learning.py'
+      - 'voxel_mapper/imagery_geometry_research.py'
+      - 'voxel_mapper/paving_refinement.py'
+      - 'tests/test_imagery_geometry_research.py'
+      - 'voxel_mapper/colour_materials.py'
+      - 'tests/test_colour_materials.py'
+      - 'tests/test_research_sources.py'
+      - 'tests/test_aerial_material_research.py'
+      - 'voxel_mapper/map_planning_research.py'
+      - 'tests/test_map_planning_research.py'
+      - 'voxel_mapper/research_learning_cycle.py'
+      - 'tests/test_research_learning_cycle.py'
+      - 'voxel_mapper/local_reasoning.py'
+      - 'voxel_mapper/web_*.py'
+      - 'voxel_mapper/reconstruction_benchmark.py'
+      - 'voxel_mapper/building_corrections.py'
+      - 'voxel_mapper/planning_area_pilot.py'
+      - 'voxel_mapper/planning_collection.py'
+      - 'voxel_mapper/planning_view_geometry.py'
+      - 'voxel_mapper/planning_outline_semantics.py'
+      - 'voxel_mapper/planning_component_footprints.py'
+      - 'voxel_mapper/planning_component_measurements.py'
+      - 'voxel_mapper/planning_section_profiles.py'
+      - 'voxel_mapper/planning_section_correspondence.py'
+      - 'voxel_mapper/planning_section_cuts.py'
+      - 'voxel_mapper/planning_design_dimensions.py'
+      - 'voxel_mapper/planning_design_massing.py'
+      - 'voxel_mapper/planning_world_preview.py'
+      - 'voxel_mapper/planning_surface_footprints.py'
+      - 'voxel_mapper/planning_curved_boundaries.py'
+      - 'voxel_mapper/planning_curve_networks.py'
+      - 'voxel_mapper/planning_curve_scopes.py'
+      - 'voxel_mapper/planning_hatch_regions.py'
+      - 'voxel_mapper/planning_gap_boundaries.py'
+      - 'voxel_mapper/planning_geometry_world.py'
+      - 'voxel_mapper/courtyard_plan_expansion.py'
+      - 'voxel_mapper/planning_expansion_sources.py'
+      - 'voxel_mapper/planning_geo_preview.py'
+      - 'voxel_mapper/planning_surface_audit.py'
+      - 'voxel_mapper/planning_floor_preview.py'
+      - 'voxel_mapper/planning_building_access.py'
+      - 'voxel_mapper/planning_wall_shell.py'
+      - 'voxel_mapper/planning_station_preshow_world.py'
+      - 'voxel_mapper/station_access.py'
+      - 'voxel_mapper/basement_alignment.py'
+      - 'voxel_mapper/preshow_revision.py'
+      - 'voxel_mapper/maintenance_world.py'
+      - 'voxel_mapper/timber_track_world.py'
+      - 'voxel_mapper/full_track_world.py'
+      - 'voxel_mapper/steep_track_world.py'
+      - 'voxel_mapper/fence_support_world.py'
+      - 'voxel_mapper/dense_trestle.py'
+      - 'voxel_mapper/footprint_supports.py'
+      - 'voxel_mapper/data/wicker-fence-supports.json'
+      - 'voxel_mapper/data/wicker-steep-track-deck.json'
+      - 'voxel_mapper/track_elevation.py'
+      - 'voxel_mapper/data/wicker-full-track-layout.json'
+      - 'voxel_mapper/data/wicker-track-timber-style.json'
+      - 'voxel_mapper/data/wicker-maintenance-building.json'
+      - 'voxel_mapper/data/wicker-basement-alignment.json'
+      - 'voxel_mapper/data/wicker-station-preshow.json'
+      - 'voxel_mapper/data/wicker-wall-shell.json'
+      - 'voxel_mapper/data/wicker-building-access.json'
+      - 'voxel_mapper/data/wicker-map-alignment.json'
+      - 'voxel_mapper/data/alton-mutiny-katanga-plan-review.json'
+      - 'voxel_mapper/data/mutiny-courtyard-expansion.json'
+      - 'voxel_mapper/planning_building_boundaries.py'
+      - 'voxel_mapper/planning_plan_markings.py'
+      - 'voxel_mapper/planning_theming_notes.py'
+      - 'voxel_mapper/data/wicker-plan-markings-v1.json'
+      - 'voxel_mapper/data/wicker-plan-markings-v2.json'
+      - 'voxel_mapper/data/wicker-plan-markings.json'
+      - 'voxel_mapper/rock_world_render.py'
+      - 'voxel_mapper/data/rock-boundary-reference.json'
+      - 'voxel_mapper/data/planning-gap-boundary-policy.json'
+      - 'voxel_mapper/planning_area_layout.py'
+      - 'voxel_mapper/planning_area_scale.py'
+      - 'voxel_mapper/caption_fragments.py'
+      - 'voxel_mapper/planning_area_world_preview.py'
+      - 'voxel_mapper/bedrock.py'
+      - 'voxel_mapper/glyph_visibility.py'
+      - 'voxel_mapper/source_text_transforms.py'
+      - 'voxel_mapper/drawing_view_candidates.py'
+      - 'voxel_mapper/ordinary_surfaces.py'
+      - 'voxel_mapper/architectural_view_layout.py'
+      - 'voxel_mapper/building_pdf_discovery.py'
+      - 'scripts/windows_desktop_entry.py'
+      - 'packaging/**'
+      - 'tests/test_desktop*.py'
+      - 'tests/test_neural_learning.py'
+      - 'tests/test_study_component_learning.py'
+      - 'tests/test_study_vision_network.py'
+      - 'tests/test_study_vision_learning.py'
+      - 'tests/test_study_context_network.py'
+      - 'tests/test_study_context_learning.py'
+      - 'tests/test_study_pretrained_encoder.py'
+      - 'tests/test_study_transfer_learning.py'
+      - 'tests/test_study_training_coverage.py'
+      - 'tests/test_study_intake.py'
+      - 'tests/test_study_raster_sources.py'
+      - 'tests/test_study_site_transfer.py'
+      - 'tests/test_ride_training.py'
+      - 'tests/test_ride_geometry_evidence.py'
+      - 'tests/test_study_dataset.py'
+      - 'tests/test_retained_study_examples.py'
+      - 'tests/test_web*.py'
+      - 'tests/test_planning_collection.py'
+      - 'tests/test_planning_view_geometry.py'
+      - 'tests/test_planning_outline_semantics.py'
+      - 'tests/test_planning_name_context.py'
+      - 'tests/test_planning_annotation_context.py'
+      - 'tests/test_planning_curved_boundaries.py'
+      - 'tests/test_planning_curve_networks.py'
+      - 'tests/test_complete_curve_scopes.py'
+      - 'tests/test_planning_hatch_regions.py'
+      - 'tests/test_existing_paving_fills.py'
+      - 'tests/test_planning_gap_boundaries.py'
+      - 'tests/test_planning_geometry_world.py'
+      - 'tests/test_planning_building_boundaries.py'
+      - 'tests/test_planning_plan_markings.py'
+      - 'tests/test_theming_envelopes.py'
+      - 'tests/test_queue_area_below_theming.py'
+      - 'tests/test_courtyard_plan_expansion.py'
+      - 'tests/test_planning_expansion_sources.py'
+      - 'tests/test_planning_geo_preview.py'
+      - 'tests/test_planning_surface_audit.py'
+      - 'tests/test_planning_floor_preview.py'
+      - 'tests/test_planning_building_access.py'
+      - 'tests/test_planning_wall_shell.py'
+      - 'tests/test_planning_station_preshow_world.py'
+      - 'tests/test_station_access.py'
+      - 'tests/test_basement_alignment.py'
+      - 'tests/test_preshow_revision.py'
+      - 'tests/test_maintenance_world.py'
+      - 'tests/test_timber_track_world.py'
+      - 'tests/test_track_only_reference.py'
+      - 'tests/test_full_track_world.py'
+      - 'tests/test_track_elevation.py'
+      - 'tests/test_steep_track_world.py'
+      - 'tests/test_fence_support_world.py'
+      - 'tests/test_dense_trestle.py'
+      - 'tests/test_footprint_supports.py'
+      - 'tests/test_planning_component_footprints.py'
+      - 'tests/test_planning_component_measurements.py'
+      - 'tests/test_planning_section_profiles.py'
+      - 'tests/test_planning_section_correspondence.py'
+      - 'tests/test_planning_section_cuts.py'
+      - 'tests/test_planning_design_dimensions.py'
+      - 'tests/test_planning_design_massing.py'
+      - 'tests/test_planning_world_preview.py'
+      - 'tests/test_planning_surface_footprints.py'
+      - 'tests/test_planning_surface_regions.py'
+      - 'tests/test_coalesced_surface_regions.py'
+      - 'tests/test_planning_paper_scale.py'
+      - 'tests/test_planning_area_layout.py'
+      - 'tests/test_planning_area_world_preview.py'
+      - 'tests/test_tiled_area_world_preview.py'
+      - 'tests/test_planning_area_layout_integration.py'
+      - 'tests/test_planning_collection_area_layout.py'
+      - 'tests/test_design_glyph_visibility.py'
+      - 'tests/test_glyph_visibility.py'
+      - 'tests/test_coloured_glyph_visibility.py'
+      - 'tests/test_source_text_transforms.py'
+      - 'tests/test_drawing_view_candidates.py'
+      - 'tests/test_planning_surface_outlines.py'
+      - 'tests/test_neural_building_pipeline.py'
+      - 'tests/test_reconstruction_benchmark.py'
+      - 'tests/test_building_corrections.py'
+      - 'pyproject.toml'
+      - '.github/workflows/windows-desktop.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install source and CPU packaging runtime
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install '.[planning,desktop]' 'pyinstaller==6.16.0'
+      - name: Test desktop and neural runtime
+        run: |
+          python -m unittest discover -s tests -p 'test_desktop*.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Desktop runtime tests failed' }
+          python -m unittest discover -s tests -p 'test_study_component_learning.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Source-crop component recognizer tests failed' }
+          python -m unittest discover -s tests -p 'test_study_vision_network.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'CPU convolutional network checks failed' }
+          python -m unittest discover -s tests -p 'test_study_vision_learning.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Source-separated component mask learning checks failed' }
+          python -m unittest discover -s tests -p 'test_study_context_network.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Global context network checks failed' }
+          python -m unittest discover -s tests -p 'test_study_context_learning.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Source-separated context mask learning checks failed' }
+          python -m unittest discover -s tests -p 'test_study_pretrained_encoder.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned CPU pretrained encoder checks failed' }
+          python -m unittest discover -s tests -p 'test_study_transfer_learning.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Source-separated pretrained vision head checks failed' }
+          python -m unittest discover -s tests -p 'test_study_training_coverage.py' -v
+          python -m unittest discover -s tests -p 'test_study_intake.py' -v
+          python -m unittest discover -s tests -p 'test_study_raster_sources.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Original raster source checks failed' }
+          python -m unittest discover -s tests -p 'test_study_site_transfer.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Site-isolated transfer checks failed' }
+          python -m unittest discover -s tests -p 'test_ride_training.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Ride component training checks failed' }
+          python -m unittest discover -s tests -p 'test_ride_geometry_evidence.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Independent study training coverage checks failed' }
+          python -m unittest discover -s tests -p 'test_retained_study_examples.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Retained source target adapter tests failed' }
+          python -m unittest discover -s tests -p 'test_study_dataset.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Source-paired study dataset tests failed' }
+          python -m unittest discover -s tests -p 'test_neural_learning.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Neural learning tests failed' }
+          python -m unittest discover -s tests -p 'test_research_sources.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Broader public source research checks failed' }
+          python -m unittest discover -s tests -p 'test_aerial_semantic_learning.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'RGB aerial semantic learning checks failed' }
+          python -m unittest discover -s tests -p 'test_paving_masks.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Source-pinned binary paving mask checks failed' }
+          python -m unittest discover -s tests -p 'test_paving_label_review.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Source-only polygon review checks failed' }
+          python -m unittest discover -s tests -p 'test_paving_correction_benchmark.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Paving correction and reserved comparison checks failed' }
+          python -m unittest discover -s tests -p 'test_user_path_supervision.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'User boundary supervision and under-canopy path checks failed' }
+          python -m unittest discover -s tests -p 'test_connected_surfaces.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Connected surface masks and optional spatial CNN checks failed' }
+          python -m unittest discover -s tests -p 'test_layered_surface_learning.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Layered surface targets and optional CPU learning checks failed' }
+          python -m unittest discover -s tests -p 'test_lidar_surface_features.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Aligned LiDAR context and local path separation checks failed' }
+          python -m unittest discover -s tests -p 'test_paving_binary_learning.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'RGB and context binary paving training checks failed' }
+          python -m unittest discover -s tests -p 'test_paving_spatial_transfer.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Frozen spatial transfer and reserved-test checks failed' }
+          python -m unittest discover -s tests -p 'test_imagery_geometry_research.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Imagery gap geometry checks failed' }
+          python -m unittest discover -s tests -p 'test_colour_materials.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Colour material assignment checks failed' }
+          python -m unittest discover -s tests -p 'test_aerial_material_research.py' -v
+          python -m unittest discover -s tests -p 'test_mapping_layers.py' -v
+          python -m unittest discover -s tests -p 'test_boundary_alignment_review.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Aerial RGB material candidate checks failed' }
+          python -m unittest discover -s tests -p 'test_map_planning_research.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Map-guided planning research checks failed' }
+          python -m unittest discover -s tests -p 'test_research_learning_cycle.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Adaptive research learning checks failed' }
+          python -m unittest discover -s tests -p 'test_local_reasoning.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Local reasoning tests failed' }
+          python -m unittest discover -s tests -p 'test_web*.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Web evidence and reasoning tests failed' }
+          python -m unittest discover -s tests -p 'test_neural_building_pipeline.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Neural building pipeline tests failed' }
+          python -m unittest discover -s tests -p 'test_reconstruction_benchmark.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Reconstruction benchmark tests failed' }
+          python -m unittest discover -s tests -p 'test_building_corrections.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Building correction regeneration tests failed' }
+          python -m unittest discover -s tests -p 'test_planning_area_pilot.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Planning area pilot tests failed' }
+          python -m unittest discover -s tests -p 'test_planning_collection.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Durable planning collection tests failed' }
+          python -m unittest discover -s tests -p 'test_planning_view_geometry.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Regional planning geometry tests failed' }
+          python -m unittest discover -s tests -p 'test_planning_outline_semantics.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Planning source-label enclosure tests failed' }
+          python -m unittest discover -s tests -p 'test_planning_name_context.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Original building-name qualifier tests failed' }
+          python -m unittest discover -s tests -p 'test_planning_annotation_context.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Whole native annotation context tests failed' }
+          python -m unittest discover -s tests -p 'test_planning_curved_boundaries.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Original closed curved boundary review tests failed' }
+          python -m unittest discover -s tests -p 'test_planning_curve_networks.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Original open curved network recovery tests failed' }
+          python -m unittest discover -s tests -p 'test_complete_curve_scopes.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Complete original curved stroke scope tests failed' }
+          python -m unittest discover -s tests -p 'test_planning_hatch_regions.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Source hatch region evidence tests failed' }
+          python -m unittest discover -s tests -p 'test_existing_paving_fills.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Existing solid paving and source fill-rule tests failed' }
+          python -m unittest discover -s tests -p 'test_planning_gap_boundaries.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'User-default gap boundary policy tests failed' }
+          python -m unittest discover -s tests -p 'test_planning_geometry_world.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Current geometry world and narrow-path fence tests failed' }
+          python -m unittest discover -s tests -p 'test_planning_building_boundaries.py' -v
+          if ($LASTEXITCODE -ne 0) { throw '2D labelled building boundary tests failed' }
+          python -m unittest discover -s tests -p 'test_planning_plan_markings.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Reviewed plan markings and native wool tests failed' }
+          python -m unittest discover -s tests -p 'test_theming_envelopes.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Layered theming envelopes and queue-below semantics failed' }
+          python -m unittest discover -s tests -p 'test_queue_area_below_theming.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Queue area below theming paving failed' }
+          python -m unittest discover -s tests -p 'test_courtyard_plan_expansion.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Courtyard expansion preservation failed' }
+          python -m unittest discover -s tests -p 'test_planning_expansion_sources.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Mutiny and Katanga source handoff failed' }
+          python -m unittest discover -s tests -p 'test_planning_geo_preview.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Wicker OSM and terrain alignment failed' }
+          python -m unittest discover -s tests -p 'test_planning_surface_audit.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Wicker finished-floor and path review failed' }
+          python -m unittest discover -s tests -p 'test_planning_floor_preview.py' -v
+          python -m unittest discover -s tests -p 'test_planning_building_access.py' -v
+          python -m unittest discover -s tests -p 'test_planning_wall_shell.py' -v
+          python -m unittest discover -s tests -p 'test_planning_station_preshow_world.py' -v
+          python -m unittest discover -s tests -p 'test_station_access.py' -v
+          python -m unittest discover -s tests -p 'test_basement_alignment.py' -v
+          python -m unittest discover -s tests -p 'test_preshow_revision.py' -v
+          python -m unittest discover -s tests -p 'test_maintenance_world.py' -v
+          python -m unittest discover -s tests -p 'test_timber_track_world.py' -v
+          python -m unittest discover -s tests -p 'test_track_only_reference.py' -v
+          python -m unittest discover -s tests -p 'test_full_track_world.py' -v
+          python -m unittest discover -s tests -p 'test_track_elevation.py' -v
+          python -m unittest discover -s tests -p 'test_steep_track_world.py' -v
+          python -m unittest discover -s tests -p 'test_fence_support_world.py' -v
+          python -m unittest discover -s tests -p 'test_dense_trestle.py' -v
+          python -m unittest discover -s tests -p 'test_footprint_supports.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Conditional Wicker floor and grading preview failed' }
+          python -m unittest discover -s tests -p 'test_planning_component_footprints.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Fine component boundary recovery tests failed' }
+          python -m unittest discover -s tests -p 'test_planning_component_measurements.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Component nominal measurement and size-note tests failed' }
+          python -m unittest discover -s tests -p 'test_planning_section_profiles.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Section profile tests failed' }
+          python -m unittest discover -s tests -p 'test_planning_section_correspondence.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Section correspondence tests failed' }
+          python -m unittest discover -s tests -p 'test_planning_section_cuts.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Original section-cut topology tests failed' }
+          python -m unittest discover -s tests -p 'test_planning_design_dimensions.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Original design-dimension text tests failed' }
+          python -m unittest discover -s tests -p 'test_planning_design_massing.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Conditional source design massing tests failed' }
+          python -m unittest discover -s tests -p 'test_planning_world_preview.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Conditional Bedrock preview world tests failed' }
+          python -m unittest discover -s tests -p 'test_planning_surface_footprints.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Fine path and plaza boundary tests failed' }
+          python -m unittest discover -s tests -p 'test_planning_surface_regions.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Bounded regional surface recovery tests failed' }
+          python -m unittest discover -s tests -p 'test_coalesced_surface_regions.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Coalesced shared-source recovery tests failed' }
+          python -m unittest discover -s tests -p 'test_planning_paper_scale.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Original paper-qualified scale tests failed' }
+          python -m unittest discover -s tests -p 'test_planning_area_layout.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Shared-frame area geometry tests failed' }
+          python -m unittest discover -s tests -p 'test_planning_area_world_preview.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Saved source-local area world tests failed' }
+          python -m unittest discover -s tests -p 'test_tiled_area_world_preview.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Complete bounded tiled area world tests failed' }
+          python -m unittest discover -s tests -p 'test_planning_area_layout_integration.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Managed pilot area layout tests failed' }
+          python -m unittest discover -s tests -p 'test_planning_collection_area_layout.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Durable collection area layout tests failed' }
+          python -m unittest discover -s tests -p 'test_design_glyph_visibility.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Design statement source-font visibility tests failed' }
+          python -m unittest discover -s tests -p 'test_glyph_visibility.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Existing source-font visibility regressions failed' }
+          python -m unittest discover -s tests -p 'test_coloured_glyph_visibility.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Original-colour glyph verification failed' }
+          python -m unittest discover -s tests -p 'test_source_text_transforms.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Original PDF text transform tests failed' }
+          python -m unittest discover -s tests -p 'test_drawing_view_candidates.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Drawing view layout tests failed' }
+          python -m unittest discover -s tests -p 'test_planning_surface_outlines.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Planning closed-outline inventory tests failed' }
+          python -m unittest discover -s tests -p 'test_architectural_view_layout.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Drawing caption layout tests failed' }
+          python -m unittest discover -s tests -p 'test_building_pdf_discovery.py' -v
+          if ($LASTEXITCODE -ne 0) { throw 'Original PDF discovery tests failed' }
+      - name: Install optional OCR and PDF helpers
+        if: ${{ github.event_name == 'pull_request' || inputs.include_ocr_tools }}
+        shell: pwsh
+        run: |
+          choco install tesseract poppler --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { throw 'Optional OCR/PDF helper installation failed' }
+          $ocr = Get-ChildItem 'C:\Program Files\Tesseract-OCR' -Filter tesseract.exe -ErrorAction Stop | Select-Object -First 1
+          $pdf = Get-ChildItem 'C:\ProgramData\chocolatey\lib\poppler*' -Filter pdftotext.exe -Recurse -ErrorAction Stop | Select-Object -First 1
+          if (-not $ocr -or -not $pdf) { throw 'Installed helper executables were not found' }
+          "VOXEL_DESKTOP_OCR_DIR=$($ocr.Directory.FullName)" >> $env:GITHUB_ENV
+          $pdfRoot = $pdf.Directory
+          if ($pdfRoot.Name -eq 'bin' -and $pdfRoot.Parent.Name -eq 'Library') { $pdfRoot = $pdfRoot.Parent.Parent }
+          elseif ($pdfRoot.Name -eq 'bin') { $pdfRoot = $pdfRoot.Parent }
+          "VOXEL_DESKTOP_PDF_DIR=$($pdfRoot.FullName)" >> $env:GITHUB_ENV
+      - name: Build actual Windows executable and bundled runtime
+        run: python -m PyInstaller --noconfirm --clean packaging/voxel_mapper.spec
+      - name: Copy editable examples and distribution notes
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force ./dist/VoxelMapperV3/examples | Out-Null
+          Copy-Item ./examples/desktop ./dist/VoxelMapperV3/examples/desktop -Recurse
+          Copy-Item ./packaging/README.txt ./dist/VoxelMapperV3/README.txt
+          Copy-Item ./packaging/LICENSES.txt ./dist/VoxelMapperV3/LICENSES.txt
+      - name: Smoke test bundled native dependencies
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force build/desktop-validation | Out-Null
+          $helperArgs = @('--check-dependencies')
+          if ($env:VOXEL_DESKTOP_OCR_DIR) { $helperArgs += '--require-ocr-tools' }
+          & ./dist/VoxelMapperV3/VoxelMapperV3.exe @helperArgs 2>&1 | Tee-Object build/desktop-validation/dependencies.log
+          if ($LASTEXITCODE -ne 0) { throw 'Frozen dependency smoke test failed' }
+      - name: Smoke test frozen workers, persistent memory and neural learning
+        shell: pwsh
+        run: |
+          & ./dist/VoxelMapperV3/VoxelMapperV3.exe --self-test --workers 2 --data-dir "$env:RUNNER_TEMP/voxel-desktop-smoke" 2>&1 | Tee-Object build/desktop-validation/backend.log
+          if ($LASTEXITCODE -ne 0) { throw 'Frozen backend smoke test failed' }
+      - name: Construct and capture the real frozen UI
+        shell: pwsh
+        run: |
+          & ./dist/VoxelMapperV3/VoxelMapperV3.exe --data-dir "$env:RUNNER_TEMP/voxel-desktop-ui" --ui-smoke-test build/desktop-validation/ui 2>&1 | Tee-Object build/desktop-validation/ui.log
+          if ($LASTEXITCODE -ne 0) { throw 'Frozen UI smoke test failed' }
+      - name: Exercise the frozen source and geometry correction window
+        shell: pwsh
+        run: |
+          & ./dist/VoxelMapperV3/VoxelMapperV3.exe --review-smoke-test build/desktop-validation/review-ui 2>&1 | Tee-Object build/desktop-validation/review-ui.log
+          if ($LASTEXITCODE -ne 0) { throw 'Frozen geometry review UI smoke test failed' }
+      - name: Exercise the frozen correction-to-world desktop workflow
+        shell: pwsh
+        run: |
+          & ./dist/VoxelMapperV3/VoxelMapperV3.exe --correction-smoke-test build/desktop-validation/correction-ui 2>&1 | Tee-Object build/desktop-validation/correction-ui.log
+          if ($LASTEXITCODE -ne 0) { throw 'Frozen correction regeneration UI/native world smoke test failed' }
+      - name: Exercise frozen planning pilot worker and evidence retention
+        shell: pwsh
+        run: |
+          & ./dist/VoxelMapperV3/VoxelMapperV3.exe --planning-pilot-smoke-test build/desktop-validation/planning-pilot 2>&1 | Tee-Object build/desktop-validation/planning-pilot.log
+          if ($LASTEXITCODE -ne 0) { throw 'Frozen planning pilot smoke test failed' }
+      - name: Exercise frozen source plan to saved area layout world
+        shell: pwsh
+        run: |
+          & ./dist/VoxelMapperV3/VoxelMapperV3.exe --planning-area-smoke-test build/desktop-validation/planning-area 2>&1 | Tee-Object build/desktop-validation/planning-area.log
+          if ($LASTEXITCODE -ne 0) { throw 'Frozen shared-plan area world check failed' }
+      - name: Exercise frozen web evidence worker and persistent citations
+        shell: pwsh
+        run: |
+          & ./dist/VoxelMapperV3/VoxelMapperV3.exe --web-smoke-test build/desktop-validation/web-evidence 2>&1 | Tee-Object build/desktop-validation/web-evidence.log
+          if ($LASTEXITCODE -ne 0) { throw 'Frozen web evidence smoke test failed' }
+      - name: Exercise frozen automatic web PDF planning handoff
+        shell: pwsh
+        run: |
+          & ./dist/VoxelMapperV3/VoxelMapperV3.exe --web-planning-smoke-test build/desktop-validation/web-planning 2>&1 | Tee-Object build/desktop-validation/web-planning.log
+          if ($LASTEXITCODE -ne 0) { throw 'Frozen automatic web planning handoff failed' }
+      - name: Exercise frozen planning follow-up batches and durable resume
+        shell: pwsh
+        run: |
+          & ./dist/VoxelMapperV3/VoxelMapperV3.exe --planning-collection-smoke-test build/desktop-validation/planning-collection 2>&1 | Tee-Object build/desktop-validation/planning-collection.log
+          if ($LASTEXITCODE -ne 0) { throw 'Frozen planning collection follow-up/restart check failed' }
+      - name: Exercise frozen source-crop neural training and durable research checkpoint
+        shell: pwsh
+        run: |
+          & ./dist/VoxelMapperV3/VoxelMapperV3.exe --study-learning-smoke-test build/desktop-validation/study-learning 2>&1 | Tee-Object build/desktop-validation/study-learning.log
+          if ($LASTEXITCODE -ne 0) { throw 'Frozen source-crop learning and restart check failed' }
+      - name: Exercise frozen CPU convolutional mask training and durable research checkpoint
+        shell: pwsh
+        run: |
+          & ./dist/VoxelMapperV3/VoxelMapperV3.exe --study-vision-smoke-test build/desktop-validation/study-vision 2>&1 | Tee-Object build/desktop-validation/study-vision.log
+          if ($LASTEXITCODE -ne 0) { throw 'Frozen CPU component mask learning and restart check failed' }
+      - name: Exercise frozen whole-crop context learning and restart
+        shell: pwsh
+        run: |
+          & ./dist/VoxelMapperV3/VoxelMapperV3.exe --study-context-smoke-test build/desktop-validation/study-context 2>&1 | Tee-Object build/desktop-validation/study-context.log
+          if ($LASTEXITCODE -ne 0) { throw 'Frozen global context mask learning and restart check failed' }
+      - name: Exercise frozen CPU ONNX features and pretrained head learning
+        shell: pwsh
+        run: |
+          & ./dist/VoxelMapperV3/VoxelMapperV3.exe --study-transfer-smoke-test build/desktop-validation/study-transfer 2>&1 | Tee-Object build/desktop-validation/study-transfer.log
+          if ($LASTEXITCODE -ne 0) { throw 'Frozen CPU pretrained feature/head learning and restart check failed' }
+      - name: Write exact build receipt and zip distribution
+        shell: pwsh
+        run: |
+          $root = (Resolve-Path ./dist/VoxelMapperV3).Path
+          $files = @(Get-ChildItem $root -File -Recurse | ForEach-Object {
+            @{ path = [IO.Path]::GetRelativePath($root, $_.FullName).Replace('\','/'); bytes = $_.Length; sha256 = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() }
+          })
+          $receipt = @{ version = 'windows-desktop-build-v1'; commit = (git rev-parse HEAD).Trim(); runner = '${{ runner.os }}'; architecture = 'x64'; python = '3.12'; cpu_only = $true; model_weights_bundled = $false; ocr_helpers_bundled = [bool]($env:VOXEL_DESKTOP_OCR_DIR -and $env:VOXEL_DESKTOP_PDF_DIR); files = $files }
+          $receipt | ConvertTo-Json -Depth 8 | Set-Content ./build/desktop-validation/build-receipt.json -Encoding utf8
+          Copy-Item ./build/desktop-validation ./dist/VoxelMapperV3/validation -Recurse
+          Compress-Archive -Path ./dist/VoxelMapperV3 -DestinationPath ./dist/VoxelMapperV3-Windows-x64.zip -CompressionLevel Optimal
+          (Get-FileHash ./dist/VoxelMapperV3-Windows-x64.zip -Algorithm SHA256).Hash.ToLowerInvariant() + '  VoxelMapperV3-Windows-x64.zip' | Set-Content ./dist/VoxelMapperV3-Windows-x64.zip.sha256 -Encoding ascii
+      - name: Upload small Windows validation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: VoxelMapperV3-Windows-validation
+          path: |
+            build/desktop-validation
+            dist/VoxelMapperV3-Windows-x64.zip.sha256
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Upload executable distribution and test evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: VoxelMapperV3-Windows-x64
+          path: |
+            dist/VoxelMapperV3-Windows-x64.zip
+            dist/VoxelMapperV3-Windows-x64.zip.sha256
+            build/desktop-validation
+          retention-days: 30
+      - name: Retain build diagnostics on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: VoxelMapperV3-Windows-build-failure
+          path: |
+            build/desktop-validation
+            build/voxel_mapper/warn-voxel_mapper.txt
+            build/voxel_mapper/xref-voxel_mapper.html
+          if-no-files-found: ignore
+          retention-days: 14
