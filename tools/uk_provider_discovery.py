@@ -4,7 +4,7 @@ import sys
 import time
 from pathlib import Path
 from urllib.error import URLError
-from urllib.parse import urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from urllib.request import Request, urlopen
 
 CATALOGUE = 'https://ckan.publishing.service.gov.uk/api/3/action/package_search'
@@ -31,7 +31,9 @@ def public_url(value):
     parts = urlsplit(value or '')
     if parts.scheme not in ('http', 'https') or not parts.hostname or parts.username:
         return None
-    return urlunsplit((parts.scheme, parts.netloc, parts.path, '', ''))
+    query = urlencode([(key, value) for key, value in parse_qsl(parts.query)
+                       if key.lower() in ('filedatasetid', 'filename')])
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, query, ''))
 
 
 def discover(query):
@@ -50,6 +52,8 @@ def discover(query):
             'title': item.get('title'), 'name': item.get('name'),
             'catalogue_url': 'https://www.data.gov.uk/dataset/' + str(item.get('id', '')),
             'licence_id': item.get('license_id'), 'licence_title': item.get('license_title'),
+            'description': str(item.get('notes') or '')[:3000],
+            'publisher': (item.get('organization') or {}).get('title'),
             'updated': item.get('metadata_modified'),
             'resources': [{'name': r.get('name'), 'format': r.get('format'),
                            'url': public_url(r.get('url'))}
