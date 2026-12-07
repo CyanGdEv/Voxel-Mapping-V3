@@ -1,0 +1,15 @@
+# Calibration from the user's twenty-tree native world
+
+The user supplied a native Bedrock world explicitly as appearance training for different canopy sizes and styles. This supersedes the previous single slim-fence-tree restriction. The world was read without running uploaded scripts or altering its archive.
+
+Native inspection recovered exactly 20 separate tree components. Measured heights range from 5–22 blocks and widths from 5–19 blocks. Every component's full voxel geometry and material labels matched an exact replay of its corresponding example from the earlier supplied generator. The catalogue stores original archive/algorithm hashes, approved generator archetype/seed, native height/width, generator target dimensions, foliage/wood counts and density ratios. No field species identity is inferred from these synthetic labels.
+
+`tools/train_tree_reference_catalog.py` provides reusable native inspection and exact-replay calibration. `configs/tree_reference_catalog.json` contains all 20 approved profiles. `voxel_mapper/tree_reference_catalog.py` chooses the nearest profile by target dimensions, calibrates the requested generator width against native measured width and uses the approved archetype/seed. Exact native-size replay is tested for all 20. This is example-based morphology retrieval/calibration, not neural training or a validated species classifier.
+
+The supplied world includes broad, bushy crowns and narrow forms. Active `reference_world_catalog` mode enables all 20 examples and the matching block palettes; old single-style overrides are not mixed in. The earlier bushier-only prototype remains available for comparison but is not the active trained catalogue. The measured canopy/height and native collision/support gates remain in force. Extrapolation to different target sizes remains procedural.
+
+Applied to Alton, 2,501 trees fit the available observations and native constraints, representing all 20 reference examples. The payload contains 277,120 tree cells, including 171,162 leaves (about 2.38 times the original sparse test's leaf count). Other candidate targets are withheld rather than forcing unsupported heights or clipping through structures. Canopy partitions and stem locations remain inferred; observed clipping can reduce foliage compared with a standalone reference.
+
+`Alton_Towers_20_Reference_Tree_Styles.mcworld` passed native archive and full modified-subchunk readback. Independent checks verified all 277,120 cells, all 2,501 rooted trunks, native palette/axis/persistent-leaf states, above-ground placement and unchanged voxels outside the target cells. The original corrected terrain, water, buildings, paving and bridges are retained. The user screenshot area guides the starting view: X2815 Y90 Z613. No Minecraft client validation is claimed.
+
+Nine catalogue/metric/cache checks passed; reusable native inspection also recovered the twenty components independently. The downloadable reference summary shows measured dimensions and leaf-to-wood ratios. It is a data visualisation, not a game screenshot.

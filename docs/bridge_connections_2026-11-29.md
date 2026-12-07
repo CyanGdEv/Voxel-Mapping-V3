@@ -1,0 +1,9 @@
+# Bridge approach connection repair
+
+The prior 34-cell bridge candidate stopped at the OS structure polygon and floated above the terrain approaches. Extended only along a bounded principal-axis corridor toward two mapped paved terrain anchors. Anchors are source grid (456,674) and (447,699), each with terrain block Y78, matching deck Y78/top79. The world offset is +2304 X. Endpoints are about 26.6m apart.
+
+63 additional blue-wool deck blocks connect the original candidate to both anchors. Each extension cell lies on mapped paving, has DSM local surface within 0.75m of deck top, and requires no terrain excavation. A 3m inspection corridor bounds the search and is clipped by these evidence gates; it is not a claim of surveyed bridge width. Approach geometry remains inferred from consistent DSM returns and mapped paths, not independently classified bridge returns. No supports or railings were invented.
+
+`tools.connect_bridge_preview.plan` prepares the GIS plan; `apply` uses the existing Bedrock archive utilities and Amulet runtime, updates affected chunk heightmaps, exports a new derivative and independently reopens it. Native verification confirms a cardinally connected route through 97 deck/anchor cells, with two blocks of clear headroom and both terrain anchors included. Diagonal-only contact does not pass. Five bridge/structure regression tests passed. The input world hash is unchanged. Minecraft-client traversal remains untested.
+
+Private plan: `/workspace/evidence/gardens-os-premium-2026-11-29/bridge-connection-plan.json` contains source DSM/terrain hashes, exact added positions and DSM observations. Deliverable: `/workspace/shared/downloads/os-structures/Alton_OS_Bridge_Connected.mcworld`; adjacent JSON records the connection checks and block substitutions. This fixes the one included bridge candidate; two ambiguous bridge footprints remain withheld.

@@ -1,0 +1,65 @@
+{
+  "acquisition": {
+    "scope": "Initial Gardens bounding envelope, not final surveyed AOI",
+    "bbox_bng": [
+      407170,
+      343130,
+      407750,
+      343405
+    ],
+    "licence": "Premium OS account terms; redistribution rights unverified",
+    "maximum_requests": 13,
+    "layers": [
+      {
+        "type": "Topography_TopographicArea",
+        "status": "partial_page_budget",
+        "features": 400,
+        "complete": false,
+        "number_matched": null
+      },
+      {
+        "type": "Topography_TopographicLine",
+        "status": "partial_page_budget",
+        "features": 400,
+        "complete": false,
+        "number_matched": null
+      },
+      {
+        "type": "Topography_TopographicPoint",
+        "status": "available",
+        "features": 23,
+        "complete": true,
+        "number_matched": null
+      }
+    ],
+    "geometry_confidence": "provider geometry; accuracy unvalidated",
+    "elevation_confidence": "not assessed",
+    "material_confidence": "not assessed",
+    "used_for_block_placement": false,
+    "requests_made": 0
+  },
+  "geometry_validation": [
+    {
+      "layer": "Topography_TopographicArea",
+      "features": 400,
+      "invalid_geometries": 0,
+      "polygon_interior_rings": 88
+    },
+    {
+      "layer": "Topography_TopographicLine",
+      "features": 400,
+      "invalid_geometries": 0,
+      "polygon_interior_rings": 0
+    },
+    {
+      "layer": "Topography_TopographicPoint",
+      "features": 23,
+      "invalid_geometries": 0,
+      "polygon_interior_rings": 0
+    }
+  ],
+  "network_requests_this_cycle": 15,
+  "authentication_succeeded": true,
+  "raw_data_private_not_committed": true,
+  "world_placement_executed": false
+}

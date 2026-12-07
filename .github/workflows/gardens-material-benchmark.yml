@@ -1,0 +1,40 @@
+name: Gardens public LiDAR material benchmark
+on:
+  push:
+    branches: ['codex/phase47-multisource-material','codex/phase55-lidar-surface-features']
+    paths: ['.github/workflows/gardens-material-benchmark.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: gardens-public-lidar
+  cancel-in-progress: false
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install '.[gis,structure-train]'
+      - run: python -m unittest discover -s tests -p test_material_fusion.py -v
+      - run: python -m unittest discover -s tests -p test_lidar_surface_features.py -v
+      - name: Acquire public EA raw LiDAR only
+        run: python -m tools.gardens_material_benchmark --output public-gardens --cache "$RUNNER_TEMP/public-ea-intensity"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: public-gardens-intensity
+          path: |
+            public-gardens/benchmark.json
+            public-gardens/materials/intensity-receipt.json
+            public-gardens/materials/ground-intensity.tif
+            public-gardens/materials/ground-intensity-survey.tif
+            public-gardens/materials/ground-return-density.tif
+            public-gardens/materials/ground-plane-roughness.tif
+          if-no-files-found: warn
+          retention-days: 7

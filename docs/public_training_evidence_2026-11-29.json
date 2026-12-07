@@ -1,0 +1,1287 @@
+{
+  "schema": "public-context-expansion-v1",
+  "date": "2026-11-29",
+  "channels": 47,
+  "new_display_views": 19,
+  "os_water_features": 19,
+  "os_woodland_features": 98,
+  "os_woodland_touch_only_excluded": 1,
+  "ancient_woodland_features": 3,
+  "priority_habitat_features": 105,
+  "osm_raw_elements": 10507,
+  "osm_renderable_ways_and_tagged_points": 1601,
+  "osm_relations_raw_only": 31,
+  "microsoft_buildings": 253,
+  "overture_features": 0,
+  "overture_status": "HTTP 503 during query",
+  "new_numeric_layers": {
+    "worldcover2021": {
+      "native_shape": [
+        118,
+        366
+      ],
+      "valid_native_cells": 43188,
+      "min": 10.0,
+      "max": 80.0,
+      "units": "category",
+      "evidence_type": "provider_prediction",
+      "lineage": "sentinel-derived-worldcover"
+    },
+    "canopy2020": {
+      "native_shape": [
+        118,
+        367
+      ],
+      "valid_native_cells": 37986,
+      "min": 0.0,
+      "max": 30.0,
+      "units": "m",
+      "evidence_type": "provider_prediction",
+      "lineage": "sentinel-gedi-derived"
+    },
+    "canopy2020_std": {
+      "native_shape": [
+        118,
+        367
+      ],
+      "valid_native_cells": 37986,
+      "min": 1.0,
+      "max": 16.0,
+      "units": "m standard deviation",
+      "evidence_type": "provider_prediction",
+      "lineage": "sentinel-gedi-derived"
+    },
+    "bdod_0_5cm_mean": {
+      "native_shape": [
+        5,
+        11
+      ],
+      "valid_native_cells": 50,
+      "min": 0.9399999976158142,
+      "max": 1.0199999809265137,
+      "units": "kg/dm3",
+      "evidence_type": "provider_prediction",
+      "lineage": "soilgrids2-modelled"
+    },
+    "clay_0_5cm_Q0p05": {
+      "native_shape": [
+        5,
+        11
+      ],
+      "valid_native_cells": 50,
+      "min": 2.200000047683716,
+      "max": 4.099999904632568,
+      "units": "percent",
+      "evidence_type": "provider_prediction",
+      "lineage": "soilgrids2-modelled"
+    },
+    "clay_0_5cm_Q0p5": {
+      "native_shape": [
+        5,
+        11
+      ],
+      "valid_native_cells": 50,
+      "min": 19.299999237060547,
+      "max": 25.899999618530273,
+      "units": "percent",
+      "evidence_type": "provider_prediction",
+      "lineage": "soilgrids2-modelled"
+    },
+    "clay_0_5cm_Q0p95": {
+      "native_shape": [
+        5,
+        11
+      ],
+      "valid_native_cells": 50,
+      "min": 56.70000076293945,
+      "max": 64.69999694824219,
+      "units": "percent",
+      "evidence_type": "provider_prediction",
+      "lineage": "soilgrids2-modelled"
+    },
+    "nitrogen_0_5cm_mean": {
+      "native_shape": [
+        5,
+        11
+      ],
+      "valid_native_cells": 50,
+      "min": 5.71999979019165,
+      "max": 7.489999771118164,
+      "units": "g/kg",
+      "evidence_type": "provider_prediction",
+      "lineage": "soilgrids2-modelled"
+    },
+    "phh2o_0_5cm_Q0p5": {
+      "native_shape": [
+        5,
+        11
+      ],
+      "valid_native_cells": 50,
+      "min": 4.599999904632568,
+      "max": 6.099999904632568,
+      "units": "pH",
+      "evidence_type": "provider_prediction",
+      "lineage": "soilgrids2-modelled"
+    },
+    "sand_0_5cm_Q0p5": {
+      "native_shape": [
+        5,
+        11
+      ],
+      "valid_native_cells": 50,
+      "min": 30.899999618530273,
+      "max": 39.900001525878906,
+      "units": "percent",
+      "evidence_type": "provider_prediction",
+      "lineage": "soilgrids2-modelled"
+    },
+    "silt_0_5cm_mean": {
+      "native_shape": [
+        5,
+        11
+      ],
+      "valid_native_cells": 50,
+      "min": 34.79999923706055,
+      "max": 41.29999923706055,
+      "units": "percent",
+      "evidence_type": "provider_prediction",
+      "lineage": "soilgrids2-modelled"
+    },
+    "clay_interval_width": {
+      "native_shape": [
+        5,
+        11
+      ],
+      "valid_native_cells": 50,
+      "min": 54.29999923706055,
+      "max": 61.20000076293945,
+      "units": "percentage points",
+      "evidence_type": "derived_prediction_uncertainty",
+      "lineage": "soilgrids2-modelled"
+    },
+    "2025-05-13_blue": {
+      "native_shape": [
+        113,
+        207
+      ],
+      "valid_native_cells": 23339,
+      "min": 0.003700000001117587,
+      "max": 0.9016000032424927,
+      "units": "surface reflectance",
+      "evidence_type": "atmospherically_corrected_observation",
+      "lineage": "copernicus-sentinel2"
+    },
+    "2025-05-13_green": {
+      "native_shape": [
+        113,
+        207
+      ],
+      "valid_native_cells": 23339,
+      "min": 0.013000000268220901,
+      "max": 0.8727999925613403,
+      "units": "surface reflectance",
+      "evidence_type": "atmospherically_corrected_observation",
+      "lineage": "copernicus-sentinel2"
+    },
+    "2025-05-13_red": {
+      "native_shape": [
+        113,
+        207
+      ],
+      "valid_native_cells": 23339,
+      "min": 0.005900000222027302,
+      "max": 0.9368000030517578,
+      "units": "surface reflectance",
+      "evidence_type": "atmospherically_corrected_observation",
+      "lineage": "copernicus-sentinel2"
+    },
+    "2025-05-13_nir": {
+      "native_shape": [
+        113,
+        207
+      ],
+      "valid_native_cells": 23339,
+      "min": 0.01600000075995922,
+      "max": 1.1064000129699707,
+      "units": "surface reflectance",
+      "evidence_type": "atmospherically_corrected_observation",
+      "lineage": "copernicus-sentinel2"
+    },
+    "2025-05-13_swir16": {
+      "native_shape": [
+        57,
+        104
+      ],
+      "valid_native_cells": 5915,
+      "min": 0.01510000042617321,
+      "max": 0.763700008392334,
+      "units": "surface reflectance",
+      "evidence_type": "atmospherically_corrected_observation",
+      "lineage": "copernicus-sentinel2"
+    },
+    "2025-05-13_swir22": {
+      "native_shape": [
+        57,
+        104
+      ],
+      "valid_native_cells": 5915,
+      "min": 0.010999999940395355,
+      "max": 0.5264999866485596,
+      "units": "surface reflectance",
+      "evidence_type": "atmospherically_corrected_observation",
+      "lineage": "copernicus-sentinel2"
+    },
+    "2025-05-13_ndvi": {
+      "native_shape": [
+        113,
+        207
+      ],
+      "valid_native_cells": 23339,
+      "min": -0.043152861297130585,
+      "max": 0.9538414478302002,
+      "units": "dimensionless",
+      "evidence_type": "derived_spectral_index",
+      "lineage": "copernicus-sentinel2"
+    },
+    "2025-05-13_ndwi": {
+      "native_shape": [
+        113,
+        207
+      ],
+      "valid_native_cells": 23339,
+      "min": -0.9021947979927063,
+      "max": 0.3069828450679779,
+      "units": "dimensionless",
+      "evidence_type": "derived_spectral_index",
+      "lineage": "copernicus-sentinel2"
+    },
+    "2025-05-13_ndmi": {
+      "native_shape": [
+        113,
+        207
+      ],
+      "valid_native_cells": 23339,
+      "min": -0.599640965461731,
+      "max": 0.686952531337738,
+      "units": "dimensionless",
+      "evidence_type": "derived_spectral_index",
+      "lineage": "copernicus-sentinel2"
+    },
+    "2025-06-19_blue": {
+      "native_shape": [
+        113,
+        207
+      ],
+      "valid_native_cells": 23391,
+      "min": 0.002199999988079071,
+      "max": 0.8312000036239624,
+      "units": "surface reflectance",
+      "evidence_type": "atmospherically_corrected_observation",
+      "lineage": "copernicus-sentinel2"
+    },
+    "2025-06-19_green": {
+      "native_shape": [
+        113,
+        207
+      ],
+      "valid_native_cells": 23391,
+      "min": 0.01209999993443489,
+      "max": 0.8623999953269958,
+      "units": "surface reflectance",
+      "evidence_type": "atmospherically_corrected_observation",
+      "lineage": "copernicus-sentinel2"
+    },
+    "2025-06-19_red": {
+      "native_shape": [
+        113,
+        207
+      ],
+      "valid_native_cells": 23391,
+      "min": 0.007199999876320362,
+      "max": 0.9503999948501587,
+      "units": "surface reflectance",
+      "evidence_type": "atmospherically_corrected_observation",
+      "lineage": "copernicus-sentinel2"
+    },
+    "2025-06-19_nir": {
+      "native_shape": [
+        113,
+        207
+      ],
+      "valid_native_cells": 23391,
+      "min": 0.006800000090152025,
+      "max": 0.9039999842643738,
+      "units": "surface reflectance",
+      "evidence_type": "atmospherically_corrected_observation",
+      "lineage": "copernicus-sentinel2"
+    },
+    "2025-06-19_swir16": {
+      "native_shape": [
+        57,
+        104
+      ],
+      "valid_native_cells": 5928,
+      "min": 0.015699999406933784,
+      "max": 0.6647999882698059,
+      "units": "surface reflectance",
+      "evidence_type": "atmospherically_corrected_observation",
+      "lineage": "copernicus-sentinel2"
+    },
+    "2025-06-19_swir22": {
+      "native_shape": [
+        57,
+        104
+      ],
+      "valid_native_cells": 5928,
+      "min": 0.009100000374019146,
+      "max": 0.6166999936103821,
+      "units": "surface reflectance",
+      "evidence_type": "atmospherically_corrected_observation",
+      "lineage": "copernicus-sentinel2"
+    },
+    "2025-06-19_ndvi": {
+      "native_shape": [
+        113,
+        207
+      ],
+      "valid_native_cells": 23391,
+      "min": -0.3432835638523102,
+      "max": 0.9551295638084412,
+      "units": "dimensionless",
+      "evidence_type": "derived_spectral_index",
+      "lineage": "copernicus-sentinel2"
+    },
+    "2025-06-19_ndwi": {
+      "native_shape": [
+        113,
+        207
+      ],
+      "valid_native_cells": 23391,
+      "min": -0.9181848764419556,
+      "max": 0.4678362011909485,
+      "units": "dimensionless",
+      "evidence_type": "derived_spectral_index",
+      "lineage": "copernicus-sentinel2"
+    },
+    "2025-06-19_ndmi": {
+      "native_shape": [
+        113,
+        207
+      ],
+      "valid_native_cells": 23391,
+      "min": -0.7676239609718323,
+      "max": 0.6903855800628662,
+      "units": "dimensionless",
+      "evidence_type": "derived_spectral_index",
+      "lineage": "copernicus-sentinel2"
+    },
+    "os-water-wwnp": {
+      "native_shape": [
+        1088,
+        2048
+      ],
+      "valid_native_cells": 2228224,
+      "min": 0.0,
+      "max": 1.0,
+      "units": "mapped feature indicator",
+      "evidence_type": "contextual_vector",
+      "lineage": "ordnance-survey"
+    },
+    "os-woodland-wwnp": {
+      "native_shape": [
+        1088,
+        2048
+      ],
+      "valid_native_cells": 2228224,
+      "min": 0.0,
+      "max": 1.0,
+      "units": "mapped feature indicator",
+      "evidence_type": "contextual_vector",
+      "lineage": "ordnance-survey"
+    },
+    "ne-ancient-woodland": {
+      "native_shape": [
+        1088,
+        2048
+      ],
+      "valid_native_cells": 2228224,
+      "min": 0.0,
+      "max": 1.0,
+      "units": "mapped feature indicator",
+      "evidence_type": "contextual_vector",
+      "lineage": "natural-england-os-forestry-derived"
+    },
+    "ne-priority-habitats": {
+      "native_shape": [
+        1088,
+        2048
+      ],
+      "valid_native_cells": 2228224,
+      "min": 0.0,
+      "max": 1.0,
+      "units": "mapped feature indicator",
+      "evidence_type": "contextual_vector",
+      "lineage": "natural-england-os-forestry-derived"
+    },
+    "priority-habitat-category": {
+      "native_shape": [
+        1088,
+        2048
+      ],
+      "valid_native_cells": 2228224,
+      "min": 0.0,
+      "max": 4.0,
+      "units": "category",
+      "evidence_type": "provider_habitat_inventory",
+      "lineage": "natural-england-os-forestry-derived"
+    },
+    "osm-building": {
+      "native_shape": [
+        1088,
+        2048
+      ],
+      "valid_native_cells": 2228224,
+      "min": 0.0,
+      "max": 1.0,
+      "units": "mapped feature indicator",
+      "evidence_type": "volunteered_mapping",
+      "lineage": "openstreetmap-source-lineage-unresolved"
+    },
+    "osm-water": {
+      "native_shape": [
+        1088,
+        2048
+      ],
+      "valid_native_cells": 2228224,
+      "min": 0.0,
+      "max": 1.0,
+      "units": "mapped feature indicator",
+      "evidence_type": "volunteered_mapping",
+      "lineage": "openstreetmap-source-lineage-unresolved"
+    },
+    "osm-highway": {
+      "native_shape": [
+        1088,
+        2048
+      ],
+      "valid_native_cells": 2228224,
+      "min": 0.0,
+      "max": 1.0,
+      "units": "mapped feature indicator",
+      "evidence_type": "volunteered_mapping",
+      "lineage": "openstreetmap-source-lineage-unresolved"
+    },
+    "osm-ride": {
+      "native_shape": [
+        1088,
+        2048
+      ],
+      "valid_native_cells": 2228224,
+      "min": 0.0,
+      "max": 1.0,
+      "units": "mapped feature indicator",
+      "evidence_type": "volunteered_mapping",
+      "lineage": "openstreetmap-source-lineage-unresolved"
+    },
+    "osm-tree": {
+      "native_shape": [
+        1088,
+        2048
+      ],
+      "valid_native_cells": 2228224,
+      "min": 0.0,
+      "max": 1.0,
+      "units": "mapped feature indicator",
+      "evidence_type": "volunteered_mapping",
+      "lineage": "openstreetmap-source-lineage-unresolved"
+    },
+    "bgs-bedrock-0": {
+      "native_shape": [
+        136,
+        256
+      ],
+      "valid_native_cells": 34816,
+      "min": 0.615686297416687,
+      "max": 1.0,
+      "units": "rendered colour component",
+      "evidence_type": "rendered_map_context",
+      "lineage": "bgs-geology-50k"
+    },
+    "bgs-bedrock-1": {
+      "native_shape": [
+        136,
+        256
+      ],
+      "valid_native_cells": 34816,
+      "min": 0.5803921818733215,
+      "max": 0.7882353067398071,
+      "units": "rendered colour component",
+      "evidence_type": "rendered_map_context",
+      "lineage": "bgs-geology-50k"
+    },
+    "bgs-bedrock-2": {
+      "native_shape": [
+        136,
+        256
+      ],
+      "valid_native_cells": 34816,
+      "min": 0.0,
+      "max": 0.6901960968971252,
+      "units": "rendered colour component",
+      "evidence_type": "rendered_map_context",
+      "lineage": "bgs-geology-50k"
+    },
+    "bgs-superficial-0": {
+      "native_shape": [
+        136,
+        256
+      ],
+      "valid_native_cells": 565,
+      "min": 0.6235294342041016,
+      "max": 1.0,
+      "units": "rendered colour component",
+      "evidence_type": "rendered_map_context",
+      "lineage": "bgs-geology-50k"
+    },
+    "bgs-superficial-1": {
+      "native_shape": [
+        136,
+        256
+      ],
+      "valid_native_cells": 565,
+      "min": 0.6196078658103943,
+      "max": 1.0,
+      "units": "rendered colour component",
+      "evidence_type": "rendered_map_context",
+      "lineage": "bgs-geology-50k"
+    },
+    "bgs-superficial-2": {
+      "native_shape": [
+        136,
+        256
+      ],
+      "valid_native_cells": 565,
+      "min": 0.6196078658103943,
+      "max": 0.9254902005195618,
+      "units": "rendered colour component",
+      "evidence_type": "rendered_map_context",
+      "lineage": "bgs-geology-50k"
+    },
+    "microsoft-building-mask": {
+      "native_shape": [
+        1088,
+        2048
+      ],
+      "valid_native_cells": 2228224,
+      "min": 0.0,
+      "max": 1.0,
+      "units": "mapped feature indicator",
+      "evidence_type": "provider_prediction",
+      "lineage": "microsoft-ml-imagery-derived"
+    }
+  },
+  "worlds": [
+    {
+      "name": "All_Public_Compact",
+      "path": "/workspace/experiments/Alton_Training_All_Public_Compact.mcworld",
+      "bytes": 25006004,
+      "sha256": "95999712e0096fdb0b0209096e0ea540930e717cb1401d327b296d8e31b23d09",
+      "source_archive_sha256": "44febae03643e8e17f5b0136d8ce0e08994586951f006b5e0779c1aaae064bce",
+      "native_records": 731922,
+      "records_identical_to_verified_full_world": true,
+      "raw_reference_records_preserved": 43229,
+      "new_source_views": 19,
+      "views": [
+        {
+          "title": "ESA WorldCover 2021",
+          "role": "worldcover2021",
+          "height_role": "dtm_y",
+          "points": false,
+          "x_offset": 0,
+          "z_offset": 3840,
+          "source_shape": [
+            1088,
+            2048
+          ]
+        },
+        {
+          "title": "Canopy height 2020",
+          "role": "canopy2020",
+          "height_role": "dtm_y",
+          "points": false,
+          "x_offset": 2304,
+          "z_offset": 3840,
+          "source_shape": [
+            1088,
+            2048
+          ]
+        },
+        {
+          "title": "Canopy model uncertainty",
+          "role": "canopy2020_std",
+          "height_role": "dtm_y",
+          "points": false,
+          "x_offset": 4608,
+          "z_offset": 3840,
+          "source_shape": [
+            1088,
+            2048
+          ]
+        },
+        {
+          "title": "Clay median 0-5cm",
+          "role": "clay_0_5cm_Q0p5",
+          "height_role": "dtm_y",
+          "points": false,
+          "x_offset": 0,
+          "z_offset": 5120,
+          "source_shape": [
+            1088,
+            2048
+          ]
+        },
+        {
+          "title": "Sand median 0-5cm",
+          "role": "sand_0_5cm_Q0p5",
+          "height_role": "dtm_y",
+          "points": false,
+          "x_offset": 2304,
+          "z_offset": 5120,
+          "source_shape": [
+            1088,
+            2048
+          ]
+        },
+        {
+          "title": "Soil pH median 0-5cm",
+          "role": "phh2o_0_5cm_Q0p5",
+          "height_role": "dtm_y",
+          "points": false,
+          "x_offset": 4608,
+          "z_offset": 5120,
+          "source_shape": [
+            1088,
+            2048
+          ]
+        },
+        {
+          "title": "Soil bulk density mean",
+          "role": "bdod_0_5cm_mean",
+          "height_role": "dtm_y",
+          "points": false,
+          "x_offset": 0,
+          "z_offset": 6400,
+          "source_shape": [
+            1088,
+            2048
+          ]
+        },
+        {
+          "title": "Clay 90 percent interval width",
+          "role": "clay_interval_width",
+          "height_role": "dtm_y",
+          "points": false,
+          "x_offset": 2304,
+          "z_offset": 6400,
+          "source_shape": [
+            1088,
+            2048
+          ]
+        },
+        {
+          "title": "Sentinel RGB 2025-05-13",
+          "role": "2025-05-13_rgb",
+          "height_role": "dtm_y",
+          "points": false,
+          "x_offset": 4608,
+          "z_offset": 6400,
+          "source_shape": [
+            1088,
+            2048
+          ]
+        },
+        {
+          "title": "NDVI 19 June 2025",
+          "role": "2025-06-19_ndvi",
+          "height_role": "dtm_y",
+          "points": false,
+          "x_offset": 0,
+          "z_offset": 7680,
+          "source_shape": [
+            1088,
+            2048
+          ]
+        },
+        {
+          "title": "NDWI 19 June 2025",
+          "role": "2025-06-19_ndwi",
+          "height_role": "dtm_y",
+          "points": false,
+          "x_offset": 2304,
+          "z_offset": 7680,
+          "source_shape": [
+            1088,
+            2048
+          ]
+        },
+        {
+          "title": "NDMI 19 June 2025",
+          "role": "2025-06-19_ndmi",
+          "height_role": "dtm_y",
+          "points": false,
+          "x_offset": 4608,
+          "z_offset": 7680,
+          "source_shape": [
+            1088,
+            2048
+          ]
+        },
+        {
+          "title": "Sentinel RGB 2025-06-19",
+          "role": "2025-06-19_rgb",
+          "height_role": "dtm_y",
+          "points": false,
+          "x_offset": 0,
+          "z_offset": 8960,
+          "source_shape": [
+            1088,
+            2048
+          ]
+        },
+        {
+          "title": "Historical OS water and woodland",
+          "role": "os_polygons",
+          "height_role": "dtm_y",
+          "points": false,
+          "x_offset": 2304,
+          "z_offset": 8960,
+          "source_shape": [
+            1088,
+            2048
+          ]
+        },
+        {
+          "title": "Priority habitats and ancient woodland",
+          "role": "ne_habitats",
+          "height_role": "dtm_y",
+          "points": false,
+          "x_offset": 4608,
+          "z_offset": 8960,
+          "source_shape": [
+            1088,
+            2048
+          ]
+        },
+        {
+          "title": "Current OSM geometry and tags",
+          "role": "osm_map",
+          "height_role": "dtm_y",
+          "points": false,
+          "x_offset": 0,
+          "z_offset": 10240,
+          "source_shape": [
+            1088,
+            2048
+          ]
+        },
+        {
+          "title": "BGS rendered bedrock geology",
+          "role": "bgs_bedrock",
+          "height_role": "dtm_y",
+          "points": false,
+          "x_offset": 2304,
+          "z_offset": 10240,
+          "source_shape": [
+            1088,
+            2048
+          ]
+        },
+        {
+          "title": "BGS rendered superficial geology",
+          "role": "bgs_superficial",
+          "height_role": "dtm_y",
+          "points": false,
+          "x_offset": 4608,
+          "z_offset": 10240,
+          "source_shape": [
+            1088,
+            2048
+          ]
+        },
+        {
+          "title": "Microsoft ML building hypotheses",
+          "role": "microsoft",
+          "height_role": "dtm_y",
+          "points": false,
+          "x_offset": 0,
+          "z_offset": 11520,
+          "source_shape": [
+            1088,
+            2048
+          ]
+        }
+      ],
+      "minecraft_client_tested": false
+    },
+    {
+      "name": "Satellite_Canopy",
+      "path": "/workspace/experiments/Alton_Training_Satellite_Canopy.mcworld",
+      "bytes": 13852056,
+      "sha256": "31967d82887f62967b7f88bb49434b0dd75e65aab25f5ce4690c230889531ebf",
+      "source_archive_sha256": "44febae03643e8e17f5b0136d8ce0e08994586951f006b5e0779c1aaae064bce",
+      "native_records": 296958,
+      "records_identical_to_verified_full_world": true,
+      "raw_reference_records_preserved": 43229,
+      "new_source_views": 7,
+      "views": [
+        {
+          "title": "ESA WorldCover 2021",
+          "role": "worldcover2021",
+          "height_role": "dtm_y",
+          "points": false,
+          "x_offset": 0,
+          "z_offset": 3840,
+          "source_shape": [
+            1088,
+            2048
+          ]
+        },
+        {
+          "title": "Canopy height 2020",
+          "role": "canopy2020",
+          "height_role": "dtm_y",
+          "points": false,
+          "x_offset": 2304,
+          "z_offset": 3840,
+          "source_shape": [
+            1088,
+            2048
+          ]
+        },
+        {
+          "title": "Canopy model uncertainty",
+          "role": "canopy2020_std",
+          "height_role": "dtm_y",
+          "points": false,
+          "x_offset": 4608,
+          "z_offset": 3840,
+          "source_shape": [
+            1088,
+            2048
+          ]
+        },
+        {
+          "title": "Sentinel RGB 2025-05-13",
+          "role": "2025-05-13_rgb",
+          "height_role": "dtm_y",
+          "points": false,
+          "x_offset": 4608,
+          "z_offset": 6400,
+          "source_shape": [
+            1088,
+            2048
+          ]
+        },
+        {
+          "title": "NDVI 19 June 2025",
+          "role": "2025-06-19_ndvi",
+          "height_role": "dtm_y",
+          "points": false,
+          "x_offset": 0,
+          "z_offset": 7680,
+          "source_shape": [
+            1088,
+            2048
+          ]
+        },
+        {
+          "title": "NDWI 19 June 2025",
+          "role": "2025-06-19_ndwi",
+          "height_role": "dtm_y",
+          "points": false,
+          "x_offset": 2304,
+          "z_offset": 7680,
+          "source_shape": [
+            1088,
+            2048
+          ]
+        },
+        {
+          "title": "Sentinel RGB 2025-06-19",
+          "role": "2025-06-19_rgb",
+          "height_role": "dtm_y",
+          "points": false,
+          "x_offset": 0,
+          "z_offset": 8960,
+          "source_shape": [
+            1088,
+            2048
+          ]
+        }
+      ],
+      "minecraft_client_tested": false
+    },
+    {
+      "name": "Soil_Geology",
+      "path": "/workspace/experiments/Alton_Training_Soil_Geology.mcworld",
+      "bytes": 12970814,
+      "sha256": "0d3fccfb3a18f9516b59a63c5c7378373b8b657e475594a191d35c62872d4821",
+      "source_archive_sha256": "44febae03643e8e17f5b0136d8ce0e08994586951f006b5e0779c1aaae064bce",
+      "native_records": 296958,
+      "records_identical_to_verified_full_world": true,
+      "raw_reference_records_preserved": 43229,
+      "new_source_views": 7,
+      "views": [
+        {
+          "title": "Clay median 0-5cm",
+          "role": "clay_0_5cm_Q0p5",
+          "height_role": "dtm_y",
+          "points": false,
+          "x_offset": 0,
+          "z_offset": 5120,
+          "source_shape": [
+            1088,
+            2048
+          ]
+        },
+        {
+          "title": "Sand median 0-5cm",
+          "role": "sand_0_5cm_Q0p5",
+          "height_role": "dtm_y",
+          "points": false,
+          "x_offset": 2304,
+          "z_offset": 5120,
+          "source_shape": [
+            1088,
+            2048
+          ]
+        },
+        {
+          "title": "Soil pH median 0-5cm",
+          "role": "phh2o_0_5cm_Q0p5",
+          "height_role": "dtm_y",
+          "points": false,
+          "x_offset": 4608,
+          "z_offset": 5120,
+          "source_shape": [
+            1088,
+            2048
+          ]
+        },
+        {
+          "title": "Soil bulk density mean",
+          "role": "bdod_0_5cm_mean",
+          "height_role": "dtm_y",
+          "points": false,
+          "x_offset": 0,
+          "z_offset": 6400,
+          "source_shape": [
+            1088,
+            2048
+          ]
+        },
+        {
+          "title": "Clay 90 percent interval width",
+          "role": "clay_interval_width",
+          "height_role": "dtm_y",
+          "points": false,
+          "x_offset": 2304,
+          "z_offset": 6400,
+          "source_shape": [
+            1088,
+            2048
+          ]
+        },
+        {
+          "title": "BGS rendered bedrock geology",
+          "role": "bgs_bedrock",
+          "height_role": "dtm_y",
+          "points": false,
+          "x_offset": 2304,
+          "z_offset": 10240,
+          "source_shape": [
+            1088,
+            2048
+          ]
+        },
+        {
+          "title": "BGS rendered superficial geology",
+          "role": "bgs_superficial",
+          "height_role": "dtm_y",
+          "points": false,
+          "x_offset": 4608,
+          "z_offset": 10240,
+          "source_shape": [
+            1088,
+            2048
+          ]
+        }
+      ],
+      "minecraft_client_tested": false
+    },
+    {
+      "name": "Mapping_Footprints",
+      "path": "/workspace/experiments/Alton_Training_Mapping_Footprints.mcworld",
+      "bytes": 11661252,
+      "sha256": "872293b4e0303627efdeecbb57947c74994769a1f144c654728da42ffc24f0fe",
+      "source_archive_sha256": "44febae03643e8e17f5b0136d8ce0e08994586951f006b5e0779c1aaae064bce",
+      "native_records": 224464,
+      "records_identical_to_verified_full_world": true,
+      "raw_reference_records_preserved": 43229,
+      "new_source_views": 5,
+      "views": [
+        {
+          "title": "NDMI 19 June 2025",
+          "role": "2025-06-19_ndmi",
+          "height_role": "dtm_y",
+          "points": false,
+          "x_offset": 4608,
+          "z_offset": 7680,
+          "source_shape": [
+            1088,
+            2048
+          ]
+        },
+        {
+          "title": "Historical OS water and woodland",
+          "role": "os_polygons",
+          "height_role": "dtm_y",
+          "points": false,
+          "x_offset": 2304,
+          "z_offset": 8960,
+          "source_shape": [
+            1088,
+            2048
+          ]
+        },
+        {
+          "title": "Priority habitats and ancient woodland",
+          "role": "ne_habitats",
+          "height_role": "dtm_y",
+          "points": false,
+          "x_offset": 4608,
+          "z_offset": 8960,
+          "source_shape": [
+            1088,
+            2048
+          ]
+        },
+        {
+          "title": "Current OSM geometry and tags",
+          "role": "osm_map",
+          "height_role": "dtm_y",
+          "points": false,
+          "x_offset": 0,
+          "z_offset": 10240,
+          "source_shape": [
+            1088,
+            2048
+          ]
+        },
+        {
+          "title": "Microsoft ML building hypotheses",
+          "role": "microsoft",
+          "height_role": "dtm_y",
+          "points": false,
+          "x_offset": 0,
+          "z_offset": 11520,
+          "source_shape": [
+            1088,
+            2048
+          ]
+        }
+      ],
+      "minecraft_client_tested": false
+    }
+  ],
+  "native_verification": {
+    "schema": "complete-native-source-verification-v1",
+    "all_surface_cells_checked": 40108032,
+    "all_raw_return_voxels_checked": 0,
+    "surface_return_voxel_overlaps": 0,
+    "artificial_marker_platform_blocks": 18432,
+    "new_nonair_blocks": 40126464,
+    "expected_nonair_blocks": 40126464,
+    "source_chunks_checked": 156672,
+    "native_heightmap_columns_checked": 40126464,
+    "native_heightmaps_match_observed_tops": true,
+    "source_payload_sha256": "ee0ae186bc67a00148fd67bb5a57262cbeca50c81ebd42eeba20bcea7dcba811",
+    "world_archive_sha256": "5b3013ca93cecc6a03bdc09d52f67a49690350778a3d23522458fcf75ee9fec2",
+    "native_block_count_matches": true,
+    "minecraft_client_tested": false
+  },
+  "supplement_verification": {
+    "schema": "complete-native-source-verification-v1",
+    "all_surface_cells_checked": 2228224,
+    "all_raw_return_voxels_checked": 0,
+    "surface_return_voxel_overlaps": 0,
+    "artificial_marker_platform_blocks": 1024,
+    "new_nonair_blocks": 2229248,
+    "expected_nonair_blocks": 2229248,
+    "source_chunks_checked": 8704,
+    "native_heightmap_columns_checked": 2229248,
+    "native_heightmaps_match_observed_tops": true,
+    "source_payload_sha256": "9ccec46546edcac9ff3fc74ea266e6c0243f08c4faaf220f932e1e76aa7b7f0e",
+    "world_archive_sha256": "44febae03643e8e17f5b0136d8ce0e08994586951f006b5e0779c1aaae064bce",
+    "native_block_count_matches": true,
+    "minecraft_client_tested": false
+  },
+  "model_trained": false,
+  "ground_truth_added": false,
+  "minecraft_client_tested": false,
+  "source_data_limits": [
+    "Provider-modelled soil/canopy/habitat/land cover remain context, not material ground truth.",
+    "Source lineages overlap: OSM/Microsoft/OS/forestry and Sentinel-derived products are not independent evidence votes.",
+    "Source resolutions, dates and coverage differ; no block-scale soil/material accuracy claim.",
+    "World colours are lossy encodings; use numerical arrays, units and validity for training.",
+    "Existing 28-channel models do not automatically consume the 47 auxiliary channels."
+  ],
+  "broad47": {
+    "aligned_samples": 47,
+    "missing_georeference": 0,
+    "channels": 47,
+    "valid_pixel_observations_per_channel": {
+      "worldcover2021": 189616,
+      "canopy2020": 139636,
+      "canopy2020_std": 139636,
+      "bdod_0_5cm_mean": 176745,
+      "clay_0_5cm_Q0p05": 176745,
+      "clay_0_5cm_Q0p5": 176745,
+      "clay_0_5cm_Q0p95": 176745,
+      "nitrogen_0_5cm_mean": 176745,
+      "phh2o_0_5cm_Q0p5": 176745,
+      "sand_0_5cm_Q0p5": 176745,
+      "silt_0_5cm_mean": 176745,
+      "clay_interval_width": 176745,
+      "2025-05-13_blue": 189616,
+      "2025-05-13_green": 189616,
+      "2025-05-13_red": 189616,
+      "2025-05-13_nir": 189616,
+      "2025-05-13_swir16": 189616,
+      "2025-05-13_swir22": 189616,
+      "2025-05-13_ndvi": 189616,
+      "2025-05-13_ndwi": 189616,
+      "2025-05-13_ndmi": 189616,
+      "2025-06-19_blue": 189616,
+      "2025-06-19_green": 189616,
+      "2025-06-19_red": 189616,
+      "2025-06-19_nir": 189616,
+      "2025-06-19_swir16": 189616,
+      "2025-06-19_swir22": 189616,
+      "2025-06-19_ndvi": 189616,
+      "2025-06-19_ndwi": 189616,
+      "2025-06-19_ndmi": 189616,
+      "os-water-wwnp": 189616,
+      "os-woodland-wwnp": 189616,
+      "ne-ancient-woodland": 189616,
+      "ne-priority-habitats": 189616,
+      "priority-habitat-category": 189616,
+      "osm-building": 189616,
+      "osm-water": 189616,
+      "osm-highway": 189616,
+      "osm-ride": 189616,
+      "osm-tree": 189616,
+      "bgs-bedrock-0": 189616,
+      "bgs-bedrock-1": 189616,
+      "bgs-bedrock-2": 189616,
+      "bgs-superficial-0": 0,
+      "bgs-superficial-1": 0,
+      "bgs-superficial-2": 0,
+      "microsoft-building-mask": 189616
+    },
+    "output_sha256": "edc8251cdc4c59febaf01f076b914f688101a416bf2589006bab1fdba6e25141",
+    "input_sha256": "4ea28cc91f83350fff7108f6577fcdc7139ee5691e42b6cac503b2ea38fd66cb",
+    "model_trained": false
+  },
+  "ms327": {
+    "aligned_samples": 327,
+    "missing_georeference": 19,
+    "channels": 1,
+    "valid_pixel_observations_per_channel": {
+      "microsoft-building-mask": 11951506
+    },
+    "output_sha256": "2654d7f1f59bac55eb6665c0cbfd3d23a6581385e550ee83a7138d2273a03520",
+    "input_sha256": "e069963b0e849797d8dc77b2c0db4d7ee58f53f313f34579ae829d47b226d03e",
+    "model_trained": false
+  },
+  "sidecars": [
+    {
+      "file": "Alton_Public_Context_327_Sidecar.zip",
+      "channels": 46,
+      "aligned": 327,
+      "unchanged_record_fields": true,
+      "unknown_georefs": 19,
+      "bytes": 15605079
+    },
+    {
+      "file": "Alton_Microsoft_327_Sidecar.zip",
+      "channels": 1,
+      "aligned": 327,
+      "unchanged_record_fields": true,
+      "unknown_georefs": 19,
+      "bytes": 1199894
+    }
+  ],
+  "local_tests": {
+    "total": 75,
+    "optional_native_skips": 4,
+    "isolated_native": 10
+  },
+  "full_registered_packing": {
+    "aligned_samples": 327,
+    "missing_georeference": 19,
+    "channels": 46,
+    "valid_pixel_observations_per_channel": {
+      "worldcover2021": 11951506,
+      "canopy2020": 9292693,
+      "canopy2020_std": 9292693,
+      "bdod_0_5cm_mean": 11384970,
+      "clay_0_5cm_Q0p05": 11384970,
+      "clay_0_5cm_Q0p5": 11384970,
+      "clay_0_5cm_Q0p95": 11384970,
+      "nitrogen_0_5cm_mean": 11384970,
+      "phh2o_0_5cm_Q0p5": 11384970,
+      "sand_0_5cm_Q0p5": 11384970,
+      "silt_0_5cm_mean": 11384970,
+      "clay_interval_width": 11384970,
+      "2025-05-13_blue": 11951386,
+      "2025-05-13_green": 11951386,
+      "2025-05-13_red": 11951386,
+      "2025-05-13_nir": 11951386,
+      "2025-05-13_swir16": 11951386,
+      "2025-05-13_swir22": 11951386,
+      "2025-05-13_ndvi": 11951386,
+      "2025-05-13_ndwi": 11951386,
+      "2025-05-13_ndmi": 11951386,
+      "2025-06-19_blue": 11951506,
+      "2025-06-19_green": 11951506,
+      "2025-06-19_red": 11951506,
+      "2025-06-19_nir": 11951506,
+      "2025-06-19_swir16": 11951506,
+      "2025-06-19_swir22": 11951506,
+      "2025-06-19_ndvi": 11951506,
+      "2025-06-19_ndwi": 11951506,
+      "2025-06-19_ndmi": 11951506,
+      "os-water-wwnp": 11951506,
+      "os-woodland-wwnp": 11951506,
+      "ne-ancient-woodland": 11951506,
+      "ne-priority-habitats": 11951506,
+      "priority-habitat-category": 11951506,
+      "osm-building": 11951506,
+      "osm-water": 11951506,
+      "osm-highway": 11951506,
+      "osm-ride": 11951506,
+      "osm-tree": 11951506,
+      "bgs-bedrock-0": 11951506,
+      "bgs-bedrock-1": 11951506,
+      "bgs-bedrock-2": 11951506,
+      "bgs-superficial-0": 0,
+      "bgs-superficial-1": 0,
+      "bgs-superficial-2": 0
+    },
+    "output_sha256": "9e08fed3ab395f7c0dcb6c87380d8d53274ebcc4486c0d613138561e11f954d5",
+    "input_sha256": "e069963b0e849797d8dc77b2c0db4d7ee58f53f313f34579ae829d47b226d03e",
+    "model_trained": false
+  },
+  "source_bundle_bytes": 4475523
+}

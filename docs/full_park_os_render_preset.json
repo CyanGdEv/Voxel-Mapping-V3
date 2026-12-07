@@ -1,0 +1,14 @@
+{
+  "schema": "os-only-texture-render-policy-v1",
+  "scope": "full_cached_park_grid",
+  "geometry_source": "existing_accepted_geometry",
+  "surface_texture_source": "OS_class_display_defaults",
+  "material_style_layers_disabled": ["legacy_registered_ground_material_styles", "Mutiny_Bay_local_material_overlays", "entrance_local_material_overlays", "Wicker_Man_local_material_overlays", "screenshot_palette_predictions"],
+  "training_evidence_deleted": false,
+  "paths_and_general_manmade_palette": 4,
+  "manmade_roads_palette": 3,
+  "outside_OS_legacy_paving_fallback": "stone",
+  "preserve_native_shapes": true,
+  "preserve_terrain_heights": true,
+  "material_assignments_are_display_defaults": true
+}

@@ -12,6 +12,13 @@ dependencies = ["pyproj>=3.6,<4", "shapely>=2,<3", "requests>=2.32,<3", "nbtlib>
 voxel-mapper = "voxel_mapper.cli:main"
 voxel-mapper-export = "voxel_mapper.studio.export_cli:main"
 voxel-mapper-studio = "voxel_mapper.studio.desktop:main"
+voxel-train-surfaces = "voxel_mapper.train_ground_model:main"
+voxel-package-reviewed-chips = "voxel_mapper.package_reviewed_chips:main"
+voxel-pack-multisource = "voxel_mapper.multisource_chips:main"
+voxel-recover-chip-georef = "voxel_mapper.recover_chip_georef:main"
+voxel-recover-paving-georef = "voxel_mapper.recover_paving_georef:main"
+voxel-benchmark-multisource = "voxel_mapper.benchmark_multisource:main"
+voxel-predict-surfaces = "voxel_mapper.predict_ground_model:main"
 
 [tool.setuptools.packages.find]
 include = ["voxel_mapper*", "tools*"]
