@@ -106,3 +106,17 @@ jobs:
         with:
           name: alton-gis-evidence
           path: output/gis-pilot/
+  uk-provider-discovery:
+    if: github.event_name == 'workflow_dispatch' && inputs.live_pilot
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Discover candidate public UK datasets
+        run: python tools/uk_provider_discovery.py output/uk-provider-discovery.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: uk-provider-discovery
+          path: output/uk-provider-discovery.json
+          retention-days: 7
