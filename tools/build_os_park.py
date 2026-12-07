@@ -179,7 +179,7 @@ def path_audit(packed,source):
             "wall_columns":meta["counts"]["wall_columns"],"roof_cells":meta["counts"]["roof_cells"],"forest_generation":meta.get("forest_generation"),
             "material_accuracy_verified":False,"geometry_accuracy_verified":False}
 
-def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_report=None,prior_world=None,prior_report=None,progress=None,terrain_preview=None,public_elevation_cache=None,public_os_cache=None,public_landcover_cache=None,lidar_materials=False,public_lidar_cache=None,reviewed_materials=None,registered_rgb=None,registered_rgb_receipt=None,material_completion=False,extra_material_sources=False,expanded_lidar=False,connected_materials=False,lidar_calibration=False,explicit_material_areas=False,trees_enabled=False,premium_os_cache=None):
+def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_report=None,prior_world=None,prior_report=None,progress=None,terrain_preview=None,public_elevation_cache=None,public_os_cache=None,public_landcover_cache=None,lidar_materials=False,public_lidar_cache=None,reviewed_materials=None,registered_rgb=None,registered_rgb_receipt=None,material_completion=False,extra_material_sources=False,expanded_lidar=False,connected_materials=False,lidar_calibration=False,explicit_material_areas=False,trees_enabled=False,premium_os_cache=None,preview_callback=None):
     from concurrent.futures import ThreadPoolExecutor
     started=time.perf_counter();timings={};public_cache_results={};premium_cache_results={}
     emit=progress or (lambda stage:None)
@@ -314,6 +314,8 @@ def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_rep
         raise ValueError("Required hybrid forest generation failed")
     if not metadata.get("structures",{}).get("layer_columns"):
         raise ValueError("Separate structure audit required")
+    if preview_callback is not None:
+        emit("preparing real voxel preview");preview_callback(packed)
     stage=time.perf_counter();emit("native_reference");ref=make_reference(output/"native-reference")
     timings["native_reference_s"]=time.perf_counter()-stage
     stage=time.perf_counter()

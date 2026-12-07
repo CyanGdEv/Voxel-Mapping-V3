@@ -182,6 +182,7 @@ def main(argv=None):
             'indexed_opening_position_matches':report['indexed_opening_position_matches'],
             'indexed_matches_near_printed_shop_level':report['indexed_matches_near_printed_shop_level'],
             'partial_level_jamb_pair_hypotheses':report['partial_level_jamb_pair_hypotheses'],'complete_building_specs_generated':0}))
+        return
     if args.command == 'compare-source-dimensions':
         from .building_dimension_feed import prepare
         base = Path(args.config).resolve().parent

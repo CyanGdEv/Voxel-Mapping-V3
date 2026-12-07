@@ -7,8 +7,8 @@ from shapely.geometry import LineString,Polygon,mapping
 from shapely.ops import polygonize,unary_union
 
 
-def adapt(source,xml_path,output):
-    output.mkdir(parents=True,exist_ok=False);root=ET.fromstring(xml_path.read_bytes());nodes={int(n.attrib['id']):(float(n.attrib['lon']),float(n.attrib['lat']))for n in root.findall('node')};project=Transformer.from_crs(4326,27700,always_xy=True);ways={};areas=[];lines=[];represented=set()
+def adapt(source,xml_path,output,*,projector=None):
+    output.mkdir(parents=True,exist_ok=False);root=ET.fromstring(xml_path.read_bytes());nodes={int(n.attrib['id']):(float(n.attrib['lon']),float(n.attrib['lat']))for n in root.findall('node')};project=projector if projector is not None else Transformer.from_crs(4326,27700,always_xy=True);ways={};areas=[];lines=[];represented=set()
     for w in root.findall('way'):
         ids=[int(n.attrib['ref'])for n in w.findall('nd')];tags={t.attrib['k']:t.attrib['v']for t in w.findall('tag')}
         if all(i in nodes for i in ids)and len(ids)>=2:ways[int(w.attrib['id'])]=(ids,[project.transform(*nodes[i])for i in ids],tags)
