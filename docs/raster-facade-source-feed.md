@@ -227,3 +227,4 @@ source evidence for the separate partial-jamb review described in
 `plan-elevation-correspondence.md`. Original pixels, strict opening indices,
 material regions and meshes remain unchanged. The feed contract records the
 partial-jamb profile version; no physical lower endpoint or opening is accepted.
+[Automatic source dimension comparisons](source-dimension-feed.md) recompute both feeds in one command and retain every source-linked match and conflict without manual width targets or physical-footprint selection.

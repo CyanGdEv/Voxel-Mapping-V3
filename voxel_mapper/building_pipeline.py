@@ -159,6 +159,8 @@ def main(argv=None):
     facades.add_argument('--config', required=True); facades.add_argument('--output', required=True)
     plan_audit = commands.add_parser('audit-plan')
     plan_audit.add_argument('--config', required=True); plan_audit.add_argument('--output', required=True)
+    dimensions = commands.add_parser('compare-source-dimensions')
+    dimensions.add_argument('--config', required=True); dimensions.add_argument('--output', required=True)
     footprint = commands.add_parser('propose-footprint')
     footprint.add_argument('--config', required=True); footprint.add_argument('--output', required=True)
     correspond = commands.add_parser('compare-plan-views')
@@ -180,6 +182,12 @@ def main(argv=None):
             'indexed_opening_position_matches':report['indexed_opening_position_matches'],
             'indexed_matches_near_printed_shop_level':report['indexed_matches_near_printed_shop_level'],
             'partial_level_jamb_pair_hypotheses':report['partial_level_jamb_pair_hypotheses'],'complete_building_specs_generated':0}))
+    if args.command == 'compare-source-dimensions':
+        from .building_dimension_feed import prepare
+        base = Path(args.config).resolve().parent
+        report = prepare(_read(args.config), lambda p: (base/p).resolve(), args.output)
+        print(json.dumps({'status': report['status'], 'comparisons': len(report['comparisons']),
+                          'complete_building_specs_generated': 0, 'park_world_blocks_added': 0}))
         return
     if args.command == 'propose-footprint':
         from .footprint_hypotheses import prepare
