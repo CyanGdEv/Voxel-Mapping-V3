@@ -1,0 +1,41 @@
+name: Measured geometry fusion pilot
+on:
+  push:
+    branches: ['codex/evidence-aware-environment-detail']
+    paths:
+      - '.github/workflows/geometry-fusion-pilot.yml'
+      - 'voxel_mapper/geometry_fusion.py'
+      - 'tools/fuse_geometry_evidence.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    strategy:
+      fail-fast: false
+      matrix:
+        artifact: [ride-survey-wicker-man-circuit-crop, ride-survey-central-park-context]
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install '.[gis,structure-train]'
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          run-id: 46747414412
+          github-token: ${{ github.token }}
+          path: input
+      - name: Replay measured LAS and build unreviewed evidence ledger
+        run: |
+          find input -maxdepth 3 -type f
+          python -m tools.fuse_geometry_evidence --scene input/scene --source input/survey --output output
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fusion-${{ matrix.artifact }}
+          path: output/
+          retention-days: 7

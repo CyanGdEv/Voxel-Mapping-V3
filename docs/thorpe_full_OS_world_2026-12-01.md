@@ -1,0 +1,13 @@
+# Thorpe Park full OS-based world test
+
+The user requested a park-scale Thorpe world with the current tool, then supplied an OS credential. The credential was passed through hidden process input and was not placed in repository code, configuration, cached URLs or deliverable reports. The earlier public-mapping fallback build is superseded by the OS-based deliverable.
+
+The bounded OS acquisition completed all pages: 1,154 topographic areas, 3,430 lines and 16 points. The source rectangle is EPSG27700 503040,167680–504064,168960, at 1m resolution. EA composite DTM/DSM supply terrain and upper-surface evidence, with survey dates varying by location. Native world X/Z coordinates start at the northwest corner; vertical offset is -32m. Spawn is X612 Y60 Z539.
+
+The world contains 1,310,720 terrain cells, 302,037 mapped path/paving cells, 527,997 water cells, 187 building envelopes, mapped boundaries, foliage shells, procedural trunks and half-height path transitions. Five buildings without usable height evidence are withheld. Roofs use white wool and wool slabs; opaque walls use grey wool. Building/foliage shapes and materials are deterministic inferred construction, not a newly trained model or detailed ride reconstruction.
+
+All 27 OS bridge features were tested using their actual polygon footprints, longitudinal DSM profiles and native obstruction checks. Three solutions passed, verifying 281 deck cells (280 actual substitutions and one already matching cell). The other 24 are withheld for sparse data, abrupt/ambiguous profiles, missing sections, overlaps or native terrain/building/headroom conflicts. The branched main entrance bridge remains unresolved in this OS-based build; the earlier three-bridge inspection trial must not be presented as validated full-park bridge geometry. No hidden clearance, railings, supports or connecting ramps are fabricated.
+
+The baseline exporter checked 48,062,464 native voxels and archive equality, including white wool slab states and heightmaps. The final bridge audit checked every slab top and headroom, confirmed unrelated voxels/biomes unchanged, and accounted for newly created subchunks and already-matching blocks. Six mapping/bridge regression checks passed. No Minecraft client test was performed.
+
+Deliverables: `Thorpe_Park_V3_OS_Full_Park_Test.mcworld`, adjacent JSON receipt, data overview PNG and readme. The final world is OS-based. A public OSM adapter added during the initial unavailable-credential fallback retains multipolygon holes and marks inferred centreline widths, but its derived geometry is not used for the final park build.

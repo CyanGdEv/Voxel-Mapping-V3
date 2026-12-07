@@ -1,0 +1,55 @@
+name: Measured ride survey pilot
+on:
+  push:
+    branches: ['codex/evidence-aware-environment-detail']
+    paths:
+      - '.github/workflows/ride-survey-pilot.yml'
+      - 'voxel_mapper/ride_scene_intake.py'
+      - 'tools/prepare_ride_scene.py'
+      - 'voxel_mapper/ride_survey_acquisition.py'
+      - 'tools/acquire_ride_survey.py'
+      - 'tools/review_ride_scene.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  survey:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - park: alton-towers
+            sample: wicker-man-circuit-crop
+            bounds: '407536 343504 407680 343616'
+          - park: chessington
+            sample: central-park-context
+            bounds: '517260 162360 517420 162520'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install '.[gis]'
+      - name: Acquire dated matched public survey
+        run: python -m tools.acquire_ride_survey --bounds ${{ matrix.bounds }} --output output/survey
+      - name: Produce unlabelled measured scene
+        run: python -m tools.prepare_ride_scene --source output/survey --output output/scene --park ${{ matrix.park }} --bounds ${{ matrix.bounds }}
+      - name: Create original point review files
+        run: python -m tools.review_ride_scene export --scene output/scene --output output/review
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ride-survey-${{ matrix.sample }}
+          path: |
+            output/scene/
+            output/review/
+            output/survey/acquisition-attempts.json
+            output/survey/lidar-evidence.json
+            output/survey/classified-cloud-report.json
+            output/survey/national-survey-catalogue.json
+            output/survey/ea-point-cloud.las
+            output/survey/ea-national-dtm.tif
+          retention-days: 7
+          if-no-files-found: warn

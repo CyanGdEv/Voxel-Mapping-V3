@@ -1,0 +1,30 @@
+name: Genuine automatic terrain
+on:
+  workflow_dispatch:
+  push:
+    branches: ['build/windows-exe']
+    paths: ['.github/workflows/automatic-terrain.yml', 'voxel_mapper/studio/terrain_acquisition.py', 'voxel_mapper/cli.py']
+permissions:
+  contents: read
+jobs:
+  acquire-and-export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -e .
+      - name: Acquire genuine OS terrain, export and verify cached regeneration
+        run: python scripts/check_automatic_terrain.py /tmp/voxel-terrain-check
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: genuine-terrain-evidence
+          path: |
+            /tmp/voxel-terrain-check/worlds/*/job.json
+            /tmp/voxel-terrain-check/worlds/*/quality-report.json
+            /tmp/voxel-terrain-check/worlds/*/terrain/*
+            /tmp/voxel-terrain-check/worlds/*/java-world.zip
+          retention-days: 14

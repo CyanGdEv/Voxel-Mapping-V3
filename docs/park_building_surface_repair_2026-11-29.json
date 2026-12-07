@@ -1,0 +1,127 @@
+{
+  "surface_audit": {
+    "schema": "park-building-surface-audit-v1",
+    "source_shape_hw": [
+      1088,
+      2048
+    ],
+    "source_frame": {
+      "crs": "EPSG:27700",
+      "grid_transform": [
+        1.0,
+        0.0,
+        406912.0,
+        0.0,
+        -1.0,
+        343984.0
+      ],
+      "vertical_offset_m": 98
+    },
+    "source_hashes": {
+      "raw": "37b7aa8bfcdc297f6b0d4d0e807938b3fd591fbcd447b29e6296de3d94e99dff",
+      "cloud": "c7e9e1265d2d681621516e732ecc30cdb27994a486eef2bdc373c75cf41a336a",
+      "dtm": "b9ba91a89a77b4b2a70bd47fd60155d3316988160fce451c453cc2e9d1afe9ee",
+      "dsm": "439152c2f111014b5911a7b2ff2f2a7bf2bd82b0eba2901730fda0e99a583dae",
+      "osm": "10b3f5a12792c112ca2ba495a83b88ec7d3d7626d6011bbef6989b0ceaff4339"
+    },
+    "mapped_building_footprints": 255,
+    "source_points_scanned": 10537336,
+    "pure_class6_anchor_voxels": 96902,
+    "mixed_class6_points_excluded": 6557,
+    "protected_ruin_and_courtyard_columns": 1837,
+    "structures_audited": 1140,
+    "candidate_structures": 419,
+    "roof_fill_voxels": 13837,
+    "wall_fill_voxels": 0,
+    "conflicting_candidates_withheld": 2472,
+    "candidate_voxels": 13837,
+    "proposals_sha256": "e1f0e5317bd6a6c7e39e8ef7a1157a71c7e3713ecbecaf2100149e26885d6271",
+    "measured_anchors_sha256": "ca3e7064ab2849ac609b0f3313117b49c496872d25ff7fa6832c7204280ced11",
+    "model_inference": false,
+    "geometry_inference": true,
+    "production_repair": false,
+    "limitations": [
+      "Inferred surface sampling repairs, not measured or accepted building geometry.",
+      "Cannot reconstruct whole missing facades or roof sections beyond measured support.",
+      "Provider building classifications may contain foliage errors; no trained building classifier or independent accuracy claim.",
+      "DSM/DTM/point cloud share 2022 survey lineage. OSM dates differ; mapped context is not ground truth.",
+      "Openings in mapped courtyards/ruins protected; unrecorded openings can remain ambiguous in inferred surfaces."
+    ]
+  },
+  "mapped_footprints_receiving_additions": 191,
+  "unmapped_groups_review_only": 228,
+  "native_result": {
+    "schema": "unaccepted-native-building-surface-preview-v1",
+    "baseline_sha256": "b9bcc563229beeddbe56b73d116239864a7116ef3f195ee8fe6f46ec208ffc99",
+    "output_sha256": "03a1d9625e439f81142b2c9d304f7c9f218ecda8ded742fd887bfeb8422b9637",
+    "output_bytes": 11021470,
+    "audit_report_sha256": "23038c5610661cd13915d20e74fc0246530a9a3daaa97df8da7a2fd8d10f0a45",
+    "source_payload_sha256": "37b7aa8bfcdc297f6b0d4d0e807938b3fd591fbcd447b29e6296de3d94e99dff",
+    "source_offset_xz": [
+      2304,
+      0
+    ],
+    "new_surface_blocks": 9716,
+    "surface_counts": {
+      "roof": 9716
+    },
+    "features_changed": 191,
+    "withheld_native_preconditions": {
+      "unmapped_surface_requires_review": 4121
+    },
+    "changed_chunks": 548,
+    "changed_native_records": 35701,
+    "new_native_records": 1,
+    "original_records": 152955,
+    "unrelated_native_records_unchanged": true,
+    "non_database_assets_unchanged": true,
+    "affected_height_columns_checked": 8969728,
+    "height_entries_changed": 8966912,
+    "previous_height_encodings": {
+      "legacy_absolute": 35027,
+      "native_relative": 11
+    },
+    "native_minimum_y": -64,
+    "height_encoding": "top_y_plus_1_minus_min_y",
+    "independent_amulet_checks": 9716,
+    "existing_blocks_replaced": 0,
+    "leveldb_compacted": true,
+    "minecraft_client_tested": false,
+    "model_inference": false,
+    "geometry_inference": true,
+    "production_repair": false,
+    "limitations": [
+      "Inferred surface sampling repairs, not measured or accepted building geometry.",
+      "Cannot reconstruct whole missing facades or roof sections beyond measured support.",
+      "Provider building classifications may contain foliage errors; no trained building classifier or independent accuracy claim.",
+      "DSM/DTM/point cloud share 2022 survey lineage. OSM dates differ; mapped context is not ground truth.",
+      "Openings in mapped courtyards/ruins protected; unrecorded openings can remain ambiguous in inferred surfaces."
+    ]
+  },
+  "tests": {
+    "general_total": 105,
+    "general_optional_skipped": 7,
+    "native_total": 32,
+    "native_executed": 19,
+    "native_optional_skipped": 13
+  },
+  "historical_height_check_correction": "Previous absolute top+1 assertions did not validate native Minecraft relative height encoding. The corrected derivative uses top+65 for minimum Y=-64.",
+  "independent_native_verification": {
+    "schema": "independent-full-surface-update-verification-v1",
+    "new_air_only_blocks_checked": 9716,
+    "existing_blocks_replaced": 0,
+    "changed_geometry_subchunks_checked": 674,
+    "changed_height_records_checked": 35027,
+    "native_height_records_checked": 35038,
+    "native_height_columns_checked": 8969728,
+    "all_native_heights_match_client_encoding": true,
+    "unchanged_original_records": 117255,
+    "removed_original_records": 0,
+    "added_records": 1,
+    "unrequested_record_changes": 0,
+    "biome_payloads_unchanged": true,
+    "baseline_sha256": "b9bcc563229beeddbe56b73d116239864a7116ef3f195ee8fe6f46ec208ffc99",
+    "world_archive_sha256": "03a1d9625e439f81142b2c9d304f7c9f218ecda8ded742fd887bfeb8422b9637",
+    "minecraft_client_tested": false
+  }
+}

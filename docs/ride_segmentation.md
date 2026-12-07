@@ -1,0 +1,11 @@
+# Multi-class measured ride segmentation
+
+A conservative classifier over original point coordinates, with 0.5/1.5/3/5m local PCA, vertical/horizontal spans, density proxy, roughness and optional measured DTM height context. Track, supports, theming, platforms, queue structures, buildings, vegetation and other are distinct roles. Unknown (255) is never a training negative. Provider LAS classes and absolute position are not features. Original coordinates and ordinals are preserved byte-value-exactly through output, and no new points or blocks are created.
+
+Input manifest: training_scenes, held_out_parks and target. Each scene specifies file, sha256, source_sha256, park, crs=EPSG:27700, vertical_datum=ODN. NPZ fields: xyz_bng_odn (E,N,ODN), original_source_index, optional height_above_ground_m. Training scenes also specify review_file and review_sha256; review JSON binds scene_sha256, source_sha256 and returns (source_index, xyz_bng_odn, reviewed=true, role). All labels must be independently reviewed at point level. No voxel-level annotation propagation. Source ordinals must be unique within/across scenes; original LAS lineage must be established by the earlier replay system.
+
+At least two training parks and an independent held-out park are required; source hashes cannot cross split. Four core roles (track/support/theming/vegetation) must occur in both splits; additional roles are learned only when reviewed in both. Every trained role needs two training parks. Train-only imputation, group weighting, 192 ExtraTrees, uncalibrated 0.85 score and 0.20 top-two margin, sparse neighbourhood abstention. Reports include confusion, coverage and recall including abstention. The target park/source is separate from both splits. No automatic promotion or native placement.
+
+Run python -m tools.segment_ride_points --manifest scenes.json --output segmentation-review.
+
+CI tests use synthetic clouds and separable synthetic labelled features. The real Wicker Man report is available but original LAS/refinement binaries and point-level labels from multiple parks are not in the repository; real training and physical accuracy evaluation have not run. The model is a prototype, not a claim of validated segmentation or superiority over Arnis.

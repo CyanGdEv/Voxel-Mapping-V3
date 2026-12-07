@@ -1,0 +1,1 @@
+{"name":"voxel-mapper-interoperability","private":true,"version":"0.1.0","description":"Optional independent Java Anvil readback checks; not a runtime dependency","dependencies":{"prismarine-provider-anvil":"2.13.0","minecraft-data":"^3.100.0"}}

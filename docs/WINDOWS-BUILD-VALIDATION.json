@@ -1,0 +1,40 @@
+{
+  "source_commit": "27993034c367c9188a6e50d73113623dc43faaa2",
+  "workflow_run": "https://github.com/CyanGdEv/Voxel-Mapping-V3/actions/runs/46970355805",
+  "platform": "Windows Server 2022 x64 runner",
+  "unit_tests_passed": 55,
+  "executable": "VoxelMapperStudio.exe",
+  "executable_bytes": 201386420,
+  "sha256": "16dda84f164d80470f3c8b4dc5d084deb1cce6d49f7cc9015fcbe4119793b110",
+  "pe_machine": "AMD64",
+  "pe_subsystem": "Windows GUI",
+  "signed": false,
+  "frozen_check": {
+    "frozen": true,
+    "platform": "win32",
+    "passed": true,
+    "test_data": "Synthetic packaging diagnostic; no real-world accuracy claim",
+    "exports": [
+      {
+        "edition": "java",
+        "chunks": 9,
+        "blocks": 1587,
+        "passed": true
+      },
+      {
+        "edition": "bedrock",
+        "chunks": 9,
+        "blocks": 1587,
+        "passed": true
+      }
+    ],
+    "desktop": {
+      "passed": true,
+      "bridge": "Desktop engine connected"
+    }
+  },
+  "limits": [
+    "Headless Qt bridge and spawned exporter checks; not a GPU-driver coverage test",
+    "Synthetic packaging fixture; not a Minecraft client import or real-world accuracy certification"
+  ]
+}

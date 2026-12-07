@@ -1,0 +1,217 @@
+{
+  "schema": "grass-paths-plazas-preview-cycle-v1",
+  "ground_material_cells": {
+    "grass_block": 1754466,
+    "stone": 425386,
+    "stone_bricks": 1198,
+    "brick_block": 1986,
+    "gray_concrete": 18,
+    "smooth_stone": 1859,
+    "water": 43311
+  },
+  "alignment": {
+    "schema": "surveyed-ground-material-preview-v1",
+    "ground_materials_mode": true,
+    "woodland_dirt_placeholder_cells_restyled_grass": 1187121,
+    "acquisition": {
+      "schema": "park-surveyed-surface-intake-v1",
+      "bounds_bng": [
+        406912,
+        342896,
+        408960,
+        343984
+      ],
+      "complete": true,
+      "features": 594,
+      "requests_made": 6,
+      "maximum_requests": 31,
+      "page_limit": 30,
+      "query_sha256": "4b364ae2d52b1b543971ba0705a974333d7a9d593a4d5e326509578782a1f308",
+      "source": "OS MasterMap Topography via OS Features API",
+      "licence": "Premium OS account terms; redistribution unverified",
+      "material_labels_inferred": false,
+      "source_file_sha256": "6562b866db59f3b56941107c12509005407345f741f2aa50945eacc869388395"
+    },
+    "roles": {
+      "natural_track_context": 21,
+      "hardstanding_candidate": 237,
+      "surveyed_path": 203,
+      "surveyed_road": 122
+    },
+    "features_rendered": 562,
+    "stone_path_cells": 430193,
+    "reviewed_paving_cells_also_styled_stone": 0,
+    "polygon_holes": 235,
+    "invalid_features": [],
+    "bridges_withheld": [
+      {
+        "TOID": "osgb1000000115799694",
+        "reason": "Bridge elevation needs structure/DSM evidence; do not drape onto terrain"
+      },
+      {
+        "TOID": "osgb1000000115800318",
+        "reason": "Bridge elevation needs structure/DSM evidence; do not drape onto terrain"
+      },
+      {
+        "TOID": "osgb5000005122069155",
+        "reason": "Bridge elevation needs structure/DSM evidence; do not drape onto terrain"
+      },
+      {
+        "TOID": "osgb5000005122069857",
+        "reason": "Bridge elevation needs structure/DSM evidence; do not drape onto terrain"
+      },
+      {
+        "TOID": "osgb5000005122072903",
+        "reason": "Bridge elevation needs structure/DSM evidence; do not drape onto terrain"
+      },
+      {
+        "TOID": "osgb5000005173282636",
+        "reason": "Bridge elevation needs structure/DSM evidence; do not drape onto terrain"
+      },
+      {
+        "TOID": "osgb5000005173281815",
+        "reason": "Bridge elevation needs structure/DSM evidence; do not drape onto terrain"
+      },
+      {
+        "TOID": "osgb5000005122068471",
+        "reason": "Bridge elevation needs structure/DSM evidence; do not drape onto terrain"
+      },
+      {
+        "TOID": "osgb5000005122069859",
+        "reason": "Bridge elevation needs structure/DSM evidence; do not drape onto terrain"
+      },
+      {
+        "TOID": "osgb1000000115800055",
+        "reason": "Bridge elevation needs structure/DSM evidence; do not drape onto terrain"
+      },
+      {
+        "TOID": "osgb5000005122073034",
+        "reason": "Bridge elevation needs structure/DSM evidence; do not drape onto terrain"
+      }
+    ],
+    "old_nominal_path_cells_removed": 182377,
+    "water_proxy_conflict_cells_styled_stone_for_review": 273,
+    "shape": [
+      1088,
+      2048
+    ],
+    "grid_transform": [
+      1.0,
+      0.0,
+      406912.0,
+      0.0,
+      -1.0,
+      343984.0
+    ],
+    "crs": "EPSG:27700",
+    "vertical_offset_m": 98,
+    "terrain_file_sha256": "b9ba91a89a77b4b2a70bd47fd60155d3316988160fce451c453cc2e9d1afe9ee",
+    "geometry_simplification_m": 0,
+    "new_accepted_labels": 0,
+    "material_policy": "Grass vegetation-floor preview; stone generic paths and manmade hardstanding; original reviewed fine paving retained.",
+    "coverage": "Entire cached OSM Alton Towers Resort boundary lies inside the queried terrain-grid envelope; provider omissions remain possible.",
+    "reviewed_paving_cells_using_original_material": 5061
+  },
+  "world": {
+    "schema": "native-ground-only-preview-v1",
+    "baseline_sha256": "56b7b858e8e41785bc0f9b39c582c5f0ddcd20b1d62a886100c5f57394edc54d",
+    "source_payload_sha256": "a9b6b15738f8e0db132d432fbfbc911f628ef8e5651f15ed06875bc00e10ad52",
+    "output_sha256": "d5c2de31a5d7af3245f82c47778bf64912208db417ee7fc1c09e60d17a8de5da",
+    "output_bytes": 1691962,
+    "original_records_preserved": 0,
+    "original_records_changed": 0,
+    "added_native_records": 77619,
+    "added_chunks": 8704,
+    "independently_reopened_block_checks": 20,
+    "surface_cells_per_view": {
+      "GROUND TERRAIN AND PATHS": 2228224
+    },
+    "platform_chunks_added": [],
+    "direction_markers_added": false,
+    "views": [
+      {
+        "title": "GROUND TERRAIN AND PATHS",
+        "role": "ground",
+        "height_role": "dtm_y",
+        "points": false,
+        "x_offset": 2304,
+        "z_offset": 0,
+        "source_shape": [
+          1088,
+          2048
+        ]
+      }
+    ],
+    "spawn_xyz": [
+      2904,
+      84,
+      420
+    ],
+    "model_inference": false,
+    "geometry_inference": true,
+    "semantic_review": false,
+    "production_repair": false,
+    "minecraft_client_tested": false,
+    "limitations": [
+      "Grass under vegetation and stone on broad manmade hardstanding are preview defaults, not material ground truth.",
+      "Reviewed material labels override generic styles; original targets stay unchanged.",
+      "Manmade hardstanding may include surfaces other than plazas; role/material remain uncertain.",
+      "Bridges require separate elevations; water depths remain unknown.",
+      "Premium OS terms apply; no independent boundary accuracy or Minecraft-client validation."
+    ],
+    "standalone": true,
+    "source_template_preserved": true,
+    "source_records_intentionally_omitted": 152956,
+    "ground_profile": {
+      "base_y": -6,
+      "support_block": "stone",
+      "support_policy": "Artificial solid preview backing only; no measured geology, soil depth or lake-bed depth."
+    },
+    "block_palette": [
+      "air",
+      "grass_block",
+      "dirt",
+      "coarse_dirt",
+      "mud",
+      "gravel",
+      "stone",
+      "stone_bricks",
+      "brick_block",
+      "gray_concrete",
+      "light_gray_concrete",
+      "smooth_stone",
+      "sand",
+      "water",
+      "oak_planks",
+      "cobblestone"
+    ],
+    "trees_buildings_rides_included": false
+  },
+  "native": {
+    "schema": "complete-native-source-verification-v1",
+    "all_surface_cells_checked": 2228224,
+    "all_raw_return_voxels_checked": 0,
+    "all_display_point_voxels_checked": 0,
+    "model_inference_preview": false,
+    "inferred_geometry_preview": true,
+    "semantic_review_preview": false,
+    "surface_return_voxel_overlaps": 0,
+    "artificial_marker_platform_blocks": 0,
+    "new_nonair_blocks": 169006227,
+    "expected_nonair_blocks": 169006227,
+    "ground_support_blocks_checked": 166778003,
+    "standalone_ground_only": true,
+    "source_chunks_checked": 8704,
+    "native_heightmap_columns_checked": 2228224,
+    "native_heightmaps_match_observed_tops": true,
+    "native_minimum_y": -64,
+    "height_encoding": "top_y_plus_1_minus_min_y",
+    "source_payload_sha256": "a9b6b15738f8e0db132d432fbfbc911f628ef8e5651f15ed06875bc00e10ad52",
+    "world_archive_sha256": "d5c2de31a5d7af3245f82c47778bf64912208db417ee7fc1c09e60d17a8de5da",
+    "native_block_count_matches": true,
+    "minecraft_client_tested": false
+  },
+  "accepted_labels_unchanged": true,
+  "new_training_labels": 0,
+  "material_inference_model_used": false
+}

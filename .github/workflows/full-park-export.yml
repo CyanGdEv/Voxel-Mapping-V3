@@ -1,0 +1,55 @@
+name: Diagnostic-only public park export
+on:
+  workflow_dispatch:
+    inputs:
+      resume_run:
+        description: 'Diagnostic only: prior packed run ID; blank acquires fresh public sources'
+        required: false
+        default: ''
+permissions:
+  contents: read
+  actions: read
+jobs:
+  export:
+    strategy:
+      fail-fast: false
+      matrix:
+        park: [alton-towers, chessington]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install '.[gis,bedrock,structure-train]'
+      - name: Check native reference and small full export
+        run: python -m unittest discover -s tests -p test_public_park_native.py -v
+      - uses: actions/download-artifact@v4
+        if: inputs.resume_run != ''
+        with:
+          name: public-park-${{ matrix.park }}
+          run-id: ${{ inputs.resume_run || '46752262089' }}
+          github-token: ${{ github.token }}
+          path: output
+      - name: Build and verify native world
+        env:
+          PARK: ${{ matrix.park }}
+        run: |
+          if [ -f output/packed/park.npz ]; then
+            python -m tools.build_public_park --park "$PARK" --output output --resume-packed
+          else
+            python -m tools.build_public_park --park "$PARK" --output output
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: diagnostic-public-park-${{ matrix.park }}
+          path: |
+            output/*.mcworld
+            output/*.json
+            output/packed/
+            output/source/source-receipt.json
+            output/source/mapping/acquisition-report.json
+          retention-days: 14
+          if-no-files-found: warn

@@ -1,0 +1,28 @@
+name: Hybrid custom tree preview
+on:
+  push:
+    branches: ['codex/evidence-aware-environment-detail']
+    paths: ['.github/workflows/hybrid-tree-preview.yml', 'voxel_mapper/hybrid_tree.py', 'tools/preview_hybrid_trees.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install '.[gis,bedrock,structure-train]'
+      - run: python -m unittest discover -s tests -p test_hybrid_tree.py -v
+      - run: python -m tools.preview_hybrid_trees --output output
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hybrid-custom-trees-20
+          path: |
+            output/Hybrid_Custom_Trees_20.mcworld
+            output/Hybrid_Custom_Trees_20.json
+          if-no-files-found: error
+          retention-days: 14

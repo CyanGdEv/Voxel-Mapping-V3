@@ -1,0 +1,25 @@
+name: Studio checks
+on:
+  push:
+    branches: [codex/voxel-mapper-studio]
+    paths: ['studio/**', 'tests/test_studio*.py', '.github/workflows/studio-checks.yml']
+  pull_request:
+    paths: ['studio/**', 'tests/test_studio*.py', '.github/workflows/studio-checks.yml']
+permissions:
+  contents: read
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install 'numpy>=1.26,<3' 'requests>=2.32,<3'
+      - run: python -m unittest discover -s tests -p 'test_studio*.py'
+      - run: python -m compileall -q studio
+      - run: node --input-type=module --check < studio/app.js
+      - run: node --input-type=module --check < studio/voxel-view.js

@@ -1,0 +1,408 @@
+{
+  "schema": "active-material-training-batch-v1",
+  "batch_id": "user-material-replacement-2026-12-01",
+  "source_archives": {
+    "1-car_park_material_annotations.zip": "1c0b49fb3b48e09295a430f3d3695f0b012ee8f42c828f4b2d37280ec3941393",
+    "2-all_9_path_material_annotations.zip": "b33a3b3850a9038f5a91d4afe6d4a629fb0d151e4b1e2a8591da0ed453cab7c5",
+    "3-additional_path_materials.zip": "6af34529e002216860dabdc58f7d63c61840b97bc2df8e0624abcdd6478ca5e8",
+    "4-towers_street_weathered_asphalt.png": "4e4c0e2ab72cbfee3abdf9ebfd53024ed85c83b966b97a1894c17f4e010031f5",
+    "5-path_materials_overview.png": "627c387e27566f5b8a79059972ff5559bdffac3167676a9e7f78d7b9e56c7d8b"
+  },
+  "previous_material_training_sets_excluded": true,
+  "previous_models_active": false,
+  "mode": "user_corrected_experiment_review_only",
+  "rgb_training_source_sha256s": [
+    "1a209c06613897680d21d7462a307da594303ccc15ece03b9b9b1a9769ce3bf1",
+    "29ef165ef2366f458f19c76831ca9f5467dcc07c7daff59d384621834b4e33ab",
+    "2e6a0239d0ae9b77cc769599ae55fcd5e1dfde55eaf463d9cdc83262f9bf37f4",
+    "57dfa0fac2bd3d0e72c2723e567a3d5aa2faee9531909a12f08888670200c6ca",
+    "6281f6119893cae941ae02db97b7f10a17d9e33dddec3fb6763673d1a8698923",
+    "68887d19892bcf22d79947d1e68030fba945c5d783be3c3e6ff54a9959afa822",
+    "d22b656abb5aa676e6886cac4bb73e1125c56757590e89983bb7140d5cb6542a",
+    "d4db0118b35da0de9c1db9ca28b58545134a69afc24a0178e30ebb803f8922c1",
+    "dc966e5a210c5e6fdab297c4dce461baec9651b1d7536de8273a96174e1f85e6",
+    "df380782fbf429eba81a144712cc8b35b5d6ebfdbebe307bf8325e964c116b5c"
+  ],
+  "annotation_references": [
+    {
+      "id": "1-car_park_material_annotations/car_park_01.png",
+      "sha256": "d59abd7e73ba20864241fa2fd1d9cd4a9481ef46449de68f2ef7291e269b1b5b",
+      "legend": {
+        "cyan": "weathered_asphalt"
+      },
+      "annotation_scope": "image-pixel reference; not georeferenced OS labels",
+      "colour_features_eligible": false,
+      "reason": "Baked coloured annotations; no separate clean RGB/mask supplied"
+    },
+    {
+      "id": "1-car_park_material_annotations/car_park_02.png",
+      "sha256": "acd6e8d906471a107b3f52a944fbd9d732a408735dab53330abf48f499e8d470",
+      "legend": {
+        "cyan": "weathered_asphalt",
+        "blue": "asphalt"
+      },
+      "annotation_scope": "image-pixel reference; not georeferenced OS labels",
+      "colour_features_eligible": false,
+      "reason": "Baked coloured annotations; no separate clean RGB/mask supplied"
+    },
+    {
+      "id": "1-car_park_material_annotations/car_park_03.png",
+      "sha256": "87ca6e3d1a2210091d97f55a1513884600c31f86939b697473008bcecb8b7e08",
+      "legend": {
+        "cyan": "weathered_asphalt",
+        "blue": "asphalt"
+      },
+      "annotation_scope": "image-pixel reference; not georeferenced OS labels",
+      "colour_features_eligible": false,
+      "reason": "Baked coloured annotations; no separate clean RGB/mask supplied"
+    },
+    {
+      "id": "1-car_park_material_annotations/car_park_04.png",
+      "sha256": "216687b9af7e4ad89e79666129e296d7752577dea2888e0bf452f73208234b80",
+      "legend": {
+        "cyan": "weathered_asphalt",
+        "blue": "asphalt",
+        "yellow": "compacted_aggregate_candidate"
+      },
+      "annotation_scope": "image-pixel reference; not georeferenced OS labels",
+      "colour_features_eligible": false,
+      "reason": "Baked coloured annotations; no separate clean RGB/mask supplied"
+    },
+    {
+      "id": "2-all_9_path_material_annotations/image_01_annotated.png",
+      "sha256": "d4ff758e79f0566bd2e30223b01d6e2535276017a79158345d67cd5c799a126e",
+      "legend": {
+        "yellow": "gravel_candidate",
+        "purple": "unknown"
+      },
+      "annotation_scope": "image-pixel reference; not georeferenced OS labels",
+      "colour_features_eligible": false,
+      "reason": "Baked coloured annotations; no separate clean RGB/mask supplied"
+    },
+    {
+      "id": "2-all_9_path_material_annotations/image_02_annotated.png",
+      "sha256": "b124b488c3d18316354a6595a1df88ad5561a67c27b29f7432e210799a3fa82e",
+      "legend": {
+        "yellow": "gravel_candidate",
+        "purple": "unknown"
+      },
+      "annotation_scope": "image-pixel reference; not georeferenced OS labels",
+      "colour_features_eligible": false,
+      "reason": "Baked coloured annotations; no separate clean RGB/mask supplied"
+    },
+    {
+      "id": "2-all_9_path_material_annotations/image_03_annotated.png",
+      "sha256": "8258ed98d92ffa46efa9a0e92e2f5551c1d10c83412e98773bfb4eedb3f7f010",
+      "legend": {
+        "yellow": "gravel_candidate"
+      },
+      "annotation_scope": "image-pixel reference; not georeferenced OS labels",
+      "colour_features_eligible": false,
+      "reason": "Baked coloured annotations; no separate clean RGB/mask supplied"
+    },
+    {
+      "id": "2-all_9_path_material_annotations/image_04_annotated.png",
+      "sha256": "cb66856e6b99af2bb1d45cabf94ff4ef59421f620f63e9487d303ca6745d816a",
+      "legend": {
+        "blue": "stone_candidate",
+        "purple": "unknown"
+      },
+      "annotation_scope": "image-pixel reference; not georeferenced OS labels",
+      "colour_features_eligible": false,
+      "reason": "Baked coloured annotations; no separate clean RGB/mask supplied"
+    },
+    {
+      "id": "2-all_9_path_material_annotations/image_05_annotated.png",
+      "sha256": "91f48077b12c2e6ed9787c8dda87663f5c27449bd255e1be68849f6b28bbbdef",
+      "legend": {
+        "purple": "unknown"
+      },
+      "annotation_scope": "image-pixel reference; not georeferenced OS labels",
+      "colour_features_eligible": false,
+      "reason": "Baked coloured annotations; no separate clean RGB/mask supplied"
+    },
+    {
+      "id": "2-all_9_path_material_annotations/image_06_annotated.png",
+      "sha256": "384a16b2ebb3e9fed3f4aac546b99a5a069693b0b8a17d896a4070f2db750a44",
+      "legend": {
+        "purple": "unknown"
+      },
+      "annotation_scope": "image-pixel reference; not georeferenced OS labels",
+      "colour_features_eligible": false,
+      "reason": "Baked coloured annotations; no separate clean RGB/mask supplied"
+    },
+    {
+      "id": "2-all_9_path_material_annotations/image_07_annotated.png",
+      "sha256": "5dab2c8308525725d4d7b796d1c3d59ada13b879f4a086b7cb78eb605a4ad84a",
+      "legend": {
+        "red": "brick_candidate",
+        "purple": "unknown"
+      },
+      "annotation_scope": "image-pixel reference; not georeferenced OS labels",
+      "colour_features_eligible": false,
+      "reason": "Baked coloured annotations; no separate clean RGB/mask supplied"
+    },
+    {
+      "id": "2-all_9_path_material_annotations/image_08_annotated.png",
+      "sha256": "e0d7a4b2a9ad20a9419ee6b5bf59429aa84e0c1d85fb42a61281510be745da08",
+      "legend": {
+        "blue": "stone_candidate"
+      },
+      "annotation_scope": "image-pixel reference; not georeferenced OS labels",
+      "colour_features_eligible": false,
+      "reason": "Baked coloured annotations; no separate clean RGB/mask supplied"
+    },
+    {
+      "id": "2-all_9_path_material_annotations/image_09_annotated.png",
+      "sha256": "ac7af45172d17fce9cc3e6ec82e804c9a6ce345fd814840009a75429de860e5d",
+      "legend": {
+        "red": "brick_candidate",
+        "purple": "unknown"
+      },
+      "annotation_scope": "image-pixel reference; not georeferenced OS labels",
+      "colour_features_eligible": false,
+      "reason": "Baked coloured annotations; no separate clean RGB/mask supplied"
+    },
+    {
+      "id": "3-additional_path_materials/image_01_annotated.png",
+      "sha256": "908c2eaa4ad37d2a7602d5abce79d140cabf522226d3670e6a07ae435bbe1f63",
+      "legend": {
+        "red": "brick_candidate",
+        "cyan": "weathered_asphalt_candidate",
+        "purple": "unknown"
+      },
+      "annotation_scope": "image-pixel reference; not georeferenced OS labels",
+      "colour_features_eligible": false,
+      "reason": "Baked coloured annotations; no separate clean RGB/mask supplied"
+    },
+    {
+      "id": "3-additional_path_materials/image_02_annotated.png",
+      "sha256": "39d08d2d6723972ec9e51f60eb0396d2ca0ff387d423f07f0964af5069c691c7",
+      "legend": {
+        "red": "tan_brick_candidate",
+        "yellow": "gravel_candidate"
+      },
+      "annotation_scope": "image-pixel reference; not georeferenced OS labels",
+      "colour_features_eligible": false,
+      "reason": "Baked coloured annotations; no separate clean RGB/mask supplied"
+    },
+    {
+      "id": "3-additional_path_materials/image_03_annotated.png",
+      "sha256": "f1891ecdfc9fcf6a00c63735f0dbfe2ed69ca8ddc3c7e1f32b8c39337529a25a",
+      "legend": {
+        "cyan": "weathered_asphalt_candidate",
+        "yellow": "gravel_candidate",
+        "purple": "unknown"
+      },
+      "annotation_scope": "image-pixel reference; not georeferenced OS labels",
+      "colour_features_eligible": false,
+      "reason": "Baked coloured annotations; no separate clean RGB/mask supplied"
+    },
+    {
+      "id": "standalone/4-towers_street_weathered_asphalt.png",
+      "sha256": "4e4c0e2ab72cbfee3abdf9ebfd53024ed85c83b966b97a1894c17f4e010031f5",
+      "legend": {
+        "red": "brick_candidate",
+        "purple": "weathered_asphalt"
+      },
+      "annotation_scope": "image-pixel reference; not georeferenced OS labels",
+      "colour_features_eligible": false,
+      "reason": "Baked coloured annotations; no separate clean RGB/mask supplied"
+    },
+    {
+      "id": "standalone/5-path_materials_overview.png",
+      "sha256": "627c387e27566f5b8a79059972ff5559bdffac3167676a9e7f78d7b9e56c7d8b",
+      "legend": {
+        "role": "overview_duplicate_reference_no_training"
+      },
+      "annotation_scope": "image-pixel reference; not georeferenced OS labels",
+      "colour_features_eligible": false,
+      "reason": "Overview duplicates source panels"
+    }
+  ],
+  "unknown_labels_are_training_samples": false,
+  "gravel_candidate_forced_into_stone": false,
+  "material_geometry_policy": "Fixed OS geometry; same-polygon nearest fill and separately marked connected inference. Stone plus asphalt renders weathered asphalt.",
+  "annotation_material_mapping": {
+    "brick_candidate": {
+      "appearance_class": 1,
+      "reviewed_ground_truth": false
+    },
+    "tan_brick_candidate": {
+      "appearance_class": 2,
+      "reviewed_ground_truth": false
+    },
+    "asphalt": {
+      "appearance_class": 3
+    },
+    "weathered_asphalt": {
+      "appearance_class": 3,
+      "render_group": 5
+    },
+    "weathered_asphalt_candidate": {
+      "appearance_class": 3,
+      "render_group": 5,
+      "reviewed_ground_truth": false
+    },
+    "stone_candidate": {
+      "appearance_class": 4,
+      "reviewed_ground_truth": false
+    },
+    "gravel_candidate": {
+      "appearance_class": null,
+      "status": "separate_candidate_no_forced_four_class_mapping"
+    },
+    "compacted_aggregate_candidate": {
+      "appearance_class": null,
+      "status": "separate_candidate_no_forced_four_class_mapping"
+    },
+    "unknown": {
+      "appearance_class": 255,
+      "exclude_from_training": true
+    }
+  },
+  "require_full_class_coverage_for_world_inference": true,
+  "require_latest_annotation_provenance": true,
+  "verified_clean_counterparts": [
+    {
+      "annotation_id": "1-car_park_material_annotations/car_park_01.png",
+      "annotation_sha256": "d59abd7e73ba20864241fa2fd1d9cd4a9481ef46449de68f2ef7291e269b1b5b",
+      "clean_sha256": "68887d19892bcf22d79947d1e68030fba945c5d783be3c3e6ff54a9959afa822",
+      "scope": "Matched, eroded, photometrically verified and screened RGB pixels only",
+      "status": "experiment_only_no_OS_registration"
+    },
+    {
+      "annotation_id": "1-car_park_material_annotations/car_park_02.png",
+      "annotation_sha256": "acd6e8d906471a107b3f52a944fbd9d732a408735dab53330abf48f499e8d470",
+      "clean_sha256": "d22b656abb5aa676e6886cac4bb73e1125c56757590e89983bb7140d5cb6542a",
+      "scope": "Matched, eroded, photometrically verified and screened RGB pixels only",
+      "status": "experiment_only_no_OS_registration"
+    },
+    {
+      "annotation_id": "1-car_park_material_annotations/car_park_03.png",
+      "annotation_sha256": "87ca6e3d1a2210091d97f55a1513884600c31f86939b697473008bcecb8b7e08",
+      "clean_sha256": "dc966e5a210c5e6fdab297c4dce461baec9651b1d7536de8273a96174e1f85e6",
+      "scope": "Matched, eroded, photometrically verified and screened RGB pixels only",
+      "status": "experiment_only_no_OS_registration"
+    },
+    {
+      "annotation_id": "1-car_park_material_annotations/car_park_04.png",
+      "annotation_sha256": "216687b9af7e4ad89e79666129e296d7752577dea2888e0bf452f73208234b80",
+      "clean_sha256": "df380782fbf429eba81a144712cc8b35b5d6ebfdbebe307bf8325e964c116b5c",
+      "scope": "Matched, eroded, photometrically verified and screened RGB pixels only",
+      "status": "experiment_only_no_OS_registration"
+    },
+    {
+      "annotation_id": "2-all_9_path_material_annotations/image_01_annotated.png",
+      "annotation_sha256": "d4ff758e79f0566bd2e30223b01d6e2535276017a79158345d67cd5c799a126e",
+      "clean_sha256": "d4db0118b35da0de9c1db9ca28b58545134a69afc24a0178e30ebb803f8922c1",
+      "scope": "Matched, eroded, photometrically verified and screened RGB pixels only",
+      "status": "experiment_only_no_OS_registration"
+    },
+    {
+      "annotation_id": "2-all_9_path_material_annotations/image_02_annotated.png",
+      "annotation_sha256": "b124b488c3d18316354a6595a1df88ad5561a67c27b29f7432e210799a3fa82e",
+      "clean_sha256": "6281f6119893cae941ae02db97b7f10a17d9e33dddec3fb6763673d1a8698923",
+      "scope": "Matched, eroded, photometrically verified and screened RGB pixels only",
+      "status": "experiment_only_no_OS_registration"
+    },
+    {
+      "annotation_id": "2-all_9_path_material_annotations/image_03_annotated.png",
+      "annotation_sha256": "8258ed98d92ffa46efa9a0e92e2f5551c1d10c83412e98773bfb4eedb3f7f010",
+      "clean_sha256": "57dfa0fac2bd3d0e72c2723e567a3d5aa2faee9531909a12f08888670200c6ca",
+      "scope": "Matched, eroded, photometrically verified and screened RGB pixels only",
+      "status": "experiment_only_no_OS_registration"
+    },
+    {
+      "annotation_id": "3-additional_path_materials/image_01_annotated.png",
+      "annotation_sha256": "908c2eaa4ad37d2a7602d5abce79d140cabf522226d3670e6a07ae435bbe1f63",
+      "clean_sha256": "1a209c06613897680d21d7462a307da594303ccc15ece03b9b9b1a9769ce3bf1",
+      "scope": "Matched, eroded, photometrically verified and screened RGB pixels only",
+      "status": "experiment_only_no_OS_registration"
+    },
+    {
+      "annotation_id": "3-additional_path_materials/image_02_annotated.png",
+      "annotation_sha256": "39d08d2d6723972ec9e51f60eb0396d2ca0ff387d423f07f0964af5069c691c7",
+      "clean_sha256": "29ef165ef2366f458f19c76831ca9f5467dcc07c7daff59d384621834b4e33ab",
+      "scope": "Matched, eroded, photometrically verified and screened RGB pixels only",
+      "status": "experiment_only_no_OS_registration"
+    },
+    {
+      "annotation_id": "3-additional_path_materials/image_03_annotated.png",
+      "annotation_sha256": "f1891ecdfc9fcf6a00c63735f0dbfe2ed69ca8ddc3c7e1f32b8c39337529a25a",
+      "clean_sha256": "2e6a0239d0ae9b77cc769599ae55fcd5e1dfde55eaf463d9cdc83262f9bf37f4",
+      "scope": "Matched, eroded, photometrically verified and screened RGB pixels only",
+      "status": "experiment_only_no_OS_registration"
+    }
+  ],
+  "archived_partial_counterparts": [
+    {
+      "annotation_id": "standalone/4-towers_street_weathered_asphalt.png",
+      "annotation_sha256": "4e4c0e2ab72cbfee3abdf9ebfd53024ed85c83b966b97a1894c17f4e010031f5",
+      "clean_sha256": "bcfaa438d308fa4375298478cbae1090057f0710ab537ee2ab36dac9a2f33c04",
+      "scope": "Photometrically validated overlap only; previous numerical marks excluded",
+      "status": "partial_pair_pilot_only"
+    }
+  ],
+  "current_experimental_model_sha256": "196c2fba88f2597cafa88da3ac138134e30a952b8bba63a8248f9d8f8ee0710d",
+  "experimental_material_classes": [
+    1,
+    2,
+    3,
+    6
+  ],
+  "missing_original_material_classes": [
+    4
+  ],
+  "reviewed_material_sample_manifests": [
+    {
+      "review_manifest_sha256": "aad4ce79d8aa697da39ce927302342a2fd29e3d9d0219d7a2aceba9bbdf3e5fd",
+      "feature_payload_sha256": "b91ae85e76dc61db0bbeb2f98cd2e76fe448bb00c553ee34fd40569aa3ba0df5",
+      "card_ids": [
+        10,
+        11,
+        12,
+        15,
+        16
+      ],
+      "reviewed_appearance": "brick",
+      "accepted_sample_points": 5,
+      "scope": "Source sample points only; explicit user correction",
+      "model_retrained": false,
+      "superseded_by_review_manifest_sha256": "103868953afbaef2890a273b8721953459a4d69dc043a51a3a1c2f03316afe4b"
+    },
+    {
+      "review_manifest_sha256": "103868953afbaef2890a273b8721953459a4d69dc043a51a3a1c2f03316afe4b",
+      "feature_payload_sha256": "f5bf2ed0751d58698f0ce6ead45866c84509332629bd5051c5ecb67b2aec5c79",
+      "card_ids": [
+        2,
+        3,
+        4,
+        10,
+        11,
+        12,
+        15,
+        16
+      ],
+      "reviewed_appearance": "brick",
+      "accepted_sample_points": 8,
+      "scope": "Source sample points only; explicit user correction",
+      "supersedes_card_review_count": 5,
+      "model_retrained": true,
+      "included_model_sha256": "196c2fba88f2597cafa88da3ac138134e30a952b8bba63a8248f9d8f8ee0710d"
+    }
+  ],
+  "previous_experimental_model_sha256": "dc0572dd61b5fae616c5f6b3caebe4dc75f42160971c43d491369d76f6abf456",
+  "current_training_sample_sha256": "291e4c82dbc339ddb94f1cb06e2b1f1a225964eab69cac42f87d91a7bf413dab",
+  "base_material_model_sha256": "15008f6219bb99aaeeeae48a3e34c86f5be5060a489fa380d62b647ceb81de89",
+  "active_reviewed_brick_points": 8,
+  "active_reviewed_sample_manifest_sha256": "103868953afbaef2890a273b8721953459a4d69dc043a51a3a1c2f03316afe4b",
+  "painting_trial_review_manifest_sha256": "95551dae475683b35f5616dc7b86bd00a4f35b92ea6b1c8bcf6a6ff7eec37818",
+  "painting_trial_confirmed_brick_points": 16,
+  "explicit_material_area_overrides": {
+    "config": "configs/alton_weathered_area_overrides.json",
+    "sha256": "a7f7d48983259b55be382c14dd316ab8539dc678b0818eb6ca28178c67d564db",
+    "supersedes_conflicting_point_labels": true
+  },
+  "brick_polygon_trial_superseded": true
+}

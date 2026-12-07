@@ -1,0 +1,423 @@
+{
+  "schema": "planning-discovery-index-v1",
+  "park": "Alton Towers",
+  "assembled_at": "2026-11-29T04:39:52.578413+00:00",
+  "complete": false,
+  "up_to_date_registry_audit": false,
+  "live_search_status": "HTTP 503 from search, major list and known application detail; web tool also timed out/502; one committee PDF endpoint 403. Search-index discoveries do not establish current status.",
+  "coverage": "Partial discovery queue, including explicitly identified secondary-only leads. Not all applications. Off-site staff accommodation excluded.",
+  "application_count": 17,
+  "evidence_policy": "No planning approval implies construction. Keep proposals, revisions, condition discharges and as-built evidence separate. Unknown drawing reuse/alignment remains excluded from training and block placement. Discovery time is not application date or survey date.",
+  "priority_document_types": [
+    "current decision notice and approved drawing schedule",
+    "existing and proposed site plans",
+    "topographic surveys and level sections",
+    "ride track/support/station elevations",
+    "roof/wall elevations and materials schedules",
+    "path widths, ramps, drainage and landscape plans",
+    "heritage/ruins surveys and verified as-built records"
+  ],
+  "applications": [
+    {
+      "reference": "SMD/2026/0211",
+      "subject_summary": "Walk-through attraction building",
+      "authority": "Staffordshire Moorlands District Council",
+      "site": "Alton Towers Resort",
+      "related_parent_references": [],
+      "discovery_source_urls": [
+        "https://publicnoticeportal.uk/notice/planning/6a043c656bc5b116aac9cd42"
+      ],
+      "discovery_type": "primary_notice_discovery",
+      "discovered_at": "2026-11-29",
+      "current_decision": null,
+      "decision_date": null,
+      "historical_status_note": null,
+      "current_registry_verified_at": null,
+      "document_list_complete": false,
+      "drawing_revisions_reviewed": false,
+      "as_built_verified": false,
+      "georeference": null,
+      "license_status": "Not established for source documents; citation/index only",
+      "training_eligible": false,
+      "block_placement_eligible": false
+    },
+    {
+      "reference": "SMD/2025/0392",
+      "subject_summary": "Stage and canopy; retrospective application",
+      "authority": "Staffordshire Moorlands District Council",
+      "site": "Alton Towers Resort",
+      "related_parent_references": [],
+      "discovery_source_urls": [
+        "https://planning-records.uk/staffordshiremoorlands/2025/"
+      ],
+      "discovery_type": "secondary_discovery_only",
+      "discovered_at": "2026-11-29",
+      "current_decision": null,
+      "decision_date": null,
+      "historical_status_note": null,
+      "current_registry_verified_at": null,
+      "document_list_complete": false,
+      "drawing_revisions_reviewed": false,
+      "as_built_verified": false,
+      "georeference": null,
+      "license_status": "Not established for source documents; citation/index only",
+      "training_eligible": false,
+      "block_placement_eligible": false
+    },
+    {
+      "reference": "DOC/2025/0110",
+      "subject_summary": "Horizon conditions 13 A/B and 19",
+      "authority": "Staffordshire Moorlands District Council",
+      "site": "Alton Towers Resort",
+      "related_parent_references": [
+        "SMD/2022/0556"
+      ],
+      "discovery_source_urls": [
+        "https://planning-records.uk/staffordshiremoorlands/2025/"
+      ],
+      "discovery_type": "secondary_discovery_only",
+      "discovered_at": "2026-11-29",
+      "current_decision": null,
+      "decision_date": null,
+      "historical_status_note": null,
+      "current_registry_verified_at": null,
+      "document_list_complete": false,
+      "drawing_revisions_reviewed": false,
+      "as_built_verified": false,
+      "georeference": null,
+      "license_status": "Not established for source documents; citation/index only",
+      "training_eligible": false,
+      "block_placement_eligible": false
+    },
+    {
+      "reference": "SMD/2024/0438",
+      "subject_summary": "Two log cabins, paths and landscaping",
+      "authority": "Staffordshire Moorlands District Council",
+      "site": "Alton Towers Resort",
+      "related_parent_references": [],
+      "discovery_source_urls": [
+        "https://altonstaffs.co.uk/downloads/October_2024_Minutes.pdf"
+      ],
+      "discovery_type": "parish_record_discovery",
+      "discovered_at": "2026-11-29",
+      "current_decision": null,
+      "decision_date": null,
+      "historical_status_note": null,
+      "current_registry_verified_at": null,
+      "document_list_complete": false,
+      "drawing_revisions_reviewed": false,
+      "as_built_verified": false,
+      "georeference": null,
+      "license_status": "Not established for source documents; citation/index only",
+      "training_eligible": false,
+      "block_placement_eligible": false
+    },
+    {
+      "reference": "DET/2024/0019",
+      "subject_summary": "Roof solar array",
+      "authority": "Staffordshire Moorlands District Council",
+      "site": "Alton Towers Resort",
+      "related_parent_references": [],
+      "discovery_source_urls": [
+        "https://www.staffsmoorlands.gov.uk/media/10693/Authority-Monitoring-Report-2024-2025/pdf/11SMDC_Authority_Monitoring_Report_2024-2025_V2.pdf?m=1770026529607"
+      ],
+      "discovery_type": "council_report_discovery",
+      "discovered_at": "2026-11-29",
+      "current_decision": null,
+      "decision_date": null,
+      "historical_status_note": null,
+      "current_registry_verified_at": null,
+      "document_list_complete": false,
+      "drawing_revisions_reviewed": false,
+      "as_built_verified": false,
+      "georeference": null,
+      "license_status": "Not established for source documents; citation/index only",
+      "training_eligible": false,
+      "block_placement_eligible": false
+    },
+    {
+      "reference": "SMD/2024/0114",
+      "subject_summary": "Multi-use storage/visitor building and removal of cabins",
+      "authority": "Staffordshire Moorlands District Council",
+      "site": "Alton Towers Resort",
+      "related_parent_references": [],
+      "discovery_source_urls": [
+        "https://www.altonstaffs.co.uk/downloads/June_2024_Minutes.pdf"
+      ],
+      "discovery_type": "parish_record_discovery",
+      "discovered_at": "2026-11-29",
+      "current_decision": null,
+      "decision_date": null,
+      "historical_status_note": "Approved reported in June 2024 minutes; current register unverified",
+      "current_registry_verified_at": null,
+      "document_list_complete": false,
+      "drawing_revisions_reviewed": false,
+      "as_built_verified": false,
+      "georeference": null,
+      "license_status": "Not established for source documents; citation/index only",
+      "training_eligible": false,
+      "block_placement_eligible": false
+    },
+    {
+      "reference": "SMD/2024/0136",
+      "subject_summary": "Multi-use storage/visitor building and removal of cabins",
+      "authority": "Staffordshire Moorlands District Council",
+      "site": "Alton Towers Resort",
+      "related_parent_references": [],
+      "discovery_source_urls": [
+        "https://www.altonstaffs.co.uk/downloads/June_2024_Minutes.pdf"
+      ],
+      "discovery_type": "parish_record_discovery",
+      "discovered_at": "2026-11-29",
+      "current_decision": null,
+      "decision_date": null,
+      "historical_status_note": "Approved reported in June 2024 minutes; current register unverified",
+      "current_registry_verified_at": null,
+      "document_list_complete": false,
+      "drawing_revisions_reviewed": false,
+      "as_built_verified": false,
+      "georeference": null,
+      "license_status": "Not established for source documents; citation/index only",
+      "training_eligible": false,
+      "block_placement_eligible": false
+    },
+    {
+      "reference": "SMD/2024/0064",
+      "subject_summary": "Replacement ride near Ripsaw Cafe",
+      "authority": "Staffordshire Moorlands District Council",
+      "site": "Alton Towers Resort",
+      "related_parent_references": [],
+      "discovery_source_urls": [
+        "https://www.altonstaffs.co.uk/downloads/Agenda-February-2024.pdf"
+      ],
+      "discovery_type": "parish_record_discovery",
+      "discovered_at": "2026-11-29",
+      "current_decision": null,
+      "decision_date": null,
+      "historical_status_note": null,
+      "current_registry_verified_at": null,
+      "document_list_complete": false,
+      "drawing_revisions_reviewed": false,
+      "as_built_verified": false,
+      "georeference": null,
+      "license_status": "Not established for source documents; citation/index only",
+      "training_eligible": false,
+      "block_placement_eligible": false
+    },
+    {
+      "reference": "SMD/2024/0016",
+      "subject_summary": "Variation of temporary-stage conditions",
+      "authority": "Staffordshire Moorlands District Council",
+      "site": "Alton Towers Resort",
+      "related_parent_references": [
+        "SMD/2021/0330"
+      ],
+      "discovery_source_urls": [
+        "https://www.altonstaffs.co.uk/downloads/Agenda-February-2024.pdf"
+      ],
+      "discovery_type": "parish_record_discovery",
+      "discovered_at": "2026-11-29",
+      "current_decision": null,
+      "decision_date": null,
+      "historical_status_note": null,
+      "current_registry_verified_at": null,
+      "document_list_complete": false,
+      "drawing_revisions_reviewed": false,
+      "as_built_verified": false,
+      "georeference": null,
+      "license_status": "Not established for source documents; citation/index only",
+      "training_eligible": false,
+      "block_placement_eligible": false
+    },
+    {
+      "reference": "DOC/2024/0013",
+      "subject_summary": "Horizon condition 22",
+      "authority": "Staffordshire Moorlands District Council",
+      "site": "Alton Towers Resort",
+      "related_parent_references": [
+        "SMD/2022/0556"
+      ],
+      "discovery_source_urls": [
+        "https://planning-records.uk/staffordshiremoorlands/index.html"
+      ],
+      "discovery_type": "secondary_discovery_only",
+      "discovered_at": "2026-11-29",
+      "current_decision": null,
+      "decision_date": null,
+      "historical_status_note": null,
+      "current_registry_verified_at": null,
+      "document_list_complete": false,
+      "drawing_revisions_reviewed": false,
+      "as_built_verified": false,
+      "georeference": null,
+      "license_status": "Not established for source documents; citation/index only",
+      "training_eligible": false,
+      "block_placement_eligible": false
+    },
+    {
+      "reference": "SMD/2023/0515",
+      "subject_summary": "Replacement Air Shop arcade building",
+      "authority": "Staffordshire Moorlands District Council",
+      "site": "Alton Towers Resort",
+      "related_parent_references": [],
+      "discovery_source_urls": [
+        "https://www.altonstaffs.co.uk/downloads/February_2024_Minutes.pdf"
+      ],
+      "discovery_type": "parish_record_discovery",
+      "discovered_at": "2026-11-29",
+      "current_decision": null,
+      "decision_date": null,
+      "historical_status_note": "Approved reported in February 2024 minutes; current register unverified",
+      "current_registry_verified_at": null,
+      "document_list_complete": false,
+      "drawing_revisions_reviewed": false,
+      "as_built_verified": false,
+      "georeference": null,
+      "license_status": "Not established for source documents; citation/index only",
+      "training_eligible": false,
+      "block_placement_eligible": false
+    },
+    {
+      "reference": "SMD/2022/0556",
+      "subject_summary": "Indoor attraction building, ground works and landscaping",
+      "authority": "Staffordshire Moorlands District Council",
+      "site": "Alton Towers Resort",
+      "related_parent_references": [],
+      "discovery_source_urls": [
+        "https://democracy.staffsmoorlands.gov.uk/documents/s32714/ITEM%205%20SMD-2022-0556_Alton%20Towers_Committee%20Report.pdf",
+        "https://publicaccess.staffsmoorlands.gov.uk/portal/servlets/MajorContentiousDevelopmentservlet"
+      ],
+      "discovery_type": "council_report_discovery",
+      "discovered_at": "2026-11-29",
+      "current_decision": null,
+      "decision_date": null,
+      "historical_status_note": null,
+      "current_registry_verified_at": null,
+      "document_list_complete": false,
+      "drawing_revisions_reviewed": false,
+      "as_built_verified": false,
+      "georeference": null,
+      "license_status": "Not established for source documents; citation/index only",
+      "training_eligible": false,
+      "block_placement_eligible": false
+    },
+    {
+      "reference": "SMD/2022/0524",
+      "subject_summary": "Indoor-attraction EIA screening opinion",
+      "authority": "Staffordshire Moorlands District Council",
+      "site": "Alton Towers Resort",
+      "related_parent_references": [],
+      "discovery_source_urls": [
+        "https://democracy.staffsmoorlands.gov.uk/documents/s32714/ITEM%205%20SMD-2022-0556_Alton%20Towers_Committee%20Report.pdf"
+      ],
+      "discovery_type": "council_report_discovery",
+      "discovered_at": "2026-11-29",
+      "current_decision": null,
+      "decision_date": null,
+      "historical_status_note": null,
+      "current_registry_verified_at": null,
+      "document_list_complete": false,
+      "drawing_revisions_reviewed": false,
+      "as_built_verified": false,
+      "georeference": null,
+      "license_status": "Not established for source documents; citation/index only",
+      "training_eligible": false,
+      "block_placement_eligible": false
+    },
+    {
+      "reference": "SMD/2021/0330",
+      "subject_summary": "Seasonal temporary stage",
+      "authority": "Staffordshire Moorlands District Council",
+      "site": "Alton Towers Resort",
+      "related_parent_references": [],
+      "discovery_source_urls": [
+        "https://www.altonstaffs.co.uk/downloads/Agenda-February-2024.pdf"
+      ],
+      "discovery_type": "parent_reference_discovery",
+      "discovered_at": "2026-11-29",
+      "current_decision": null,
+      "decision_date": null,
+      "historical_status_note": null,
+      "current_registry_verified_at": null,
+      "document_list_complete": false,
+      "drawing_revisions_reviewed": false,
+      "as_built_verified": false,
+      "georeference": null,
+      "license_status": "Not established for source documents; citation/index only",
+      "training_eligible": false,
+      "block_placement_eligible": false
+    },
+    {
+      "reference": "SMD/2017/0111",
+      "subject_summary": "SW8 amended path and planting conditions",
+      "authority": "Staffordshire Moorlands District Council",
+      "site": "Alton Towers Resort",
+      "related_parent_references": [
+        "SMD/2016/0315"
+      ],
+      "discovery_source_urls": [
+        "https://publicaccess.staffsmoorlands.gov.uk/portal/servlets/MajorContentiousDevelopmentservlet"
+      ],
+      "discovery_type": "council_register_search_index",
+      "discovered_at": "2026-11-29",
+      "current_decision": null,
+      "decision_date": null,
+      "historical_status_note": "Approved 2 June 2017 in indexed register; current register unverified",
+      "current_registry_verified_at": null,
+      "document_list_complete": false,
+      "drawing_revisions_reviewed": false,
+      "as_built_verified": false,
+      "georeference": null,
+      "license_status": "Not established for source documents; citation/index only",
+      "training_eligible": false,
+      "block_placement_eligible": false
+    },
+    {
+      "reference": "SMD/2016/0315",
+      "subject_summary": "SW8 rollercoaster, buildings, ground works and landscaping",
+      "authority": "Staffordshire Moorlands District Council",
+      "site": "Alton Towers Resort",
+      "related_parent_references": [],
+      "discovery_source_urls": [
+        "https://publicaccess.staffsmoorlands.gov.uk/portal/servlets/AttachmentShowServlet?ImageName=170690",
+        "https://publicaccess.staffsmoorlands.gov.uk/portal/servlets/MajorContentiousDevelopmentservlet"
+      ],
+      "discovery_type": "applicant_letter_and_register_discovery",
+      "discovered_at": "2026-11-29",
+      "current_decision": null,
+      "decision_date": null,
+      "historical_status_note": "Approval 31 August 2016 reported by 25 November 2016 applicant letter; current register unverified",
+      "current_registry_verified_at": null,
+      "document_list_complete": false,
+      "drawing_revisions_reviewed": false,
+      "as_built_verified": false,
+      "georeference": null,
+      "license_status": "Not established for source documents; citation/index only",
+      "training_eligible": false,
+      "block_placement_eligible": false
+    },
+    {
+      "reference": "SMD/2006/1032",
+      "subject_summary": "Adventure golf, landscaping and replacement parking",
+      "authority": "Staffordshire Moorlands District Council",
+      "site": "Alton Towers Resort",
+      "related_parent_references": [],
+      "discovery_source_urls": [
+        "https://publicaccess.staffsmoorlands.gov.uk/portal/servlets/MajorContentiousDevelopmentservlet"
+      ],
+      "discovery_type": "council_register_search_index",
+      "discovered_at": "2026-11-29",
+      "current_decision": null,
+      "decision_date": null,
+      "historical_status_note": "Approved 22 December 2006 in indexed register; current register unverified",
+      "current_registry_verified_at": null,
+      "document_list_complete": false,
+      "drawing_revisions_reviewed": false,
+      "as_built_verified": false,
+      "georeference": null,
+      "license_status": "Not established for source documents; citation/index only",
+      "training_eligible": false,
+      "block_placement_eligible": false
+    }
+  ]
+}

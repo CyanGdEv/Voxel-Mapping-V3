@@ -1,0 +1,16 @@
+[build-system]
+requires = ["scikit-build-core>=0.10,<1", "cmake>=3.18"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "voxel-mapper-bedrock-storage"
+version = "0.1.0"
+requires-python = ">=3.11"
+description = "Optional BSD LevelDB / zlib native storage for Voxel Mapper Studio"
+license = {text = "BSD-3-Clause AND Zlib"}
+
+[tool.scikit-build]
+wheel.packages = ["src/voxel_mapper_bedrock_storage"]
+wheel.py-api = "py3"
+cmake.build-type = "Release"
+sdist.exclude = ["build", "dist"]

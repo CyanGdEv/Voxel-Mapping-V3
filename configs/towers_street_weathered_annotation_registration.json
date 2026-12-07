@@ -1,0 +1,33 @@
+{
+  "homography_annotation_to_grid": [
+    [
+      0.18274005079387348,
+      0.1111155180305704,
+      374.0640339326978
+    ],
+    [
+      0.019954916396977176,
+      0.3154451937288969,
+      150.60099182203456
+    ],
+    [
+      -1.3686434009855292e-05,
+      0.00033006206553173396,
+      0.9999999999999999
+    ]
+  ],
+  "inliers": 156,
+  "matches": 191,
+  "median_inlier_residual_m": 0.39538283676782976,
+  "annotation_sha256": "4e4c0e2ab72cbfee3abdf9ebfd53024ed85c83b966b97a1894c17f4e010031f5",
+  "reference_mosaic_sha256": "5ce172d14bc7d4af2eb8798c7614b06a98190d4a5a4dee19c0ee1b6758230df3",
+  "reference_grid_transform": [
+    1,
+    0,
+    406912,
+    0,
+    -1,
+    343984
+  ],
+  "scope": "Purple Towers Street central strip only; explicit latest annotation overrides inferred brick"
+}

@@ -1,0 +1,211 @@
+{
+  "schema": "structural-context-audit-v1",
+  "source_hashes": {
+    "cloud": "c7e9e1265d2d681621516e732ecc30cdb27994a486eef2bdc373c75cf41a336a",
+    "dtm": "b9ba91a89a77b4b2a70bd47fd60155d3316988160fce451c453cc2e9d1afe9ee",
+    "osm": "10b3f5a12792c112ca2ba495a83b88ec7d3d7626d6011bbef6989b0ceaff4339",
+    "registration": "59374c6f9907e5b48f38e8710aa699d39ff914265133b1256c1a42ed65bfa8b1"
+  },
+  "source_survey_lineage": "Same EA survey as raw atlas; descriptors/context do not add independent votes",
+  "raw_points_scanned": 10537336,
+  "excluded_flags_noise_metadata": 425,
+  "areas": [
+    {
+      "area": {
+        "id": "west_structures",
+        "bounds_xzwh": [
+          0,
+          576,
+          512,
+          512
+        ],
+        "preview_offset_xz": [
+          0,
+          0
+        ]
+      },
+      "observed_points": 1545483,
+      "observed_voxels": 804299,
+      "elevated_voxels": 567338,
+      "vegetation_structure_review_voxels": 541,
+      "protected_ruin_columns": 1837,
+      "gap_review_candidates": 104,
+      "gap_methods": {
+        "planar_one_voxel_gap": 104
+      },
+      "model_inference": false,
+      "geometry_inference": true,
+      "production_blocks_changed": 0
+    },
+    {
+      "area": {
+        "id": "central_structures",
+        "bounds_xzwh": [
+          512,
+          192,
+          512,
+          512
+        ],
+        "preview_offset_xz": [
+          640,
+          0
+        ]
+      },
+      "observed_points": 976912,
+      "observed_voxels": 651292,
+      "elevated_voxels": 426868,
+      "vegetation_structure_review_voxels": 312,
+      "protected_ruin_columns": 0,
+      "gap_review_candidates": 91,
+      "gap_methods": {
+        "planar_one_voxel_gap": 91
+      },
+      "model_inference": false,
+      "geometry_inference": true,
+      "production_blocks_changed": 0
+    }
+  ],
+  "osm_transform_accuracy_m": -1.0,
+  "ride_search_corridor_m": 4,
+  "corridor_policy": "Context search radius, not measured track width or a structure volume",
+  "screenshots_policy": "Camera coordinates locate review areas only. Marker voxels are not recovered as labels.",
+  "model_trained": false,
+  "production_blocks_changed": 0,
+  "total_observed_points": 2522395,
+  "total_observed_voxels": 1455591,
+  "total_semantic_review_candidates": 853,
+  "total_geometry_review_candidates": 195,
+  "source_lidar_date": "2022-01-05",
+  "context_snapshot_date": "2026-11-29",
+  "epoch_alignment_verified": false,
+  "native_verification": {
+    "west": {
+      "schema": "complete-native-source-verification-v1",
+      "all_surface_cells_checked": 262144,
+      "all_raw_return_voxels_checked": 0,
+      "all_display_point_voxels_checked": 804403,
+      "inferred_geometry_preview": true,
+      "surface_return_voxel_overlaps": 92104,
+      "artificial_marker_platform_blocks": 1024,
+      "new_nonair_blocks": 975467,
+      "expected_nonair_blocks": 975467,
+      "source_chunks_checked": 1024,
+      "native_heightmap_columns_checked": 263168,
+      "native_heightmaps_match_observed_tops": true,
+      "source_payload_sha256": "2f884252209fc7d67d4e99c50773a2c0de5bee5c46fd537dbb5140a2a9637afc",
+      "world_archive_sha256": "85eed84283eb17fad3e4ceb808643d6b7d000aef04e47244153709b0c38db285",
+      "native_block_count_matches": true,
+      "minecraft_client_tested": false
+    },
+    "central": {
+      "schema": "complete-native-source-verification-v1",
+      "all_surface_cells_checked": 262144,
+      "all_raw_return_voxels_checked": 0,
+      "all_display_point_voxels_checked": 651383,
+      "inferred_geometry_preview": true,
+      "surface_return_voxel_overlaps": 84470,
+      "artificial_marker_platform_blocks": 1024,
+      "new_nonair_blocks": 830081,
+      "expected_nonair_blocks": 830081,
+      "source_chunks_checked": 1024,
+      "native_heightmap_columns_checked": 263168,
+      "native_heightmaps_match_observed_tops": true,
+      "source_payload_sha256": "baa0093309c7d132977542ed7962716560ab8be64c7acc4fe516859d179c7b2e",
+      "world_archive_sha256": "34e4be2e5ee41de2cc476eb28e8cb4cee6dedd7df2130aad6ffb0acf55dd4144",
+      "native_block_count_matches": true,
+      "minecraft_client_tested": false
+    }
+  },
+  "algorithm_replay": [
+    {
+      "area": "west_structures",
+      "current_algorithm_proposals": 104,
+      "exported_proposals": 104,
+      "identical": true
+    },
+    {
+      "area": "central_structures",
+      "current_algorithm_proposals": 91,
+      "exported_proposals": 91,
+      "identical": true
+    }
+  ],
+  "raw_records_preserved": 43229,
+  "raw_records_changed": 0,
+  "review_targets_accepted": 0,
+  "downloads": [
+    {
+      "path": "/workspace/experiments/Alton_Structure_Context_Review.mcworld",
+      "bytes": 8629728,
+      "sha256": "34e4be2e5ee41de2cc476eb28e8cb4cee6dedd7df2130aad6ffb0acf55dd4144"
+    },
+    {
+      "path": "/workspace/data/Alton_Structure_Context_Review_Queue.zip",
+      "bytes": 73795,
+      "sha256": "1c8b188c7fa2541d6c746034b2f559ff16b89508da8d83db6157680615c8546b"
+    },
+    {
+      "path": "/workspace/experiments/Alton_Structure_Context_Candidate_Map.png",
+      "bytes": 232291,
+      "sha256": "300fe379db1bed788e457c2f9b91c783c7def2c368a212800cb6944725534e7b"
+    }
+  ],
+  "implementation_sha256": {
+    "voxel_mapper/lidar_shells.py": "2bf7edfd84bd8aad0398acb16cf7935e399b1ebb268235d43d59ac7b088f0bb5",
+    "tools/audit_structure_context.py": "d81c10944bcb96b91781a8dc7f19be78415086e796b73685ca4d6b99b861c84a",
+    "tools/export_raw_preview.py": "2c697dbedd3609f12bea3d36191c4267df641c91bd25db41c0805f7be1f9d667",
+    "tools/verify_raw_preview.py": "4350ae02785061ad41c1ccc292f5581b85eac32466dc2e4965d860b7899153cc"
+  },
+  "point_preservation": [
+    {
+      "area": "west_structures",
+      "all_original_crop_point_positions_retained": 804299,
+      "point_colour_changes": 541,
+      "changes_only_at_flagged_semantic_review_voxels": true,
+      "inferred_connections_minimum_height_above_terrain_m": 2.5619964599609375
+    },
+    {
+      "area": "central_structures",
+      "all_original_crop_point_positions_retained": 651292,
+      "point_colour_changes": 312,
+      "changes_only_at_flagged_semantic_review_voxels": true,
+      "inferred_connections_minimum_height_above_terrain_m": 2.1649932861328125
+    }
+  ],
+  "local_validation": {
+    "suite_tests": 84,
+    "suite_optional_native_skips": 4,
+    "separate_native_tests": 11,
+    "passed": true
+  },
+  "bidirectional_review": {
+    "irregular_structure_class_review_voxels": {
+      "west_structures": 2788,
+      "central_structures": 1147
+    },
+    "total_irregular_structure_review_voxels": 3935,
+    "total_bidirectional_semantic_review_voxels": 4788,
+    "targets_ignored": 4788,
+    "markers": {
+      "source": "User confirmation in conversation, 29 November 2026",
+      "markers": [
+        {
+          "block_description": "white wool",
+          "semantic_target": "ride_support"
+        },
+        {
+          "block_description": "brown wool",
+          "semantic_target": "ride_track"
+        }
+      ],
+      "marked_saved_world_available": false,
+      "exact_marker_voxels_extracted": 0,
+      "labels_accepted": 0,
+      "policy": "Marker meanings are confirmed; exact marker coordinates await the saved world. Screenshots/camera proximity are not voxel ground truth. Irregular source class-6 geometry can also be real corners/joints/complex structures, so review flags do not imply vegetation."
+    },
+    "path": "/workspace/data/Alton_Structure_Bidirectional_Review_Queue.zip",
+    "bytes": 318312,
+    "sha256": "3d2ca914fd1fc9629e54cf0b80c624ee564008031a3f88eb25a26b4494c5bf4b",
+    "preview_display_unchanged": true
+  }
+}

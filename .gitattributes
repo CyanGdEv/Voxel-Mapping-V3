@@ -1,0 +1,13 @@
+# Preserve upstream formatting of vendored C/C++ sources and their licence text.
+native/bedrock_storage/vendor/** whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
+
+# Pinned text fixtures and source models must retain their committed bytes on Windows.
+* text=auto eol=lf
+*.py text eol=lf
+*.json text eol=lf
+*.pdf binary
+*.png binary
+*.jpg binary
+*.zip binary
+*.mcworld binary
+*.sqlite binary

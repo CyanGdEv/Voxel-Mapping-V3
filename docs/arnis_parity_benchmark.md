@@ -1,0 +1,7 @@
+# Arnis parity: benchmark protocol
+
+The automated offline furniture benchmark checks known exact counts, deterministic replay, chunk composition and zero changes to existing occupied blocks. It reports planning throughput, elapsed composition time and Python-traced allocation peak, not total RSS or native export time. Synthetic 128m and 512m squares are not evidence of field accuracy or competitor performance.
+
+A fair head-to-head must pin Arnis release/commit, Voxel commit, hardware, identical 1m scale, aligned AOI and vertical reference, Bedrock output, source acquisition dates and cold/warm cache runs. Record wall time, peak RSS, bytes fetched, output bytes, chunks, native reopen and client loading. Separately score surveyed path polygon IoU and width error, surface class accuracy against independent labels, roof height MAE, tree canopy and height error, landmark/ride completeness, protected-route clearance, and visually rated detail. Report unavailable data as unknown, not zero. Use held-out park areas and distinguish measured geometry from plausible templates. Publish source and configuration hashes and raw reports. The first synthetic benchmark must not be presented as Arnis being beaten.
+
+Recommended first AOIs: Towers Street (surfaces), Gardens (canopy and paths), Mutiny Bay (buildings), Wicker Man (track and structures), plus one unseen park. Run at least three repeats per scenario; report cold and warm timings separately.

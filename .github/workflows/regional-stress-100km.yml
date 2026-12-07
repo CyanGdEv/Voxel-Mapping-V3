@@ -1,0 +1,63 @@
+name: Regional 100 square kilometre stress test
+on:
+  push:
+    branches: ['codex/professional-desktop-overhaul']
+    paths: ['.github/workflows/regional-stress-100km.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: regional-100km-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BASELINE_RUN: '47169325854'
+      BASELINE_SHA: '4eaf60762005fea78dbaa5544c50d00b4aaec729'
+    steps:
+      - name: Verify successful 25 km2 prerequisite
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BASELINE_RUN" > baseline-run.json
+          test "$(jq -r .head_sha baseline-run.json)" = "$BASELINE_SHA"
+          test "$(jq -r .conclusion baseline-run.json)" = success
+          gh run download "$BASELINE_RUN" --repo "$GITHUB_REPOSITORY" --name Regional-25km-synthetic-metrics --dir baseline
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p=json.loads(Path("baseline/regional-5008.json").read_text())
+          assert p["passed"] is True and p["area_m2"]==25_080_064 and p["chunks"]==97_969
+          assert p["native_records_identical"] is True and p["seam_audit"]["passed"] is True
+          assert p["seam_audit"]["different_voxels"]==0 and p["paid_api_requests"]==0
+          assert len(p["worker_cases"])>=2
+          for row in p["worker_cases"]:
+              assert row["archive_roundtrip_passed"] and row["full_volume_voxels_checked"]==9_630_744_576
+          print("25 km2 prerequisite verified.")
+          PY
+  benchmark:
+    needs: gate
+    runs-on: windows-2022
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - run: python -m pip install ./native/bedrock_storage
+      - run: python -m pip install -e ".[gis]" psutil
+      - name: Synthetic 100 km2 native assembly and readback
+        run: python -m voxel_mapper.studio.regional_stress benchmark-100km-private --report benchmark-results/regional-10000.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Regional-100km-synthetic-metrics
+          path: benchmark-results/*.json
+          retention-days: 14

@@ -1,0 +1,96 @@
+{
+  "schema": "user-paving-recipes-v1",
+  "label_namespace": "path_palette_appearance",
+  "palettes": {
+    "1": [
+      [
+        "brick_block",
+        40
+      ],
+      [
+        "hardened_clay",
+        30
+      ],
+      [
+        "polished_granite",
+        20
+      ],
+      [
+        "acacia_planks",
+        10
+      ]
+    ],
+    "2": [
+      [
+        "packed_mud",
+        35
+      ],
+      [
+        "brown_mushroom_block",
+        25
+      ],
+      [
+        "brown_terracotta",
+        20
+      ],
+      [
+        "mud_bricks",
+        15
+      ],
+      [
+        "acacia_planks",
+        5
+      ]
+    ],
+    "3": [
+      [
+        "gray_concrete",
+        70
+      ],
+      [
+        "gray_wool",
+        30
+      ]
+    ],
+    "4": [
+      [
+        "stone_bricks",
+        35
+      ],
+      [
+        "stone",
+        20
+      ],
+      [
+        "andesite",
+        15
+      ],
+      [
+        "polished_andesite",
+        15
+      ],
+      [
+        "cracked_stone_bricks",
+        10
+      ],
+      [
+        "cobblestone",
+        5
+      ]
+    ]
+  },
+  "block_states": {
+    "brown_mushroom_block": {
+      "huge_mushroom_bits": 14
+    }
+  },
+  "weights_source": "user_2026-11-30",
+  "labels": {
+    "1": "Red Brick Paving",
+    "2": "Brown Brick Paving",
+    "3": "Asphalt",
+    "4": "Stone Paving"
+  },
+  "geometry_changed": false,
+  "procedural_weathering_separate_from_base_recipe": true
+}

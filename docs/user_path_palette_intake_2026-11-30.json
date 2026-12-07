@@ -1,0 +1,18 @@
+{
+  "schema": "user-path-appearance-intake-v1",
+  "provided_date": "2026-11-30",
+  "label_namespace": "path_palette_appearance",
+  "classes": {"1": "red_terracotta_mix", "2": "warm_tan_brown_mix", "3": "dark_grey", "4": "light_grey_stone_mix", "255": "unknown_ignore"},
+  "source": "User supplied numbered aerial screenshots and Minecraft palette reference in chat",
+  "annotation_scope": "Numbered examples are sparse semantic appearance cues, not precise mask boundaries",
+  "georegistration_status": "pending_map_share_link_and_clean_source_alignment",
+  "imagery_capture_date": null,
+  "imagery_licence": "unverified; public ArcGIS visibility alone does not establish training or redistribution rights",
+  "training_executed": false,
+  "new_registered_labels": 0,
+  "world_changes": 0,
+  "occluded_prediction_authorised": true,
+  "inference_policy": "Separate inferred appearance from reviewed labels; preserve surveyed geometry and material transitions; abstain when nearby labels conflict or evidence is too distant",
+  "palette_block_weights": null,
+  "notes": ["No numerical equivalence to existing ground/material label IDs.", "Do not train on red numbers, phone UI, notifications, tree canopies or unreviewed hidden paving.", "Oblique screenshots need geometric registration; do not assume uniform north-up metre scale.", "Exact block identities and blend ratios in the reference are not fully established.", "Multiple zooms/rotations of the same aerial source are one source lineage and one geographical validation group."]
+}

@@ -1,0 +1,9 @@
+# Step placement and diagnostic marker repair
+
+Corrected earlier step placement: stairs had replaced ground-level blocks rather than sitting above supported ground to join the next elevation. Restored those original ground cells, then added 299 uphill-oriented stone stairs and 129 bottom-slab multi-direction landings at mapped step locations. Multi-direction low spots use slabs rather than conflicting stair orientations. These are DTM-based inferred transitions, not surveyed riser positions.
+
+Removed orange step markers and replaced remaining light-grey diagnostic boundaries with the user-selected stone pattern at their existing heights. No new wall-height interpretation. Mapped step transitions take precedence over previously inferred retaining-wall blocks: only recorded inferred wall/marker positions may be cleared for headroom; white building outlines, bridges and other geometry remain protected.
+
+Exported `/workspace/shared/downloads/os-structures/Alton_Gardens_Steps_Slabs_Final.mcworld`. 6,015 edit operations; final states independently verified through native readback, including stair orientation and slab half states. All placed transitions have two blocks clear above. No orange/light-grey markers remain at the mapped source placements. The bridge's connected deck/headroom check still passes. Original baseline unchanged. Seven targeted tests pass.
+
+Four native-obstructed transition candidates and six terrain edges rising more than one block remain unresolved. The complete stair network is NOT certified walkable, and Minecraft-client testing remains outstanding. Local direction/slab repairs do not establish full route traversal. The exact edits, placements and unresolved edge coordinates are in the adjacent JSON receipt. Abandoned intermediate export attempts are not the final deliverable.
