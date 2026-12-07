@@ -17,8 +17,17 @@ Alternatively use `--gis` with an existing GB config. GIS collection is opt-in f
 | Living England Phase 4 | Habitat | Keep original habitat attributes, not per-block training labels |
 | NFI GB 2024 | Woodland/open-area type | Context only; no tree counts or individual canopy geometry inferred |
 | NHLE points/polygons/gardens | Heritage location and designation | Context only; designation boundaries are not wall outlines |
+| Northumberland County Council public rights of way | County rights-of-way lines | Context only; linework does not establish path width, material or independent positional accuracy |
 
 `gis-evidence.geojson` is clipped WGS84 evidence; `gis-report.json` records source metadata, lineage, query counts and per-source failures; the existing quality report includes the GIS summary. Existing feature geometry is preserved and annotated with building footprint agreement. Opt-in `gis.promote_missing_footprints=true` permits isolated OS footprints to enter the existing approximate extruder; strict mode rejects this option. No measured height or base elevation is supplied. Do not use these draft blocks as surveyed building shells.
+
+The Northumberland source is queried by the selected bounding box. Its exact
+coverage is not independently known: in the context grid, unmapped cells stay
+unknown even when the query succeeds. Returned path lines are contextual
+evidence, not automatically created blocks. The source edit date is a record
+update, not a confirmed survey date. The GIS report retains the council's OGL
+attribution and records that positional accuracy has not been independently
+verified.
 
 ## Other identified open datasets
 

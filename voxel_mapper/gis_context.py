@@ -177,13 +177,14 @@ def write_context_grid(bounds, features, layers, output, *, landcover_report=Non
         geoms = by_source[sid]
         status = layer["status"]
         arr = np.full(dims,255,dtype=np.uint8)
-        if status in ("available","no_intersections"):
+        if status in ("available","no_intersections") and layer.get("coverage_known", True):
             arr[inside]=0
         if status in ("available","partial") and geoms:
             mask = rasterize([(g,1) for g in geoms],out_shape=dims,transform=affine,dtype="uint8",all_touched=True)
             arr[(mask==1)&inside]=1
         channels.append(arr)
-        metadata.append({"source_id":sid,"status":status,"encoding":{"0":"not mapped","1":"mapped","255":"unknown"},
+        metadata.append({"source_id":sid,"status":status,"coverage_known":layer.get("coverage_known", True),
+                         "encoding":{"0":"not mapped","1":"mapped","255":"unknown"},
                          "all_touched":True,"mapped_cells":int((arr==1).sum())})
     if landcover_report is not None:
         from .landcover import CLASSES

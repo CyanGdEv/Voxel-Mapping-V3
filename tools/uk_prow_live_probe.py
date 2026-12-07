@@ -1,6 +1,7 @@
 """Verify a small, licensed public-rights-of-way sample on the live service."""
 import json
 import sys
+import tempfile
 from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -59,9 +60,25 @@ def main(output):
             raise ValueError('Feature query returned unexpected geometry')
         samples.append({'layer': layer_id, 'name': metadata.get('name'),
                         'attribution': metadata.get('copyrightText'),
-                        'sample': collection})
+                        'sample_count': len(collection['features'])})
     if not samples:
         raise ValueError('No supported right-of-way line samples found in the test area')
+    from shapely.geometry import shape
+    from voxel_mapper.gis_context import write_context_grid
+    from voxel_mapper.open_gis import SOURCES, collect
+
+    source = next(s for s in SOURCES if s['id'] == 'northumberland-prow')
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        features, report = collect(BBOX, {'sources': [source['id']]}, root)
+        layer = report['layers'][0]
+        if layer['status'] != 'available' or not features or layer['coverage_known']:
+            raise ValueError('Registry adapter did not return usable unknown-coverage line evidence')
+        point = shape(features[0]['geometry']).representative_point()
+        bounds = [point.x-.0007, point.y-.0004, point.x+.0007, point.y+.0004]
+        grid = write_context_grid(bounds, features, [layer], root)
+        if not grid['channels'][0]['mapped_cells'] or grid['channels'][0]['coverage_known']:
+            raise ValueError('Rights-of-way line did not reach the contextual grid')
     output = Path(output)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps({'dataset': DATASET, 'licence': 'UK Open Government Licence',
@@ -69,7 +86,10 @@ def main(output):
                                   'catalogue': 'https://www.data.gov.uk/dataset/' + DATASET,
                                   'service': SERVICE, 'bbox_wgs84': BBOX,
                                   'limitations': 'Line context only; no measured width or surface.',
-                                  'samples': samples}, indent=2))
+                                  'samples': samples, 'integration': {
+                                      'accepted_features': len(features),
+                                      'context_mapped_cells': grid['channels'][0]['mapped_cells'],
+                                      'coverage_known': layer['coverage_known']}}, indent=2))
     print('Retrieved public-rights-of-way samples from', len(samples), 'line layer(s)')
 
 

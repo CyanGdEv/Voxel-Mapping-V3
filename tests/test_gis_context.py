@@ -75,5 +75,20 @@ class GeometryReview(unittest.TestCase):
                 self.assertNotIn(0,np.unique(grid["channels"][0]))
                 self.assertTrue(np.all(grid["channels"][1:]==255))
 
+    @unittest.skipIf(rasterio is None,"install .[gis]")
+    def test_unknown_regional_coverage_preserves_positive_lines_only(self):
+        path=f("prow",LineString([(-1.8998,52.9802),(-1.8995,52.9806)]),
+               gis_role="rights_of_way",source_id="northumberland-prow")
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            layers=[{"source_id":"northumberland-prow","status":"available","coverage_known":False},
+                    {"source_id":"outside","status":"no_intersections","coverage_known":False}]
+            result=write_context_grid(BOUNDS,[path],layers,root)
+            with np.load(root/result["path"]) as grid:
+                self.assertIn(1,np.unique(grid["channels"][0]))
+                self.assertNotIn(0,np.unique(grid["channels"][0]))
+                self.assertTrue(np.all(grid["channels"][1]==255))
+            self.assertFalse(result["channels"][0]["coverage_known"])
+
 if __name__=="__main__":
     unittest.main()

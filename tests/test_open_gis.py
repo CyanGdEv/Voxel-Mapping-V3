@@ -2,7 +2,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from shapely.geometry import box, mapping
+from shapely.geometry import box, mapping, LineString
 from voxel_mapper.open_gis import SOURCES, acquire, collect, fuse
 
 class Response:
@@ -80,6 +80,26 @@ class GIS(unittest.TestCase):
         collection={"features":[]}
         self.assertEqual(fuse(collection,[f],promote_missing=True)["draft_footprints_added"],0)
         self.assertEqual(collection["features"],[])
+
+    def test_rights_of_way_keep_only_source_fields_and_context(self):
+        source = next(s for s in SOURCES if s['id'] == 'northumberland-prow')
+        def get(url, params, timeout):
+            if not url.endswith('/query'):
+                return Response({'objectIdField':'OBJECTID','supportedQueryFormats':'geoJSON','maxRecordCount':10})
+            if params.get('returnIdsOnly'):
+                return Response({'objectIds':[1]})
+            self.assertEqual(params['outFields'], 'OBJECTID,KEYID,TYPE_TEXT,EditDate')
+            item = feature(1, LineString([(-1.99,52.1),(-1.98,52.2)]))
+            item['properties'].update(KEYID='1/2', TYPE_TEXT='Footpath', EditDate=123, Creator='private')
+            return Response({'type':'FeatureCollection','features':[item]})
+        features, report = acquire(source,self.bounds,get=get)
+        self.assertEqual(report['status'], 'available')
+        self.assertFalse(report['coverage_known'])
+        self.assertEqual(features[0]['properties']['TYPE_TEXT'], 'Footpath')
+        self.assertNotIn('Creator',features[0]['properties'])
+        collection = {'features':[]}
+        self.assertEqual(fuse(collection,features,promote_missing=True)['draft_footprints_added'],0)
+        self.assertEqual(collection['features'],[])
 
     def test_cache_reuse_integrity_and_bounds(self):
         with tempfile.TemporaryDirectory() as td:

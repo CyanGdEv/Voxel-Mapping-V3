@@ -64,6 +64,11 @@ SOURCES = (
     source("ne-priority-habitats", "https://services.arcgis.com/JJzESW51TqeY9uat/arcgis/rest/services/Priority_Habitats_Inventory_England/FeatureServer/0",
            "habitat_context", "natural-england-os-forestry-derived", "© Natural England; Contains OS data © Crown copyright and database right; Cumbria Biodiversity Data Centre/Cumbria Wildlife Trust CC-BY-4.0",
            "https://services.arcgis.com/JJzESW51TqeY9uat/arcgis/rest/services/Priority_Habitats_Inventory_England/FeatureServer/0/metadata?f=html&format=default"),
+    {**source("northumberland-prow", "https://services2.arcgis.com/LrUbY6lLLgV3tEa5/arcgis/rest/services/PRoW_rowwork_ln_MASTER_view/FeatureServer/0",
+           "rights_of_way", "northumberland-county-council", "Contains Northumberland County Council information licensed under the Open Government Licence v3.0",
+           "https://www.data.gov.uk/dataset/92081172-2856-47d0-8034-a37b57f50c60"),
+     "out_fields":["KEYID","TYPE_TEXT","EditDate"], "coverage_known":False,
+     "geometry_confidence":"official linework; independent positional accuracy not verified"},
 )
 
 def _json(get, url, params):
@@ -99,12 +104,14 @@ def acquire(layer, bounds, *, get=requests.get, max_features=10000):
     if len(ids) > max_features:
         raise ValueError("Feature budget exceeded; split AOI")
     limit = max(1, min(int(meta.get("maxRecordCount") or 100), 100))
+    selected_fields = layer.get("out_fields")
+    out_fields = ",".join(dict.fromkeys([oid, *selected_fields])) if selected_fields is not None else "*"
     area = box(*bounds)
     features, rejected, outside = [], [], 0
     for start in range(0,len(ids),limit):
         batch = ids[start:start+limit]
         result = _json(get, url+"/query", {"objectIds":",".join(map(str,batch)),
-            "outFields":"*","returnGeometry":"true","returnZ":"false","returnM":"false",
+            "outFields":out_fields,"returnGeometry":"true","returnZ":"false","returnM":"false",
             "outSR":4326,"f":"geojson"})
         if result.get("type") != "FeatureCollection" or result.get("exceededTransferLimit"):
             raise ValueError("Invalid or truncated feature batch")
@@ -115,6 +122,8 @@ def acquire(layer, bounds, *, get=requests.get, max_features=10000):
             if ident not in batch or ident in returned:
                 raise ValueError("Unexpected or repeated object ID")
             returned.add(ident)
+            if selected_fields is not None:
+                props = {key:value for key,value in props.items() if key in (oid, *selected_fields)}
             try:
                 geom = shape(f["geometry"])
                 if geom.is_empty or not geom.is_valid:
@@ -138,6 +147,7 @@ def acquire(layer, bounds, *, get=requests.get, max_features=10000):
         "matched_ids":len(ids),"accepted":len(features),"rejected":rejected,
         "outside_or_touch_only":outside,"layer_name":meta.get("name"),
         "retrieved_at":datetime.now(timezone.utc).isoformat(),
+        "coverage_known":layer.get("coverage_known", True),
         "coverage_note":"AOI intersection only; completeness and accuracy not certified"}
 
 def collect(bounds, settings, output, *, get=requests.get):
