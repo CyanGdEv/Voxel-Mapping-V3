@@ -859,3 +859,4 @@ The [dense Wicker Man trestle reconstruction](docs/wicker-dense-trestle.md) reco
 smaller outer footing marks as well as main support rows. Timber uprights and
 straight crossmembers use separate planes from nether-brick diagonals, with
 oriented gate joints and trapdoor plates. Blocked source positions are reported.
+The Alton workflow automatically passes verified replay catalogues into Wicker generation and preserves them in the next source bundle. New application references and pinned drawings no longer depend on the historical seed catalogue. See [automatic generation handoff](docs/source-bundles.md#automatic-generation-handoff) for local options and validation.
