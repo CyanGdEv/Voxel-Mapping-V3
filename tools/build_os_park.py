@@ -179,9 +179,9 @@ def path_audit(packed,source):
             "wall_columns":meta["counts"]["wall_columns"],"roof_cells":meta["counts"]["roof_cells"],"forest_generation":meta.get("forest_generation"),
             "material_accuracy_verified":False,"geometry_accuracy_verified":False}
 
-def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_report=None,prior_world=None,prior_report=None,progress=None,terrain_preview=None,public_elevation_cache=None,public_os_cache=None,public_landcover_cache=None,lidar_materials=False,public_lidar_cache=None,reviewed_materials=None,registered_rgb=None,registered_rgb_receipt=None,material_completion=False,extra_material_sources=False,expanded_lidar=False,connected_materials=False,lidar_calibration=False,explicit_material_areas=False,trees_enabled=False):
+def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_report=None,prior_world=None,prior_report=None,progress=None,terrain_preview=None,public_elevation_cache=None,public_os_cache=None,public_landcover_cache=None,lidar_materials=False,public_lidar_cache=None,reviewed_materials=None,registered_rgb=None,registered_rgb_receipt=None,material_completion=False,extra_material_sources=False,expanded_lidar=False,connected_materials=False,lidar_calibration=False,explicit_material_areas=False,trees_enabled=False,premium_os_cache=None):
     from concurrent.futures import ThreadPoolExecutor
-    started=time.perf_counter();timings={};public_cache_results={}
+    started=time.perf_counter();timings={};public_cache_results={};premium_cache_results={}
     emit=progress or (lambda stage:None)
     acquisition_workers=int(os.environ.get('VOXEL_OS_WORKERS','2'))
     if not 1<=acquisition_workers<=4:raise ValueError('OS workers must be 1..4')
@@ -194,6 +194,7 @@ def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_rep
     config['explicit_material_areas']=bool(explicit_material_areas)
     bounds=config["bounds_bng"];source.mkdir(parents=True,exist_ok=True)
     if fetch_os and reuse_sources:raise ValueError('Cannot fetch and reuse sources together')
+    if premium_os_cache is not None and (reuse_sources or not fetch_os):raise ValueError('Automatic premium cache requires acquisition mode')
     def timed_task(name, fn, *args, **kwargs):
         t=time.perf_counter();emit(name+'_start')
         try:
@@ -202,7 +203,9 @@ def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_rep
             timings[name+'_s']=time.perf_counter()-t
             emit(name+'_end')
     def base_os():
-        if fetch_os:acquire_os(source/"os",bounds,workers=acquisition_workers,cache_root=public_os_cache)
+        if fetch_os:
+            if premium_os_cache is None:acquire_os(source/"os",bounds,workers=acquisition_workers,cache_root=public_os_cache)
+            else:premium_cache_results["mastermap"]=premium_os_cache.acquire(source/"os","os",lambda:acquire_os(source/"os",bounds,workers=acquisition_workers,cache_root=public_os_cache))
         return verify_os(source/"os",bounds)
     def base_elevation(surface):
         path=source/("ea-dsm.tif" if surface else "ea-dtm.tif")
@@ -251,6 +254,9 @@ def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_rep
         from voxel_mapper.ngd_park import acquire as acquire_ngd
         from voxel_mapper.material_pipeline import collect as collect_materials
         from tools.acquire_ride_guides import acquire as acquire_ride_guides
+        def ngd_sources():
+            if premium_os_cache is None:return acquire_ngd(source,bounds,workers=acquisition_workers,progress=emit)
+            premium_cache_results['ngd']=premium_os_cache.acquire(source/'ngd','ngd',lambda:acquire_ngd(source,bounds,workers=acquisition_workers,progress=emit))
         def wet_catalogue():
             bathy=source/'bathymetry';bathy.mkdir(exist_ok=True)
             (bathy/'catalogue.json').write_text(json.dumps(discover(bounds),indent=2))
@@ -274,7 +280,7 @@ def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_rep
             from voxel_mapper.habitat_context import acquire_vegetation
             return acquire_vegetation(bounds,source,public_lidar_cache)
         with ThreadPoolExecutor(max_workers=4) as pool:
-            jobs=[pool.submit(timed_task,'os_ngd',acquire_ngd,source,bounds,workers=acquisition_workers,progress=emit),
+            jobs=[pool.submit(timed_task,'os_ngd',ngd_sources),
                   pool.submit(timed_task,'material_evidence',collect_materials,source,park),
                   pool.submit(timed_task,'bathymetry',wet_catalogue),pool.submit(timed_task,'osm_guides',osm_sources),
                   pool.submit(timed_task,'landcover_context',landcover_context),
@@ -318,6 +324,9 @@ def run(park,source,output,fetch_os=False,*,reuse_sources=False,source_cache_rep
     timings["native_export_s"]=time.perf_counter()-stage
     report["incremental_chunks"]=result["incremental_chunks"]
     report["public_elevation_cache"]=public_cache_results
+    report["premium_os_cache"]=premium_cache_results
+    if premium_cache_results:
+        report["source_reuse"]={"status":"automatic_premium_cache","os_mastermap_requests":premium_cache_results["mastermap"]["requests"],"ngd_requests":premium_cache_results["ngd"]["requests"]}
     report["performance"]={"acquisition_workers":acquisition_workers,"native":result["performance"],"stages_s":{k:round(v,3) for k,v in timings.items()}}
     for key in ("park","shape","bounds_bng","grid_transform","vertical_offset_m"):report[key]=result[key]
     report["construction_guides"]=metadata["construction_guides"]

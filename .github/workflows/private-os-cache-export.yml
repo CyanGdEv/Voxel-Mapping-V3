@@ -1,0 +1,59 @@
+name: Private cached OS park export
+on:
+  workflow_dispatch:
+    inputs:
+      park:
+        type: choice
+        options: [alton-towers, chessington]
+        required: true
+      authorised_cache_retention:
+        description: Confirm licence permits retention in configured private storage
+        type: boolean
+        required: true
+        default: false
+      refresh:
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: private-os-cache-${{ inputs.park }}
+  cancel-in-progress: false
+jobs:
+  export:
+    if: github.event.repository.private == true && inputs.authorised_cache_retention == true
+    runs-on: [self-hosted, voxel-private]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install '.[gis,bedrock,structure-train]' 'cryptography>=44,<48'
+      - run: python -m unittest discover -s tests -p test_premium_os_cache.py -v
+      - name: Cached private export
+        env:
+          OS_DATA_HUB_API_KEY: ${{ secrets.OS_DATA_HUB_API_KEY }}
+          OS_WORLD_EXPORT_PASSPHRASE: ${{ secrets.OS_WORLD_EXPORT_PASSPHRASE }}
+          OS_SOURCE_CACHE_PASSPHRASE: ${{ secrets.OS_SOURCE_CACHE_PASSPHRASE }}
+          CACHE_DIR: ${{ vars.VOXEL_OS_CACHE_DIR }}
+          PARK: ${{ inputs.park }}
+          REFRESH: ${{ inputs.refresh }}
+        shell: bash
+        run: |
+          test -n "$CACHE_DIR"
+          test -d "$CACHE_DIR"
+          cache="$(realpath "$CACHE_DIR")"
+          workspace="$(realpath "$GITHUB_WORKSPACE")"
+          [[ "$cache" != "$workspace" && "$cache" != "$workspace/"* && "$workspace" != "$cache/"* ]]
+          args=()
+          if [[ "$REFRESH" == true ]]; then args+=(--refresh-os-cache); fi
+          python -m tools.run_encrypted_os_park --park "$PARK" --encrypted "encrypted/$PARK-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.zip.enc" --os-cache-dir "$cache" --authorised-cache-retention "${args[@]}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: encrypted-os-${{ inputs.park }}
+          path: encrypted/*-${{ github.run_id }}-${{ github.run_attempt }}.zip.enc
+          if-no-files-found: error
+          retention-days: 3
