@@ -4,7 +4,7 @@ on:
     inputs:
       config:
         description: Repository JSON configuration path
-        default: examples/area.json
+        default: examples/chessington.json
         required: true
       features:
         description: Optional repository WGS84 GeoJSON path; blank fetches OSM

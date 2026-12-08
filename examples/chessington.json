@@ -1,0 +1,8 @@
+{
+  "bbox": [-0.329, 51.343, -0.317, 51.351],
+  "voxel_size_m": 1,
+  "max_area_m2": 4000000,
+  "max_voxels": 5000000,
+  "strict": false,
+  "sources": []
+}
