@@ -2,6 +2,7 @@ import argparse
 import hashlib
 import json
 import math
+import time
 from pathlib import Path
 
 import requests
@@ -11,14 +12,29 @@ from shapely.ops import transform
 from shapely.validation import explain_validity
 
 
+OVERPASS_ENDPOINTS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"]
 KINDS = {"building": "building", "highway": "path", "waterway": "water"}
 
 
 def fetch_osm(bounds):
     west, south, east, north = bounds
     query = f'[out:json][timeout:120];(way({south},{west},{north},{east});relation["type"="multipolygon"]({south},{west},{north},{east}););out geom;'
-    response = requests.post("https://overpass-api.de/api/interpreter", data={"data": query}, headers={"User-Agent": "voxel-mapper/3.1 (https://github.com/CyanGdEv/Voxel-Mapping-V3)"}, timeout=180)
-    response.raise_for_status()
+    headers = {"User-Agent": "voxel-mapper/3.1 (https://github.com/CyanGdEv/Voxel-Mapping-V3)"}
+    last_error = None
+    for attempt in range(3):
+        for endpoint in OVERPASS_ENDPOINTS:
+            try:
+                response = requests.post(endpoint, data={"data": query}, headers=headers, timeout=180)
+                response.raise_for_status()
+                break
+            except requests.RequestException as error:
+                last_error = error
+                time.sleep(5 * (attempt + 1))
+        else:
+            continue
+        break
+    else:
+        raise last_error
     data = response.json()
     if data.get("remark"):
         raise ValueError("Overpass returned incomplete data: " + data["remark"])
