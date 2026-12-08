@@ -4,5 +4,6 @@
   "max_area_m2": 4000000,
   "max_voxels": 5000000,
   "strict": false,
+  "enrich": ["os_ngd", "overture", "ea_lidar"],
   "sources": []
 }

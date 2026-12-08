@@ -164,9 +164,14 @@ def main():
         collection, raw, skipped = fetch_osm(config["bbox"])
         (output / "osm-raw.json").write_text(json.dumps(raw))
         config.setdefault("sources", []).append({"id": "osm", "url": "https://www.openstreetmap.org/copyright", "license": "ODbL-1.0"})
+    enrichment = {}
+    if config.get("enrich"):
+        from .uk_sources import enrich
+        enrichment = enrich(config, collection, set(config["enrich"]))
     (output / "input.geojson").write_text(json.dumps(collection))
     report = build(config, collection, output)
     report["skipped_osm"] = skipped
+    report["enrichment"] = enrichment
     (output / "quality-report.json").write_text(json.dumps(report, indent=2))
     if config.get("strict", False) and (report["issues"] or skipped or not report["features"]):
         raise SystemExit("Strict accuracy gate failed; inspect quality-report.json")

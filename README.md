@@ -8,6 +8,18 @@ Open Actions → Voxel Mapper 3.1 → Run workflow. Supply a committed JSON conf
 
 `examples/area.json` is a small demonstration bounding box, not a surveyed theme park boundary. Strict mode deliberately fails when features contain assumptions, invalid geometries, skipped relations, or no usable features. Artifacts are retained on strict failure so evidence can be reviewed. Disable strict only to generate an explicitly approximate draft.
 
+## UK enrichment sources
+
+Add `"enrich"` to the configuration to improve heights and terrain (install with `pip install '.[uk]'`). Sources apply in this order and never override explicit heights already on a feature:
+
+| Key | Source | Adds |
+| --- | --- | --- |
+| `os_ngd` | OS Data Hub NGD building parts (needs `OS_DATA_HUB_KEY`; set it as a repository secret) | Building heights |
+| `overture` | Overture Maps buildings (ODbL) | Building heights and footprints OSM lacks |
+| `ea_lidar` | Environment Agency LIDAR Composite 1 m DTM/DSM (OGL v3, England only) | Base elevation (ODN) and heights from DSM minus DTM (90th percentile, at least 2 m) |
+
+OSM `building:levels` is also converted to height at 3.2 m per level. Every enriched property records its origin in `height_source` or `base_elevation_source`, and `quality-report.json` includes an `enrichment` summary. See `examples/chessington.json`.
+
 ## Local execution
 
 ```sh
