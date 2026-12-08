@@ -173,7 +173,7 @@ def main():
     report["skipped_osm"] = skipped
     report["enrichment"] = enrichment
     (output / "quality-report.json").write_text(json.dumps(report, indent=2))
-    if config.get("strict", False) and (report["issues"] or skipped or not report["features"]):
+    if config.get("strict", False) and (report["issues"] or skipped or any("error" in r for r in enrichment.values()) or not report["features"]):
         raise SystemExit("Strict accuracy gate failed; inspect quality-report.json")
 
 

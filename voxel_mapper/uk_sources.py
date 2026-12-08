@@ -3,6 +3,8 @@ import json
 import os
 import re
 import subprocess
+import sys
+import time
 import tempfile
 from pathlib import Path
 
@@ -27,6 +29,15 @@ SOURCES = {
     "ea-lidar": {"id": "ea-lidar", "url": "https://environment.data.gov.uk/dataset/lidar-composite-dtm-1m",
                  "license": "OGL-UK-3.0", "vertical_datum": "ODN (Newlyn)"},
 }
+
+
+def get_with_retry(url, params=None, attempts=5, **kwargs):
+    for attempt in range(attempts):
+        response = requests.get(url, params=params, headers=USER_AGENT, **kwargs)
+        if response.status_code not in (429, 502, 503, 504) or attempt == attempts - 1:
+            response.raise_for_status()
+            return response
+        time.sleep(float(response.headers.get("Retry-After", 0)) or 10 * (attempt + 1))
 
 
 def register_source(config, key):
@@ -62,8 +73,7 @@ def fetch_os_ngd_buildings(bbox, key):
     features, url = [], OS_NGD_ITEMS
     params = {"bbox": f"{west},{south},{east},{north}", "limit": 100, "key": key}
     while url:
-        response = requests.get(url, params=params, headers=USER_AGENT, timeout=120)
-        response.raise_for_status()
+        response = get_with_retry(url, params, timeout=120)
         page = response.json()
         features.extend(page.get("features", []))
         url = next((link["href"] for link in page.get("links", []) if link.get("rel") == "next"), None)
@@ -143,16 +153,14 @@ def fetch_ea_raster(kind, bbox_bng, pad=20):
     import rasterio
     from rasterio.io import MemoryFile
     base = EA_BASE.format(kind)
-    capabilities = requests.get(base, params={"service": "WCS", "version": "2.0.1", "request": "GetCapabilities"}, headers=USER_AGENT, timeout=120)
-    capabilities.raise_for_status()
+    capabilities = get_with_retry(base, {"service": "WCS", "version": "2.0.1", "request": "GetCapabilities"}, timeout=120)
     coverage = next((c for c in re.findall(r"<wcs:CoverageId>([^<]*)", capabilities.text) if "Elevation" in c), None)
     if not coverage:
         raise ValueError(f"No elevation coverage found for {kind}")
     minx, miny, maxx, maxy = bbox_bng
     params = [("service", "WCS"), ("version", "2.0.1"), ("request", "GetCoverage"), ("coverageId", coverage), ("format", "image/tiff"),
               ("subset", f"E({int(minx - pad)},{int(maxx + pad)})"), ("subset", f"N({int(miny - pad)},{int(maxy + pad)})")]
-    response = requests.get(base, params=params, headers=USER_AGENT, timeout=300)
-    response.raise_for_status()
+    response = get_with_retry(base, params, timeout=300)
     with MemoryFile(response.content) as memory, memory.open() as dataset:
         return Raster(dataset.read(1), dataset.transform, dataset.nodata)
 
@@ -193,6 +201,24 @@ def apply_lidar(collection, bbox):
     return stats
 
 
+def os_ngd_step(config, collection, bbox):
+    key = os.environ.get("OS_DATA_HUB_KEY")
+    if not key:
+        return {"skipped": "OS_DATA_HUB_KEY not set"}
+    register_source(config, "os-ngd")
+    return merge_buildings(collection, fetch_os_ngd_buildings(bbox, key), "os-ngd", _ngd_height, add_unmatched=False)
+
+
+def overture_step(config, collection, bbox):
+    register_source(config, "overture")
+    return merge_buildings(collection, fetch_overture_buildings(bbox), "overture", _overture_height)
+
+
+def lidar_step(config, collection, bbox):
+    register_source(config, "ea-lidar")
+    return apply_lidar(collection, bbox)
+
+
 def enrich(config, collection, enabled):
     """Apply configured UK sources in precedence order; returns a report dict."""
     bbox = config["bbox"]
@@ -204,18 +230,12 @@ def enrich(config, collection, enabled):
             if height:
                 properties["height_m"] = height
                 properties["height_source"] = "osm building:levels"
-    if "os_ngd" in enabled:
-        key = os.environ.get("OS_DATA_HUB_KEY")
-        if key:
-            register_source(config, "os-ngd")
-            features = fetch_os_ngd_buildings(bbox, key)
-            report["os_ngd"] = merge_buildings(collection, features, "os-ngd", _ngd_height, add_unmatched=False)
-        else:
-            report["os_ngd"] = {"skipped": "OS_DATA_HUB_KEY not set"}
-    if "overture" in enabled:
-        register_source(config, "overture")
-        report["overture"] = merge_buildings(collection, fetch_overture_buildings(bbox), "overture", _overture_height)
-    if "ea_lidar" in enabled:
-        register_source(config, "ea-lidar")
-        report["ea_lidar"] = apply_lidar(collection, bbox)
+    steps = {"os_ngd": os_ngd_step, "overture": overture_step, "ea_lidar": lidar_step}
+    for name in ("os_ngd", "overture", "ea_lidar"):
+        if name in enabled:
+            try:
+                report[name] = steps[name](config, collection, bbox)
+            except (requests.RequestException, subprocess.SubprocessError, ValueError, OSError) as error:
+                print(f"Enrichment source {name} failed: {error}", file=sys.stderr)
+                report[name] = {"error": str(error)}
     return report
