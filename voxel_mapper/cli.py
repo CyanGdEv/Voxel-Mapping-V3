@@ -26,8 +26,9 @@ def fetch_osm(bounds):
             try:
                 response = requests.post(endpoint, data={"data": query}, headers=headers, timeout=180)
                 response.raise_for_status()
+                data = response.json()
                 break
-            except requests.RequestException as error:
+            except (requests.RequestException, ValueError) as error:
                 last_error = error
                 time.sleep(5 * (attempt + 1))
         else:
@@ -35,7 +36,6 @@ def fetch_osm(bounds):
         break
     else:
         raise last_error
-    data = response.json()
     if data.get("remark"):
         raise ValueError("Overpass returned incomplete data: " + data["remark"])
     features, skipped = [], []
