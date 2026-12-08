@@ -17,7 +17,7 @@ KINDS = {"building": "building", "highway": "path", "waterway": "water"}
 def fetch_osm(bounds):
     west, south, east, north = bounds
     query = f'[out:json][timeout:120];(way({south},{west},{north},{east});relation["type"="multipolygon"]({south},{west},{north},{east}););out geom;'
-    response = requests.post("https://overpass-api.de/api/interpreter", data={"data": query}, timeout=180)
+    response = requests.post("https://overpass-api.de/api/interpreter", data={"data": query}, headers={"User-Agent": "voxel-mapper/3.1 (https://github.com/CyanGdEv/Voxel-Mapping-V3)"}, timeout=180)
     response.raise_for_status()
     data = response.json()
     if data.get("remark"):
