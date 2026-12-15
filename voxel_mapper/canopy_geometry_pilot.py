@@ -170,12 +170,21 @@ def main():
     ids=set()
     protected=_cells(data.get("protected",[]))
     rows=[]
+    all_crowns=set()
+    items=[]
     for item in data["trees"]:
         tree_id=item["id"]
         if not isinstance(tree_id,str) or not tree_id or tree_id in ids:
             raise ValueError("Tree IDs must be unique nonempty strings")
         ids.add(tree_id)
-        r=reconstruct_tree(item["foliage"],item["root"],protected,seed=tree_id)
+        crown=_cells(item["foliage"])
+        if all_crowns & crown:
+            raise ValueError("Overlapping crown ownership requires segmentation review")
+        all_crowns.update(crown)
+        items.append((tree_id,item,crown))
+    for tree_id,item,crown in sorted(items,key=lambda x:x[0]):
+        other_crowns=all_crowns-crown
+        r=reconstruct_tree(crown,item["root"],protected|other_crowns,seed=tree_id)
         row={k:sorted(v) if isinstance(v,(frozenset,tuple)) else v
              for k,v in vars(r).items()}
         row.update(id=tree_id,root=item["root"],wood_provenance="procedural_unaccepted")
